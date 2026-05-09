@@ -25,15 +25,15 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
       <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-primary/20 blur-[120px] rounded-full animate-pulse pointer-events-none"></div>
       <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-blue-600/10 blur-[120px] rounded-full animate-pulse delay-1000 pointer-events-none"></div>
 
-      <div className="relative z-10 w-full max-w-md px-6">
+      <div className="relative z-10 w-full max-w-[calc(100vw-2rem)] sm:max-w-md px-0 sm:px-6">
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, ease: "easeOut" }}
-          className="bg-white/70 dark:bg-gray-900/70 backdrop-blur-2xl border border-white dark:border-white/10 rounded-[2.5rem] shadow-[0_32px_64px_-16px_rgba(0,0,0,0.2)] overflow-hidden"
+          className="w-full bg-white/70 dark:bg-gray-900/70 backdrop-blur-2xl border border-white dark:border-white/10 rounded-[2.5rem] shadow-[0_32px_64px_-16px_rgba(0,0,0,0.2)] overflow-hidden"
         >
           {/* Header */}
-          <div className="pt-10 px-8 text-center">
+          <div className="pt-10 px-6 sm:px-8 text-center">
             <motion.div 
               initial={{ scale: 0.8, rotate: -10 }}
               animate={{ scale: 1, rotate: 0 }}
@@ -48,12 +48,12 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
           </div>
 
           {/* Content Area */}
-          <div className="p-8 pb-10">
+          <div className="p-6 pb-8 sm:p-8 sm:pb-10">
             {children}
           </div>
 
           {/* Footer Branding */}
-          <div className="pb-8 text-center border-t border-gray-100/50 dark:border-white/5 pt-6 mx-8">
+          <div className="pb-8 text-center border-t border-gray-100/50 dark:border-white/5 pt-6 mx-6 sm:mx-8">
              <p className="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-[0.3em]">
                Chi Tiêu NTK • Smart Finance
              </p>
