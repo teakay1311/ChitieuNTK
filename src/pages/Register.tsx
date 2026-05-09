@@ -13,6 +13,29 @@ export function Register() {
   const navigate = useNavigate();
   const { t } = useLanguage();
 
+  const getRegisterErrorMessage = (err: any) => {
+    const message = String(err?.message || '').toLowerCase();
+    const code = String(err?.code || '').toLowerCase();
+
+    if (code === 'user_already_exists' || message.includes('already registered') || message.includes('already exists')) {
+      return t('auth.emailInUse') || 'Email already in use.';
+    }
+
+    if (message.includes('signup') && (message.includes('disabled') || message.includes('not allowed'))) {
+      return t('auth.signupDisabled');
+    }
+
+    if (message.includes('vite_supabase') || message.includes('environment variables') || message.includes('api key') || message.includes('invalid jwt') || message.includes('jwt')) {
+      return t('auth.invalidApiKey');
+    }
+
+    if (message.includes('database') || message.includes('saving new user')) {
+      return t('auth.databaseSignupError');
+    }
+
+    return err?.message || t('auth.error') || 'An error occurred.';
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -28,11 +51,7 @@ export function Register() {
       await signUpWithEmail(email, password);
       navigate('/');
     } catch (err: any) {
-      if (err.code === 'user_already_exists' || err.message?.toLowerCase().includes('already')) {
-        setError(t('auth.emailInUse') || 'Email already in use.');
-      } else {
-        setError(t('auth.error') || 'An error occurred.');
-      }
+      setError(getRegisterErrorMessage(err));
     } finally {
       setLoading(false);
     }
