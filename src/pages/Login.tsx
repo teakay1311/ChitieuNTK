@@ -13,6 +13,21 @@ export function Login() {
   const navigate = useNavigate();
   const { t } = useLanguage();
 
+  const getLoginErrorMessage = (err: any) => {
+    const message = String(err?.message || '').toLowerCase();
+    const code = String(err?.code || '').toLowerCase();
+
+    if (code === 'invalid_credentials' || message.includes('invalid login credentials')) {
+      return t('auth.invalidCredentials') || 'Invalid email or password.';
+    }
+
+    if (message.includes('vite_supabase') || message.includes('environment variables') || message.includes('api key') || message.includes('invalid jwt') || message.includes('jwt')) {
+      return t('auth.invalidApiKey');
+    }
+
+    return err?.message || t('auth.error') || 'An error occurred.';
+  };
+
   const handleTestLogin = async () => {
     setLoading(true);
     setError('');
@@ -28,10 +43,10 @@ export function Login() {
           await signUpWithEmail(testEmail, testPass);
           navigate('/');
         } catch (createErr: any) {
-          setError(t('auth.testCreateError') || 'Cannot create test account.');
+          setError(getLoginErrorMessage(createErr) || t('auth.testCreateError') || 'Cannot create test account.');
         }
       } else {
-        setError(t('auth.error') || 'An error occurred.');
+        setError(getLoginErrorMessage(err));
       }
     } finally {
       setLoading(false);
@@ -47,11 +62,7 @@ export function Login() {
       await signInWithEmail(email, password);
       navigate('/');
     } catch (err: any) {
-      if (err.code === 'invalid_credentials' || err.message?.toLowerCase().includes('invalid')) {
-        setError(t('auth.invalidCredentials') || 'Invalid email or password.');
-      } else {
-        setError(t('auth.error') || 'An error occurred.');
-      }
+      setError(getLoginErrorMessage(err));
     } finally {
       setLoading(false);
     }
