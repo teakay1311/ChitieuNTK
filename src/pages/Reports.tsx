@@ -341,7 +341,7 @@ export function Reports() {
                      </div>
                    </div>
                    {timeData.length > 0 ? (
-                     <div className="w-full flex-1 min-h-[350px]">
+                     <div className="w-full h-[350px]">
                        <ResponsiveContainer width="100%" height="100%">
                          <AreaChart data={timeData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                            <defs>
@@ -375,6 +375,8 @@ export function Reports() {
                              dataKey="amount" 
                              stroke="var(--accent-color)" 
                              strokeWidth={4}
+                             dot={{ fill: 'var(--accent-color)', strokeWidth: 2, r: 5 }}
+                             activeDot={{ r: 7, strokeWidth: 0 }}
                              fillOpacity={1} 
                              fill="url(#colorAmount)"
                            />
@@ -393,15 +395,15 @@ export function Reports() {
                  <>
                    <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-8 w-full text-left">{t('reports.distributionTitle')}</h3>
                    {categoryTotals.length > 0 ? (
-                     <div className="w-full flex-1 mt-4 relative min-h-[350px]">
+                     <div className="w-full h-[350px] mt-4 relative">
                        <ResponsiveContainer width="100%" height="100%">
                          <PieChart>
                            <Pie
                              data={categoryTotals}
                              cx="50%"
                              cy="50%"
-                             innerRadius={100}
-                             outerRadius={135}
+                             innerRadius="48%"
+                             outerRadius="68%"
                              paddingAngle={8}
                              dataKey="amount"
                              stroke="none"
@@ -434,7 +436,7 @@ export function Reports() {
                    <div className="mb-8">
                      <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.sampleTitle')}</h3>
                    </div>
-                   <div className="w-full flex-1 min-h-[350px]">
+                   <div className="w-full h-[350px]">
                      <ResponsiveContainer width="100%" height="100%">
                        <LineChart 
                          data={[
