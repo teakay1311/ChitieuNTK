@@ -31,7 +31,7 @@ export function Login() {
   const handleTestLogin = async () => {
     setLoading(true);
     setError('');
-    const testEmail = 'test@minami.demo';
+    const testEmail = 'demo@example.com';
     const testPass = '123456';
     
     try {

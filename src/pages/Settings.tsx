@@ -3,21 +3,30 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import {
   createCategory,
-  createExpense,
+  createExpenses,
+  deleteExpense,
   deleteCategory,
   fetchExpenses,
   handleSupabaseError,
   OperationType,
+  permanentlyDeleteExpense,
+  permanentlyDeleteExpenses,
+  restoreExpense,
+  runSystemChecks,
+  type SystemCheckResult,
   subscribeToCategories,
+  subscribeToDeletedExpenses,
   subscribeToProfile,
   updateMonthlyBudget,
 } from '../lib/supabase';
 import { getIcon, AVAILABLE_ICONS } from '../lib/icons';
-import { cn, parseAmount } from '../lib/utils';
-import { Check, Plus, Trash2, Download, Upload, Moon, Sun, Laptop } from 'lucide-react';
+import { cn, parseAmount, parseFlexibleDate, dateToTimestamp } from '../lib/utils';
+import { Check, Plus, Trash2, Download, Upload, Moon, Sun, Laptop, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import Papa from 'papaparse';
 import { useLanguage } from '../contexts/LanguageContext';
+import { usePrivacy } from '../contexts/PrivacyContext';
+import { useUndo } from '../contexts/UndoContext';
 
 const COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e', 
@@ -25,11 +34,27 @@ const COLORS = [
   '#a855f7', '#d946ef', '#ec4899', '#f43f5e', '#64748b'
 ];
 
+type ParsedImportRow = {
+  rowNumber: number;
+  amount: number;
+  date: string;
+  categoryName: string;
+  note: string;
+};
+
+type ImportPreview = {
+  valid: ParsedImportRow[];
+  invalid: Array<{ rowNumber: number; reason: string }>;
+};
+
 export function Settings() {
   const { user, logout } = useAuth();
   const { t } = useLanguage();
+  const { formatPrivateCurrency } = usePrivacy();
+  const { registerUndo } = useUndo();
   const { theme, setTheme, accentColor, setAccentColor } = useTheme();
   const [categories, setCategories] = useState<any[]>([]);
+  const [deletedExpenses, setDeletedExpenses] = useState<any[]>([]);
   const [monthlyBudget, setMonthlyBudget] = useState('');
   const [savingBudget, setSavingBudget] = useState(false);
   const [showSavedToast, setShowSavedToast] = useState(false);
@@ -40,6 +65,9 @@ export function Settings() {
   const [newColor, setNewColor] = useState(COLORS[0]);
   const [submitting, setSubmitting] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
+  const [systemChecks, setSystemChecks] = useState<SystemCheckResult[]>([]);
+  const [checkingSystem, setCheckingSystem] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -61,10 +89,15 @@ export function Settings() {
     const unsubCats = subscribeToCategories(user.id, (items) => {
       setCategories(items);
     }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
+
+    const unsubTrash = subscribeToDeletedExpenses(user.id, (items) => {
+      setDeletedExpenses(items);
+    }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}/expenses/trash`));
     
     return () => {
       userUnsub();
       unsubCats();
+      unsubTrash();
     };
   }, [user]);
 
@@ -114,87 +147,128 @@ export function Settings() {
     }
   };
 
+  const parseCsvRows = (rows: any[]): ImportPreview => {
+    const valid: ParsedImportRow[] = [];
+    const invalid: Array<{ rowNumber: number; reason: string }> = [];
+    const headers = {
+      date: t('settings.csvHeaderDate'),
+      amount: t('settings.csvHeaderAmount'),
+      category: t('settings.csvHeaderCategory'),
+      note: t('settings.csvHeaderNote')
+    };
+
+    rows.forEach((row, index) => {
+      const rowNumber = index + 2;
+      const dateStr = row[headers.date] || row['Ngay'] || row['Date'] || row['date'];
+      const sumStr = row[headers.amount] || row['SoTien'] || row['Amount'] || row['amount'];
+      const categoryName = row[headers.category] || row['DanhMuc'] || row['DanhGia'] || row['Category'] || row['category'] || t('dashboard.unknownCategory');
+      const note = row[headers.note] || row['GhiChu'] || row['Note'] || row['note'] || '';
+
+      if (!dateStr || !sumStr) {
+        invalid.push({ rowNumber, reason: t('settings.importMissingRequired') });
+        return;
+      }
+
+      const date = parseFlexibleDate(String(dateStr));
+      if (!date) {
+        invalid.push({ rowNumber, reason: t('settings.importInvalidDate') });
+        return;
+      }
+
+      const amount = parseAmount(String(sumStr));
+      if (amount <= 0) {
+        invalid.push({ rowNumber, reason: t('settings.importInvalidAmount') });
+        return;
+      }
+
+      valid.push({
+        rowNumber,
+        amount,
+        date,
+        categoryName: String(categoryName).trim() || t('dashboard.unknownCategory'),
+        note: String(note).trim(),
+      });
+    });
+
+    return { valid, invalid };
+  };
+
   const handleImportCSV = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !user) return;
     
     setImporting(true);
+    setImportPreview(null);
     Papa.parse(file, {
       header: true,
       skipEmptyLines: true,
-      complete: async (results) => {
-        try {
-          let count = 0;
-          const knownCategories = [...categories];
-          const headers = {
-            date: t('settings.csvHeaderDate'),
-            amount: t('settings.csvHeaderAmount'),
-            category: t('settings.csvHeaderCategory'),
-            note: t('settings.csvHeaderNote')
-          };
-
-          for (const row of results.data as any[]) {
-            const dateStr = row[headers.date] || row['Ngay'] || row['Date'] || row['date'];
-            const sumStr = row[headers.amount] || row['SoTien'] || row['Amount'] || row['amount'];
-            let catName = row[headers.category] || row['DanhGia'] || row['Category'] || row['category'];
-            const noteStr = row[headers.note] || row['GhiChu'] || row['Note'] || row['note'] || '';
-            
-            if (!dateStr || !sumStr) continue; 
-            const amount = parseAmount(sumStr + '');
-            if (amount <= 0) continue;
-            
-            catName = catName || t('dashboard.unknownCategory');
-            let categoryId = '';
-            
-            let existingCat = knownCategories.find(c => c.name.toLowerCase() === catName.toLowerCase());
-            if (existingCat) {
-              categoryId = existingCat.id;
-            } else if (catName.toLowerCase() !== t('dashboard.unknownCategory').toLowerCase() && catName.trim() !== '') {
-               const createdCategory = await createCategory(user.id, {
-                 name: catName,
-                 icon: AVAILABLE_ICONS[0],
-                 color: COLORS[0],
-               });
-               knownCategories.push(createdCategory);
-               categoryId = createdCategory.id;
-            } else {
-              const fallbackCategory = knownCategories.find(c => ['khác', 'other', 'unknown'].includes(c.name.toLowerCase())) || knownCategories[0];
-              if (fallbackCategory) {
-                categoryId = fallbackCategory.id;
-              } else {
-                const createdCategory = await createCategory(user.id, {
-                  name: t('dashboard.unknownCategory'),
-                  icon: AVAILABLE_ICONS[0],
-                  color: COLORS[0],
-                });
-                knownCategories.push(createdCategory);
-                categoryId = createdCategory.id;
-              }
-            }
-            
-            await createExpense(user.id, {
-              amount,
-              categoryId,
-              date: dateStr,
-              timestamp: new Date(`${dateStr}T12:00:00`).getTime(),
-              note: noteStr,
-            });
-            count++;
-          }
-          alert(t('settings.importSuccess', { count }));
-        } catch (error) {
-          console.error(error);
-          alert(t('settings.importError'));
-        } finally {
-          setImporting(false);
-          if (fileInputRef.current) fileInputRef.current.value = '';
-        }
+      complete: (results) => {
+        setImportPreview(parseCsvRows(results.data as any[]));
+        setImporting(false);
       },
       error: (error) => {
         alert(t('settings.importReadError') + ': ' + error.message);
         setImporting(false);
       }
     });
+  };
+
+  const handleConfirmImport = async () => {
+    if (!user || !importPreview || importPreview.valid.length === 0) return;
+
+    setImporting(true);
+    try {
+      const knownCategories = [...categories];
+      const expensesToCreate = [];
+
+      for (const row of importPreview.valid) {
+        let category = knownCategories.find(c => c.name.toLowerCase() === row.categoryName.toLowerCase());
+        if (!category) {
+          category = await createCategory(user.id, {
+            name: row.categoryName,
+            icon: AVAILABLE_ICONS[0],
+            color: COLORS[0],
+          });
+          knownCategories.push(category);
+        }
+
+        expensesToCreate.push({
+          id: crypto.randomUUID(),
+          amount: row.amount,
+          categoryId: category.id,
+          date: row.date,
+          timestamp: dateToTimestamp(row.date, '12:00:00'),
+          note: row.note,
+        });
+      }
+
+      await createExpenses(user.id, expensesToCreate);
+      alert(t('settings.importResult', { count: importPreview.valid.length, skipped: importPreview.invalid.length }));
+      setImportPreview(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (error) {
+      console.error(error);
+      alert(t('settings.importError'));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleCancelImport = () => {
+    setImportPreview(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleRunSystemChecks = async () => {
+    if (!user) return;
+
+    setCheckingSystem(true);
+    try {
+      const results = await runSystemChecks(user.id);
+      setSystemChecks(results);
+    } finally {
+      setCheckingSystem(false);
+    }
   };
 
   const handleAddCategory = async (e: React.FormEvent) => {
@@ -230,6 +304,39 @@ export function Settings() {
     }
   };
 
+  const handleRestoreExpense = async (expense: any) => {
+    if (!user) return;
+    try {
+      await restoreExpense(user.id, expense.id);
+      registerUndo({
+        label: t('undo.restoredExpense'),
+        undo: async () => {
+          await deleteExpense(user.id, expense.id);
+        },
+      });
+    } catch (error) {
+      handleSupabaseError(error, OperationType.UPDATE, `users/${user.id}/expenses/${expense.id}`);
+    }
+  };
+
+  const handlePermanentDeleteExpense = async (expense: any) => {
+    if (!user || !confirm(t('settings.deleteForeverConfirm'))) return;
+    try {
+      await permanentlyDeleteExpense(user.id, expense.id);
+    } catch (error) {
+      handleSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
+    }
+  };
+
+  const handleEmptyTrash = async () => {
+    if (!user || deletedExpenses.length === 0 || !confirm(t('settings.emptyTrashConfirm'))) return;
+    try {
+      await permanentlyDeleteExpenses(user.id, deletedExpenses.map(item => item.id));
+    } catch (error) {
+      handleSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/trash`);
+    }
+  };
+
   return (
     <div className="space-y-8 max-w-4xl mx-auto pb-12">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -239,7 +346,7 @@ export function Settings() {
         </div>
       </div>
       
-      <div className="glass-card rounded-3xl shadow-sm p-8 space-y-8">
+      <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-8 border border-gray-200 dark:border-gray-700">
         <section className="space-y-6">
           <div className="flex items-center space-x-2">
             <div className="w-1.5 h-6 bg-primary rounded-full" />
@@ -248,11 +355,11 @@ export function Settings() {
           
           <div className="space-y-4">
             <p className="text-sm font-bold uppercase tracking-wider text-gray-400 dark:text-gray-200">{t('settings.themeLabel')}</p>
-            <div className="flex bg-gray-100 dark:bg-gray-900/50 p-1.5 rounded-2xl w-fit">
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-3 bg-gray-100 dark:bg-gray-900/50 p-1.5 rounded-2xl w-full sm:w-fit border border-gray-200 dark:border-gray-700">
               <button
                 onClick={() => setTheme('light')}
                 className={cn(
-                   "flex items-center space-x-2 px-6 py-2.5 text-sm font-bold rounded-xl transition-all",
+                   "flex items-center justify-center space-x-2 px-4 sm:px-6 py-2.5 text-sm font-bold rounded-xl transition-all",
                    theme === 'light' ? "bg-white dark:bg-gray-800 text-primary shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200"
                 )}
               >
@@ -262,7 +369,7 @@ export function Settings() {
               <button
                 onClick={() => setTheme('dark')}
                 className={cn(
-                   "flex items-center space-x-2 px-6 py-2.5 text-sm font-bold rounded-xl transition-all",
+                   "flex items-center justify-center space-x-2 px-4 sm:px-6 py-2.5 text-sm font-bold rounded-xl transition-all",
                    theme === 'dark' ? "bg-white dark:bg-gray-800 text-primary shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200"
                 )}
               >
@@ -272,7 +379,7 @@ export function Settings() {
               <button
                 onClick={() => setTheme('system')}
                 className={cn(
-                   "flex items-center space-x-2 px-6 py-2.5 text-sm font-bold rounded-xl transition-all",
+                   "flex items-center justify-center space-x-2 px-4 sm:px-6 py-2.5 text-sm font-bold rounded-xl transition-all",
                    theme === 'system' ? "bg-white dark:bg-gray-800 text-primary shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200"
                 )}
               >
@@ -315,7 +422,7 @@ export function Settings() {
           </div>
         </section>
 
-        <section className="pt-8 border-t border-gray-100 dark:border-white/5 space-y-6">
+        <section className="pt-8 border-t border-gray-200 dark:border-gray-700 space-y-6">
           <div className="flex items-center space-x-2">
             <div className="w-1.5 h-6 bg-primary rounded-full" />
             <h3 className="text-xl font-bold text-gray-900 dark:text-white">{t('settings.finance')}</h3>
@@ -323,20 +430,20 @@ export function Settings() {
           
           <div className="space-y-4 relative">
             <label className="block text-sm font-bold uppercase tracking-wider text-gray-400 dark:text-gray-200">{t('settings.monthlyBudgetLabel')}</label>
-            <div className="flex space-x-3">
+            <div className="flex flex-col sm:flex-row gap-3 min-w-0">
               <input
                 type="text"
                 inputMode="numeric"
                 value={monthlyBudget}
                 onChange={(e) => setMonthlyBudget(formatNumber(e.target.value))}
-                className="flex-1 px-5 py-4 bg-gray-100 dark:bg-gray-900/50 border-none text-gray-900 dark:text-gray-100 rounded-2xl focus:ring-2 focus:ring-primary outline-none font-bold text-lg"
+                className="w-full min-w-0 flex-1 px-5 py-4 bg-gray-100 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-gray-100 rounded-2xl focus:ring-2 focus:ring-primary outline-none font-bold text-lg"
                 placeholder={t('settings.monthlyBudgetPlaceholder')}
               />
               <button 
                 type="button"
                 onClick={handleUpdateBudget}
                 disabled={savingBudget}
-                className="px-8 py-4 font-black text-primary-foreground bg-primary hover:opacity-90 rounded-2xl shadow-lg shadow-primary/20 disabled:opacity-50 transition-all active:scale-95"
+                className="w-full sm:w-auto px-8 py-4 font-black text-primary-foreground bg-primary hover:opacity-90 rounded-2xl shadow-lg shadow-primary/20 disabled:opacity-50 transition-all active:scale-95 shrink-0"
               >
                 {savingBudget ? t('settings.saving') : t('settings.save')}
               </button>
@@ -359,8 +466,8 @@ export function Settings() {
         </section>
       </div>
 
-      <div className="glass-card rounded-3xl shadow-sm p-8 space-y-6">
-         <div className="flex items-center justify-between">
+      <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-6 border border-gray-200 dark:border-gray-700">
+           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
            <div className="flex items-center space-x-2">
              <div className="w-1.5 h-6 bg-primary rounded-full" />
              <h3 className="text-xl font-bold text-gray-900 dark:text-white">{t('settings.categories')}</h3>
@@ -377,7 +484,7 @@ export function Settings() {
          </div>
 
          {showAdd && (
-           <form onSubmit={handleAddCategory} className="bg-white/50 dark:bg-gray-900/50 p-6 rounded-3xl border-2 border-dashed border-primary/30 mb-8 animate-in fade-in zoom-in duration-300">
+           <form onSubmit={handleAddCategory} className="bg-white/50 dark:bg-gray-900/50 p-5 sm:p-6 rounded-3xl border-2 border-dashed border-primary/30 mb-8 animate-in fade-in zoom-in duration-300">
              <div className="space-y-6">
                 <div>
                   <label className="block text-sm font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-wider">{t('settings.categoryName')}</label>
@@ -386,7 +493,7 @@ export function Settings() {
                     required
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    className="block w-full px-4 py-3 bg-white dark:bg-gray-800 border-none text-gray-900 dark:text-gray-100 rounded-2xl focus:ring-2 focus:ring-primary outline-none font-bold"
+                    className="block w-full px-4 py-3 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-gray-100 rounded-2xl focus:ring-2 focus:ring-primary outline-none font-bold"
                     maxLength={30}
                   />
                 </div>
@@ -401,7 +508,7 @@ export function Settings() {
                          onClick={() => setNewIcon(iconName)}
                          className={cn(
                            "p-3 rounded-xl flex justify-center items-center transition-all",
-                           newIcon === iconName ? "bg-primary text-primary-foreground scale-110 shadow-lg shadow-primary/20" : "bg-white dark:bg-gray-800 text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700"
+                           newIcon === iconName ? "bg-primary text-primary-foreground scale-110 shadow-lg shadow-primary/20" : "bg-white dark:bg-gray-800 text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700"
                          )}
                        >
                          {getIcon(iconName, 20)}
@@ -430,18 +537,18 @@ export function Settings() {
                   </div>
                 </div>
 
-                <div className="flex justify-end space-x-3 pt-4">
-                   <button 
+                <div className="flex flex-col sm:flex-row sm:justify-end gap-3 pt-4">
+                   <button
                      type="button"
                      onClick={() => setShowAdd(false)}
-                     className="px-6 py-3 font-bold text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 rounded-2xl transition-colors"
+                     className="w-full sm:w-auto px-6 py-3 font-bold text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 rounded-2xl transition-colors border border-gray-200 dark:border-gray-700"
                    >
                      {t('common.cancel')}
                    </button>
-                   <button 
+                   <button
                      type="submit"
                      disabled={submitting || !newName.trim()}
-                     className="px-8 py-3 font-black text-primary-foreground bg-primary rounded-2xl shadow-lg shadow-primary/25 disabled:opacity-50 transition-all active:scale-95"
+                     className="w-full sm:w-auto px-8 py-3 font-black text-primary-foreground bg-primary rounded-2xl shadow-lg shadow-primary/25 disabled:opacity-50 transition-all active:scale-95"
                    >
                      {t('settings.saveCategory')}
                    </button>
@@ -452,7 +559,7 @@ export function Settings() {
 
          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
            {categories.map(cat => (
-             <div key={cat.id} className="p-4 rounded-2xl bg-white/50 dark:bg-gray-900/40 border border-gray-100 dark:border-white/5 flex items-center justify-between group hover:shadow-md transition-all">
+             <div key={cat.id} className="p-4 rounded-2xl bg-white/60 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 flex items-center justify-between group hover:shadow-md transition-all">
                <div className="flex items-center space-x-4">
                  <div className="w-12 h-12 rounded-xl flex items-center justify-center bg-gray-50 dark:bg-gray-950/50 shadow-inner" style={{ color: cat.color }}>
                    {getIcon(cat.icon, 24)}
@@ -461,7 +568,7 @@ export function Settings() {
                </div>
                <button 
                  onClick={() => handleDeleteCategory(cat.id)}
-                 className="w-10 h-10 flex items-center justify-center text-gray-300 hover:text-red-500 dark:hover:text-red-400 rounded-xl hover:bg-red-50 dark:hover:bg-red-950/20 opacity-0 group-hover:opacity-100 transition-all"
+                 className="w-10 h-10 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-red-500 dark:hover:text-red-400 rounded-xl hover:bg-red-50 dark:hover:bg-red-950/20 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all"
                >
                  <Trash2 className="w-5 h-5" />
                </button>
@@ -473,7 +580,7 @@ export function Settings() {
          </div>
       </div>
       
-      <div className="glass-card rounded-3xl shadow-sm p-8 space-y-6">
+      <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-6 border border-gray-200 dark:border-gray-700">
         <div className="flex items-center space-x-2">
             <div className="w-1.5 h-6 bg-primary rounded-full" />
             <h3 className="text-xl font-bold text-gray-900 dark:text-white">{t('settings.data')}</h3>
@@ -483,12 +590,12 @@ export function Settings() {
           <button 
             type="button"
             onClick={handleExportCSV}
-            className="flex items-center px-6 py-4 font-black text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-900 hover:shadow-lg rounded-2xl transition-all border border-gray-100 dark:border-gray-800 shadow-sm grow sm:grow-0 justify-center"
+            className="flex items-center px-6 py-4 font-black text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-900 hover:shadow-lg rounded-2xl transition-all border border-gray-200 dark:border-gray-700 shadow-sm grow sm:grow-0 justify-center"
           >
             <Download className="w-5 h-5 mr-3 text-primary" />
             {t('settings.exportCSV')}
           </button>
-          <label className="flex items-center px-6 py-4 font-black text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-900 hover:shadow-lg rounded-2xl transition-all border border-gray-100 dark:border-gray-800 shadow-sm cursor-pointer disabled:opacity-50 grow sm:grow-0 justify-center">
+          <label className="flex items-center px-6 py-4 font-black text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-900 hover:shadow-lg rounded-2xl transition-all border border-gray-200 dark:border-gray-700 shadow-sm cursor-pointer disabled:opacity-50 grow sm:grow-0 justify-center">
             <Upload className="w-5 h-5 mr-3 text-primary" />
             {importing ? t('settings.importing') : t('settings.importCSV')}
             <input 
@@ -501,6 +608,157 @@ export function Settings() {
             />
           </label>
         </div>
+
+        {importPreview && (
+          <div className="rounded-3xl border border-primary/20 bg-primary/5 p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h4 className="text-base font-black text-gray-900 dark:text-white">{t('settings.importPreviewTitle')}</h4>
+                <p className="text-sm font-bold text-gray-500 dark:text-gray-300">
+                  {t('settings.importPreviewSummary', { valid: importPreview.valid.length, invalid: importPreview.invalid.length })}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleCancelImport}
+                  className="px-4 py-2 rounded-xl text-sm font-black text-gray-500 hover:bg-white dark:hover:bg-gray-900 transition-all"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmImport}
+                  disabled={importing || importPreview.valid.length === 0}
+                  className="px-5 py-2 rounded-xl text-sm font-black bg-primary text-primary-foreground disabled:opacity-50 transition-all"
+                >
+                  {importing ? t('settings.importing') : t('settings.importConfirm')}
+                </button>
+              </div>
+            </div>
+
+            {importPreview.invalid.length > 0 && (
+              <div className="rounded-2xl bg-white/70 dark:bg-gray-950/50 border border-gray-200 dark:border-gray-700 p-3">
+                <p className="text-[10px] uppercase tracking-widest font-black text-rose-500 mb-2">{t('settings.importSkippedRows')}</p>
+                <div className="space-y-1 max-h-28 overflow-y-auto hide-scrollbar">
+                  {importPreview.invalid.slice(0, 6).map(item => (
+                    <p key={`${item.rowNumber}-${item.reason}`} className="text-xs font-bold text-gray-600 dark:text-gray-300">
+                      {t('settings.importRow', { row: item.rowNumber })}: {item.reason}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-6 border border-gray-200 dark:border-gray-700">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center space-x-2">
+            <div className="w-1.5 h-6 bg-primary rounded-full" />
+            <h3 className="text-xl font-bold text-gray-900 dark:text-white">{t('settings.trash')}</h3>
+          </div>
+          {deletedExpenses.length > 0 && (
+            <button
+              type="button"
+              onClick={handleEmptyTrash}
+              className="flex items-center justify-center px-5 py-3 rounded-2xl text-sm font-black text-rose-500 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-950/30 transition-all"
+            >
+              <Trash2 className="w-4 h-4 mr-2" />
+              {t('settings.emptyTrash')}
+            </button>
+          )}
+        </div>
+        <p className="text-gray-500 dark:text-gray-300 font-medium">{t('settings.trashSubtitle')}</p>
+
+        {deletedExpenses.length === 0 ? (
+          <div className="rounded-3xl border-2 border-dashed border-gray-200 dark:border-gray-700 p-8 text-center text-sm font-bold italic text-gray-500 dark:text-gray-400">
+            {t('settings.trashEmpty')}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {deletedExpenses.map(expense => {
+              const cat = categories.find(item => item.id === expense.categoryId);
+              return (
+                <div key={expense.id} className="rounded-2xl border border-gray-200 bg-white/70 p-4 dark:border-gray-700 dark:bg-gray-900/50">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 shrink-0 rounded-xl bg-gray-50 dark:bg-gray-950 flex items-center justify-center" style={{ color: cat?.color }}>
+                        {cat ? getIcon(cat.icon, 20) : getIcon('HelpCircle', 20)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-black text-gray-900 dark:text-white truncate">{cat?.name || t('dashboard.unknownCategory')}</p>
+                        <p className="text-xs font-bold text-gray-500 dark:text-gray-300 truncate">
+                          {expense.date}
+                          {expense.note ? ` • ${expense.note}` : ''}
+                        </p>
+                        <p className="mt-1 text-[10px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-400">
+                          {t('settings.deletedAt')}: {expense.deletedAt ? new Date(expense.deletedAt).toLocaleDateString('vi-VN') : '--'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-col sm:items-end gap-3">
+                      <p className="text-lg font-black text-rose-500">-{formatPrivateCurrency(expense.amount)}</p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleRestoreExpense(expense)}
+                          className="rounded-xl bg-primary px-4 py-2 text-xs font-black text-primary-foreground"
+                        >
+                          {t('settings.restoreExpense')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePermanentDeleteExpense(expense)}
+                          className="rounded-xl border border-rose-200 px-4 py-2 text-xs font-black text-rose-500 hover:bg-rose-50 dark:border-rose-900/60 dark:hover:bg-rose-950/20"
+                        >
+                          {t('settings.deleteForever')}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-6 border border-gray-200 dark:border-gray-700">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center space-x-2">
+            <div className="w-1.5 h-6 bg-primary rounded-full" />
+            <h3 className="text-xl font-bold text-gray-900 dark:text-white">{t('settings.systemCheck')}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={handleRunSystemChecks}
+            disabled={checkingSystem}
+            className="flex items-center justify-center px-5 py-3 rounded-2xl text-sm font-black bg-primary text-primary-foreground disabled:opacity-50 transition-all"
+          >
+            <ShieldCheck className="w-4 h-4 mr-2" />
+            {checkingSystem ? t('settings.checkingSystem') : t('settings.runSystemCheck')}
+          </button>
+        </div>
+        <p className="text-gray-500 dark:text-gray-300 font-medium">{t('settings.systemCheckSubtitle')}</p>
+
+        {systemChecks.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {systemChecks.map(check => (
+              <div key={check.key} className={cn(
+                "p-4 rounded-2xl border bg-white/60 dark:bg-gray-900/40",
+                check.ok ? "border-emerald-200 dark:border-emerald-800/60" : "border-rose-200 dark:border-rose-800/60"
+              )}>
+                <div className="flex items-center gap-3">
+                  <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", check.ok ? "bg-emerald-500" : "bg-rose-500")} />
+                  <p className="font-black text-gray-900 dark:text-white">{check.label}</p>
+                </div>
+                <p className={cn("text-xs font-bold mt-2", check.ok ? "text-emerald-600" : "text-rose-500")}>{check.detail}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="p-8 flex flex-col items-center">

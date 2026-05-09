@@ -29,8 +29,12 @@ create table if not exists public.expenses (
   updated_at timestamptz not null default now()
 );
 
+alter table public.expenses
+  add column if not exists deleted_at timestamptz;
+
 create index if not exists categories_user_id_created_at_idx on public.categories(user_id, created_at);
 create index if not exists expenses_user_id_timestamp_idx on public.expenses(user_id, timestamp desc);
+create index if not exists expenses_user_id_deleted_at_timestamp_idx on public.expenses(user_id, deleted_at, timestamp desc);
 
 alter table public.profiles enable row level security;
 alter table public.categories enable row level security;

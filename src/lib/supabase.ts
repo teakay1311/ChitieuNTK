@@ -72,7 +72,25 @@ export const mapExpense = (row: any) => ({
   note: row.note || '',
   createdAt: row.created_at,
   updatedAt: row.updated_at,
+  deletedAt: row.deleted_at || null,
 });
+
+export type ExpenseInput = {
+  amount: number;
+  categoryId: string;
+  date: string;
+  timestamp: number;
+  note: string;
+};
+
+export type ExpenseRecord = ReturnType<typeof mapExpense>;
+
+export type SystemCheckResult = {
+  key: string;
+  ok: boolean;
+  label: string;
+  detail: string;
+};
 
 export async function signInWithEmail(email: string, password: string) {
   requireSupabaseConfig();
@@ -181,13 +199,19 @@ export async function deleteCategory(userId: string, id: string) {
 
 export async function fetchExpenses(
   userId: string,
-  options: { startTimestamp?: number; endTimestamp?: number; limit?: number } = {}
+  options: { startTimestamp?: number; endTimestamp?: number; limit?: number; deleted?: 'active' | 'deleted' | 'all' } = {}
 ) {
   let request = supabase
     .from('expenses')
     .select('*')
     .eq('user_id', userId)
     .order('timestamp', { ascending: false });
+
+  if (options.deleted === 'deleted') {
+    request = request.not('deleted_at', 'is', null);
+  } else if (options.deleted !== 'all') {
+    request = request.is('deleted_at', null);
+  }
 
   if (typeof options.startTimestamp === 'number') {
     request = request.gte('timestamp', options.startTimestamp);
@@ -208,7 +232,7 @@ export async function fetchExpenses(
 
 export async function createExpense(
   userId: string,
-  expense: { amount: number; categoryId: string; date: string; timestamp: number; note: string },
+  expense: ExpenseInput,
   id = crypto.randomUUID()
 ) {
   const { data, error } = await supabase
@@ -223,6 +247,7 @@ export async function createExpense(
       note: expense.note,
       created_at: nowIso(),
       updated_at: nowIso(),
+      deleted_at: null,
     })
     .select()
     .single();
@@ -233,7 +258,7 @@ export async function createExpense(
 
 export async function createExpenses(
   userId: string,
-  expenses: Array<{ id: string; amount: number; categoryId: string; date: string; timestamp: number; note: string }>
+  expenses: Array<ExpenseInput & { id: string }>
 ) {
   if (expenses.length === 0) return [];
 
@@ -250,6 +275,7 @@ export async function createExpenses(
       note: expense.note,
       created_at: now,
       updated_at: now,
+      deleted_at: null,
     })))
     .select();
 
@@ -257,12 +283,74 @@ export async function createExpenses(
   return (data || []).map(mapExpense);
 }
 
+export async function updateExpense(
+  userId: string,
+  id: string,
+  expense: ExpenseInput
+) {
+  const { data, error } = await supabase
+    .from('expenses')
+    .update({
+      amount: expense.amount,
+      category_id: expense.categoryId,
+      date: expense.date,
+      timestamp: expense.timestamp,
+      note: expense.note,
+      updated_at: nowIso(),
+    })
+    .eq('user_id', userId)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return mapExpense(data);
+}
+
 export async function deleteExpense(userId: string, id: string) {
+  const { data, error } = await supabase
+    .from('expenses')
+    .update({ deleted_at: nowIso(), updated_at: nowIso() })
+    .eq('user_id', userId)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return mapExpense(data);
+}
+
+export async function restoreExpense(userId: string, id: string) {
+  const { data, error } = await supabase
+    .from('expenses')
+    .update({ deleted_at: null, updated_at: nowIso() })
+    .eq('user_id', userId)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return mapExpense(data);
+}
+
+export async function permanentlyDeleteExpense(userId: string, id: string) {
   const { error } = await supabase
     .from('expenses')
     .delete()
     .eq('user_id', userId)
     .eq('id', id);
+
+  if (error) throw error;
+}
+
+export async function permanentlyDeleteExpenses(userId: string, ids: string[]) {
+  if (ids.length === 0) return;
+
+  const { error } = await supabase
+    .from('expenses')
+    .delete()
+    .eq('user_id', userId)
+    .in('id', ids);
 
   if (error) throw error;
 }
@@ -274,6 +362,73 @@ export async function updateMonthlyBudget(userId: string, monthlyBudget: number)
     .eq('id', userId);
 
   if (error) throw error;
+}
+
+async function runSystemCheck(key: string, label: string, action: () => Promise<void>): Promise<SystemCheckResult> {
+  try {
+    await action();
+    return { key, label, ok: true, detail: 'OK' };
+  } catch (error) {
+    return {
+      key,
+      label,
+      ok: false,
+      detail: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+export async function runSystemChecks(userId: string): Promise<SystemCheckResult[]> {
+  const results: SystemCheckResult[] = [];
+
+  results.push({
+    key: 'env',
+    label: 'Supabase env',
+    ok: isSupabaseConfigured,
+    detail: isSupabaseConfigured ? 'OK' : 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY',
+  });
+
+  results.push(await runSystemCheck('auth', 'Auth session', async () => {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    if (!data.session?.user) throw new Error('No active Supabase session.');
+  }));
+
+  results.push(await runSystemCheck('profile', 'Profiles table/RLS', async () => {
+    await fetchProfile(userId);
+  }));
+
+  results.push(await runSystemCheck('categories', 'Categories table/RLS', async () => {
+    await fetchCategories(userId);
+  }));
+
+  results.push(await runSystemCheck('expenses', 'Expenses table/RLS', async () => {
+    await fetchExpenses(userId, { limit: 1 });
+  }));
+
+  results.push(await runSystemCheck('realtime', 'Realtime channel', async () => {
+    await new Promise<void>((resolve, reject) => {
+      const channel = supabase.channel(`health:${userId}:${crypto.randomUUID()}`);
+      const timer = window.setTimeout(() => {
+        supabase.removeChannel(channel);
+        reject(new Error('Realtime subscribe timed out.'));
+      }, 5000);
+
+      channel.subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          window.clearTimeout(timer);
+          supabase.removeChannel(channel);
+          resolve();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          window.clearTimeout(timer);
+          supabase.removeChannel(channel);
+          reject(new Error(`Realtime status: ${status}`));
+        }
+      });
+    });
+  }));
+
+  return results;
 }
 
 export function subscribeToProfile(
@@ -332,7 +487,7 @@ export function subscribeToCategories(
 
 export function subscribeToExpenses(
   userId: string,
-  options: { startTimestamp?: number; endTimestamp?: number; limit?: number },
+  options: { startTimestamp?: number; endTimestamp?: number; limit?: number; deleted?: 'active' | 'deleted' | 'all' },
   onData: (expenses: ReturnType<typeof mapExpense>[]) => void,
   onError: (error: unknown) => void
 ) {
@@ -356,4 +511,12 @@ export function subscribeToExpenses(
     active = false;
     supabase.removeChannel(channel);
   };
+}
+
+export function subscribeToDeletedExpenses(
+  userId: string,
+  onData: (expenses: ReturnType<typeof mapExpense>[]) => void,
+  onError: (error: unknown) => void
+) {
+  return subscribeToExpenses(userId, { deleted: 'deleted' }, onData, onError);
 }

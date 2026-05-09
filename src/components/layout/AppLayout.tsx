@@ -1,19 +1,21 @@
 import React from 'react';
 import { Outlet, NavLink, useLocation, Link } from 'react-router-dom';
-import { LayoutDashboard, PieChart, Settings, Sun, Moon, LogOut, Wallet, ChevronLeft, ChevronRight, Languages } from 'lucide-react';
+import { LayoutDashboard, PieChart, Settings, Sun, Moon, LogOut, Wallet, ChevronLeft, ChevronRight, Languages, Eye, EyeOff } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { motion } from 'motion/react';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
-import { vi, enUS } from 'date-fns/locale';
-import { format } from 'date-fns';
+import { usePrivacy } from '../../contexts/PrivacyContext';
+import { useUndo } from '../../contexts/UndoContext';
 
 export function AppLayout() {
   const location = useLocation();
   const { theme, setTheme, actualTheme } = useTheme();
   const { language, setLanguage, t } = useLanguage();
   const { logout } = useAuth();
+  const { privacyMode, togglePrivacyMode } = usePrivacy();
+  const { undoLastAction, canUndo } = useUndo();
   
   const navItems = [
     { path: '/', label: t('nav.dashboard'), icon: LayoutDashboard },
@@ -38,6 +40,27 @@ export function AppLayout() {
   const toggleLanguage = () => {
     setLanguage(language === 'vi' ? 'en' : 'vi');
   };
+
+  React.useEffect(() => {
+    const isEditableTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tagName = target.tagName.toLowerCase();
+      return tagName === 'input' || tagName === 'textarea' || tagName === 'select' || target.isContentEditable;
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const isUndoShortcut = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !event.shiftKey;
+      if (!isUndoShortcut || isEditableTarget(event.target)) return;
+
+      event.preventDefault();
+      if (canUndo) {
+        void undoLastAction();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [canUndo, undoLastAction]);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col md:flex-row antialiased font-sans transition-colors duration-500">
@@ -74,6 +97,13 @@ export function AppLayout() {
           </h1>
         </div>
         <div className="flex items-center space-x-2">
+          <button
+            onClick={togglePrivacyMode}
+            aria-label={privacyMode ? t('privacy.show') : t('privacy.hide')}
+            className="p-1.5 rounded-xl bg-gray-100 dark:bg-gray-900 text-gray-500 transition-all border border-gray-200 dark:border-white/5"
+          >
+            {privacyMode ? <EyeOff className="w-4 h-4 text-primary" /> : <Eye className="w-4 h-4 text-primary" />}
+          </button>
           <button 
             onClick={toggleLanguage}
             className="px-2 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-900 text-gray-500 text-[10px] font-black uppercase transition-all border border-gray-200 dark:border-white/5"
@@ -173,6 +203,20 @@ export function AppLayout() {
                 <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-md uppercase">{language === 'vi' ? 'VI' : 'EN'}</span>
               </div>
             )}
+          </motion.button>
+
+          <motion.button
+            whileHover={{ x: isCollapsed ? 0 : 4 }}
+            onClick={togglePrivacyMode}
+            className={cn(
+              "flex items-center w-full rounded-2xl text-sm font-bold text-gray-500 dark:text-gray-200 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 transition-all",
+              isCollapsed ? "justify-center p-3" : "px-4 py-3"
+            )}
+          >
+            <div className={cn("w-8 h-8 rounded-lg bg-gray-50 dark:bg-gray-900 flex items-center justify-center shrink-0", !isCollapsed && "mr-3")}>
+               {privacyMode ? <EyeOff className="w-4 h-4 text-primary" /> : <Eye className="w-4 h-4 text-primary" />}
+            </div>
+            {!isCollapsed && <span>{privacyMode ? t('privacy.show') : t('privacy.hide')}</span>}
           </motion.button>
           
           <motion.button
