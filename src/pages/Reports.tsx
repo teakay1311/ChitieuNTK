@@ -785,8 +785,7 @@ export function Reports() {
       <motion.div
         variants={containerVariants}
         initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true }}
+        animate="visible"
         className="glass-card p-6 rounded-3xl shadow-sm border border-gray-200 dark:border-gray-700"
       >
          <h3 className="text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-6 uppercase tracking-widest">{t('reports.detailedAnalysis')}</h3>
@@ -808,7 +807,7 @@ export function Reports() {
                         <div className="w-16 h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden mr-2">
                            <motion.div
                              initial={{ width: 0 }}
-                             whileInView={{ width: `${(cat.amount / totalExpense) * 100}%` }}
+                             animate={{ width: `${(cat.amount / totalExpense) * 100}%` }}
                              transition={{ duration: 1, delay: 0.2 }}
                              className="h-full rounded-full"
                              style={{ backgroundColor: cat.color }}
@@ -824,7 +823,7 @@ export function Reports() {
               </motion.div>
             ))}
            {categoryTotals.length === 0 && (
-              <motion.div variants={itemVariants} className="text-gray-400 dark:text-gray-500 italic text-sm col-span-1 sm:col-span-2 py-12 text-center border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-3xl">
+              <motion.div variants={itemVariants} className="text-gray-400 dark:text-gray-500 italic text-sm col-span-1 lg:col-span-2 py-12 text-center border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-3xl">
                 {t('reports.noReports')}
               </motion.div>
            )}
