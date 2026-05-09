@@ -2,7 +2,7 @@ import React from 'react';
 import { Outlet, NavLink, useLocation, Link } from 'react-router-dom';
 import { LayoutDashboard, PieChart, Settings, Sun, Moon, LogOut, Wallet, ChevronLeft, ChevronRight, Languages } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -213,18 +213,9 @@ export function AppLayout() {
       {/* Main Content */}
       <main className="flex-1 pb-32 md:pb-0 overflow-x-hidden relative">
         <div className="max-w-7xl mx-auto w-full relative min-h-screen">
-           <AnimatePresence mode="wait">
-            <motion.div
-              key={location.pathname}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.15 }}
-              className="p-5 md:p-8"
-            >
-              <Outlet />
-            </motion.div>
-          </AnimatePresence>
+          <div className="p-5 md:p-8">
+            <Outlet />
+          </div>
         </div>
       </main>
     </div>

@@ -42,7 +42,6 @@ export function Dashboard() {
   const { t, language } = useLanguage();
   const [categories, setCategories] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [budget, setBudget] = useState<number>(0);
   
   const [amountStr, setAmountStr] = useState('');
@@ -89,7 +88,6 @@ export function Dashboard() {
 
     const unsubExp = subscribeToExpenses(user.id, { limit: 10 }, (items) => {
       setExpenses(items);
-      setLoading(false);
     }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`));
 
     return () => {
@@ -158,8 +156,6 @@ export function Dashboard() {
       }
     }
   };
-
-  if (loading) return null;
 
   return (
     <motion.div 
