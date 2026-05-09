@@ -1,18 +1,22 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { handleSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
 import { cn, parseAmount } from '../lib/utils';
 import { getIcon } from '../lib/icons';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, format, isValid, parseISO, subMonths } from 'date-fns';
 import { vi, enUS } from 'date-fns/locale';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, AreaChart, Area, XAxis, YAxis, CartesianGrid, LineChart, Line, ReferenceLine } from 'recharts';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, AreaChart, Area, XAxis, YAxis, CartesianGrid, BarChart, Bar, ReferenceLine } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronDown, Calendar as CalendarIcon, TrendingUp, PieChart as PieChartIcon, Activity, Search } from 'lucide-react';
+import { ChevronDown, Calendar as CalendarIcon, TrendingUp, PieChart as PieChartIcon, BarChart3, Search, Table2, GripVertical } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
+import { useTheme } from '../contexts/ThemeContext';
 
 type FilterType = 'month' | 'last_month' | 'year' | 'custom';
-type ChartType = 'area' | 'pie' | 'line';
+type ChartType = 'area' | 'pie' | 'bar' | 'table';
+type SortMode = 'newest' | 'oldest' | 'amount_desc' | 'amount_asc' | 'category_az' | 'note_az';
+
+const DEFAULT_CHART_ORDER: ChartType[] = ['area', 'pie', 'bar', 'table'];
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -31,6 +35,8 @@ export function Reports() {
   const { user } = useAuth();
   const { t, language } = useLanguage();
   const { privacyMode, formatPrivateCurrency } = usePrivacy();
+  const { actualTheme } = useTheme();
+  const tickColor = actualTheme === 'dark' ? '#e5e7eb' : '#111827';
   const [categories, setCategories] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
 
@@ -39,18 +45,45 @@ export function Reports() {
   const [activeFilter, setActiveFilter] = useState<FilterType>('month');
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
   const [activeChart, setActiveChart] = useState<ChartType>('area');
+  const [chartOrder, setChartOrder] = useState<ChartType[]>(() => {
+    const saved = localStorage.getItem('reports-chart-order');
+    if (!saved) return DEFAULT_CHART_ORDER;
+    try {
+      const parsed = JSON.parse(saved) as ChartType[];
+      return DEFAULT_CHART_ORDER.every(id => parsed.includes(id)) ? parsed.filter(id => DEFAULT_CHART_ORDER.includes(id)) : DEFAULT_CHART_ORDER;
+    } catch {
+      return DEFAULT_CHART_ORDER;
+    }
+  });
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [minAmount, setMinAmount] = useState('');
   const [maxAmount, setMaxAmount] = useState('');
+  const [sortMode, setSortMode] = useState<SortMode>('newest');
+  const [draggingChart, setDraggingChart] = useState<ChartType | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
 
   const currentLocale = language === 'vi' ? vi : enUS;
 
-  const CHART_TABS = [
-    { id: 'area', label: t('reports.trend'), icon: TrendingUp },
-    { id: 'pie', label: t('reports.distribution'), icon: PieChartIcon },
-    { id: 'line', label: t('reports.comparison'), icon: Activity },
-  ];
+  const chartTabs = useMemo(() => ({
+    area: { id: 'area' as ChartType, label: t('reports.trend'), icon: TrendingUp },
+    pie: { id: 'pie' as ChartType, label: t('reports.distribution'), icon: PieChartIcon },
+    bar: { id: 'bar' as ChartType, label: t('reports.barChart'), icon: BarChart3 },
+    table: { id: 'table' as ChartType, label: t('reports.table'), icon: Table2 },
+  }), [t]);
+
+  const sortOptions = [
+    { id: 'newest', label: t('reports.sortNewest') },
+    { id: 'oldest', label: t('reports.sortOldest') },
+    { id: 'amount_desc', label: t('reports.sortAmountDesc') },
+    { id: 'amount_asc', label: t('reports.sortAmountAsc') },
+    { id: 'category_az', label: t('reports.sortCategoryAZ') },
+    { id: 'note_az', label: t('reports.sortNoteAZ') },
+  ] satisfies Array<{ id: SortMode; label: string }>;
+
+  useEffect(() => {
+    localStorage.setItem('reports-chart-order', JSON.stringify(chartOrder));
+  }, [chartOrder]);
 
   useEffect(() => {
     if (!user) return;
@@ -92,6 +125,22 @@ export function Reports() {
       return matchesKeyword && matchesCategory && matchesMin && matchesMax;
     });
   }, [expenses, categories, searchTerm, categoryFilter, minAmount, maxAmount]);
+
+  const sortedExpenses = useMemo(() => {
+    const getCategoryName = (expense: any) => categories.find(c => c.id === expense.categoryId)?.name || t('dashboard.unknownCategory');
+    const byText = (left: string, right: string) => left.localeCompare(right, language === 'vi' ? 'vi' : 'en', { sensitivity: 'base' });
+    const byNewest = (a: any, b: any) => b.timestamp - a.timestamp || new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    const byOldest = (a: any, b: any) => a.timestamp - b.timestamp || new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
+
+    return [...filteredExpenses].sort((a, b) => {
+      if (sortMode === 'oldest') return byOldest(a, b);
+      if (sortMode === 'amount_desc') return b.amount - a.amount || byNewest(a, b);
+      if (sortMode === 'amount_asc') return a.amount - b.amount || byNewest(a, b);
+      if (sortMode === 'category_az') return byText(getCategoryName(a), getCategoryName(b)) || byNewest(a, b);
+      if (sortMode === 'note_az') return byText(String(a.note || ''), String(b.note || '')) || byNewest(a, b);
+      return byNewest(a, b);
+    });
+  }, [filteredExpenses, categories, sortMode, language, t]);
 
   const categoryTotals = useMemo(() => {
     const totals: Record<string, number> = {};
@@ -145,6 +194,59 @@ export function Reports() {
     return [{ label: t('reports.startPoint'), amount: 0 }, ...timeData];
   }, [timeData, t]);
   const centerTotalSize = totalExpense >= 100000000 ? 'text-xl sm:text-2xl' : totalExpense >= 10000000 ? 'text-2xl sm:text-3xl' : 'text-3xl';
+
+  const formatReportNumber = (value: number) => {
+    if (privacyMode) return '•••';
+    if (value >= 1000) {
+      return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(value / 1000)}k`;
+    }
+    return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(value);
+  };
+
+  const getCategoryForExpense = (expense: any) => categories.find(cat => cat.id === expense.categoryId);
+
+  const reorderChart = (from: ChartType, to: ChartType) => {
+    if (from === to) return;
+    setChartOrder((current) => {
+      const next = [...current];
+      const fromIndex = next.indexOf(from);
+      const toIndex = next.indexOf(to);
+      if (fromIndex < 0 || toIndex < 0) return current;
+      next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, from);
+      return next;
+    });
+  };
+
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleChartPointerDown = (event: React.PointerEvent<HTMLButtonElement>, chartId: ChartType) => {
+    if (event.pointerType !== 'touch') return;
+    clearLongPressTimer();
+    longPressTimerRef.current = window.setTimeout(() => {
+      setDraggingChart(chartId);
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }, 250);
+  };
+
+  const handleChartPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingChart) return;
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-chart-id]');
+    const targetId = target?.getAttribute('data-chart-id') as ChartType | null;
+    if (targetId && DEFAULT_CHART_ORDER.includes(targetId)) {
+      reorderChart(draggingChart, targetId);
+    }
+  };
+
+  const handleChartPointerEnd = () => {
+    clearLongPressTimer();
+    setDraggingChart(null);
+  };
 
   const handleFilterChange = (filter: FilterType) => {
     setActiveFilter(filter);
@@ -272,7 +374,7 @@ export function Reports() {
         </div>
       </div>
 
-      <div className="glass-card rounded-3xl p-4 grid grid-cols-1 md:grid-cols-4 gap-3 border border-gray-200 dark:border-gray-700">
+      <div className="glass-card rounded-3xl p-4 grid grid-cols-1 md:grid-cols-5 gap-3 border border-gray-200 dark:border-gray-700">
         <div className="relative md:col-span-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
@@ -306,6 +408,15 @@ export function Reports() {
           placeholder={t('reports.maxAmount')}
           className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
         />
+        <select
+          value={sortMode}
+          onChange={(e) => setSortMode(e.target.value as SortMode)}
+          className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
+        >
+          {sortOptions.map(option => (
+            <option key={option.id} value={option.id}>{option.label}</option>
+          ))}
+        </select>
       </div>
 
       {/* Summary Cards */}
@@ -363,20 +474,47 @@ export function Reports() {
         animate={{ opacity: 1, scale: 1 }}
         className="glass-card rounded-3xl shadow-sm overflow-hidden border border-gray-200 dark:border-gray-700"
       >
-        <div className="border-b border-gray-200 dark:border-gray-700 px-4 py-3 flex space-x-2 overflow-x-auto hide-scrollbar bg-white/30 dark:bg-black/10">
-          {CHART_TABS.map((tab) => {
+        <div
+          onPointerMove={handleChartPointerMove}
+          onPointerUp={handleChartPointerEnd}
+          onPointerCancel={handleChartPointerEnd}
+          className="border-b border-gray-200 dark:border-gray-700 px-4 py-3 flex space-x-2 overflow-x-auto hide-scrollbar bg-white/30 dark:bg-black/10 touch-pan-x"
+        >
+          {chartOrder.map((chartId) => {
+            const tab = chartTabs[chartId];
             const Icon = tab.icon;
             return (
               <button
                 key={tab.id}
+                data-chart-id={tab.id}
+                draggable
+                onDragStart={(event) => {
+                  event.dataTransfer.setData('text/plain', tab.id);
+                  setDraggingChart(tab.id);
+                }}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  if (draggingChart) reorderChart(draggingChart, tab.id);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const source = event.dataTransfer.getData('text/plain') as ChartType;
+                  if (source) reorderChart(source, tab.id);
+                  setDraggingChart(null);
+                }}
+                onDragEnd={() => setDraggingChart(null)}
+                onPointerDown={(event) => handleChartPointerDown(event, tab.id)}
+                onPointerLeave={clearLongPressTimer}
                 onClick={() => setActiveChart(tab.id as ChartType)}
                 className={cn(
-                  "flex items-center space-x-2 px-4 py-2.5 rounded-2xl text-sm font-bold transition-all whitespace-nowrap",
+                  "flex items-center space-x-2 px-4 py-2.5 rounded-2xl text-sm font-bold transition-all whitespace-nowrap select-none",
                   activeChart === tab.id
                     ? "bg-primary text-primary-foreground shadow-md shadow-primary/30"
-                    : "text-gray-600 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-800"
+                    : "text-gray-600 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-800",
+                  draggingChart === tab.id && "opacity-60 ring-2 ring-primary/30"
                 )}
               >
+                <GripVertical className="w-3.5 h-3.5 opacity-60" />
                 <Icon className="w-4 h-4" />
                 <span>{tab.label}</span>
               </button>
@@ -424,14 +562,14 @@ export function Reports() {
                              dataKey="label"
                              axisLine={{ stroke: '#CBD5E1' }}
                              tickLine={false}
-                             tick={{ fontSize: 12, fill: '#111827', fontWeight: 800 }}
+                             tick={{ fontSize: 12, fill: tickColor, fontWeight: 800 }}
                              dy={10}
                            />
                            <YAxis
                              axisLine={{ stroke: '#CBD5E1' }}
                              tickLine={false}
-                             tick={{ fontSize: 12, fill: '#111827', fontWeight: 800 }}
-                             tickFormatter={(value) => privacyMode ? '•••' : value >= 1000 ? `${value / 1000}k` : value}
+                             tick={{ fontSize: 12, fill: tickColor, fontWeight: 800 }}
+                             tickFormatter={(value) => formatReportNumber(Number(value))}
                            />
                            <ReferenceLine
                              y={averageExpense}
@@ -513,28 +651,28 @@ export function Reports() {
                  </>
               )}
 
-              {activeChart === 'line' && (
+              {activeChart === 'bar' && (
                  <>
                    <div className="mb-8">
-                     <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.comparisonTitle')}</h3>
+                     <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.barChartTitle')}</h3>
                    </div>
                    {timeData.length > 0 ? (
                      <div className="w-full h-[350px]">
                        <ResponsiveContainer width="100%" height="100%">
-                         <LineChart data={trendData} margin={{ top: 20, right: 24, left: 0, bottom: 20 }}>
+                         <BarChart data={timeData} margin={{ top: 20, right: 24, left: 0, bottom: 20 }}>
                            <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#94A3B8" opacity={0.45} />
                            <XAxis
                              dataKey="label"
                              axisLine={{ stroke: '#CBD5E1' }}
                              tickLine={false}
-                             tick={{ fontSize: 12, fill: '#111827', fontWeight: 800 }}
+                             tick={{ fontSize: 12, fill: tickColor, fontWeight: 800 }}
                              dy={10}
                            />
                            <YAxis
                              axisLine={{ stroke: '#CBD5E1' }}
                              tickLine={false}
-                             tick={{ fontSize: 12, fill: '#111827', fontWeight: 800 }}
-                             tickFormatter={(value) => privacyMode ? '•••' : value >= 1000 ? `${value / 1000}k` : value}
+                             tick={{ fontSize: 12, fill: tickColor, fontWeight: 800 }}
+                             tickFormatter={(value) => formatReportNumber(Number(value))}
                            />
                            <ReferenceLine
                              y={averageExpense}
@@ -548,15 +686,13 @@ export function Reports() {
                              contentStyle={{ borderRadius: '16px', border: 'none', backgroundColor: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)' }}
                              formatter={(value: number) => [formatPrivateCurrency(value), t('reports.expense')]}
                            />
-                           <Line
-                             type="monotone"
+                           <Bar
                              dataKey="amount"
-                             stroke="#10b981"
-                             strokeWidth={5}
-                             dot={{ fill: '#10b981', strokeWidth: 3, stroke: '#ffffff', r: 6 }}
-                             activeDot={{ r: 9, strokeWidth: 2, stroke: '#ffffff' }}
+                             fill="var(--accent-color)"
+                             radius={[10, 10, 4, 4]}
+                             maxBarSize={72}
                            />
-                         </LineChart>
+                         </BarChart>
                        </ResponsiveContainer>
                      </div>
                    ) : (
@@ -565,6 +701,81 @@ export function Reports() {
                      </div>
                    )}
                  </>
+              )}
+
+              {activeChart === 'table' && (
+                <>
+                  <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.tableTitle')}</h3>
+                      <p className="text-xs font-bold text-gray-500 dark:text-gray-300 mt-1">
+                        {t('reports.tableSummary', { count: sortedExpenses.length, total: privacyMode ? '••••••' : formatPrivateCurrency(totalExpense) })}
+                      </p>
+                    </div>
+                    <div className="text-xs font-black uppercase tracking-widest text-gray-500 dark:text-gray-300">
+                      {sortOptions.find(option => option.id === sortMode)?.label}
+                    </div>
+                  </div>
+
+                  {sortedExpenses.length > 0 ? (
+                    <div className="overflow-x-auto rounded-2xl border border-gray-200 dark:border-gray-700">
+                      <table className="w-full min-w-[760px] table-fixed border-collapse bg-white/70 dark:bg-gray-950/40">
+                        <thead>
+                          <tr className="border-b border-gray-200 bg-gray-50/90 text-left text-[10px] font-black uppercase tracking-widest text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+                            <th className="w-[120px] px-4 py-3">{t('reports.tableDate')}</th>
+                            <th className="w-[190px] px-4 py-3">{t('reports.tableCategory')}</th>
+                            <th className="px-4 py-3">{t('reports.tableNote')}</th>
+                            <th className="w-[160px] px-4 py-3 text-right">{t('reports.tableAmount')}</th>
+                            <th className="w-[110px] px-4 py-3 text-right">{t('reports.tableShare')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sortedExpenses.map(expense => {
+                            const category = getCategoryForExpense(expense);
+                            const percent = totalExpense > 0 ? (expense.amount / totalExpense) * 100 : 0;
+                            return (
+                              <tr key={expense.id} className="border-b border-gray-100 text-sm last:border-b-0 dark:border-gray-800">
+                                <td className="px-4 py-3 align-middle font-black text-gray-900 dark:text-white">
+                                  {format(parseISO(expense.date), 'dd/MM/yyyy', { locale: currentLocale })}
+                                </td>
+                                <td className="px-4 py-3 align-middle">
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gray-50 dark:bg-gray-900" style={{ color: category?.color }}>
+                                      {category ? getIcon(category.icon, 17) : getIcon('HelpCircle', 17)}
+                                    </span>
+                                    <span className="truncate font-black text-gray-900 dark:text-white">{category?.name || t('dashboard.unknownCategory')}</span>
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 align-middle">
+                                  <p className="line-clamp-2 break-words font-bold text-gray-600 dark:text-gray-300">
+                                    {expense.note || t('reports.noNote')}
+                                  </p>
+                                </td>
+                                <td className="px-4 py-3 align-middle text-right font-black text-rose-500">
+                                  -{formatPrivateCurrency(expense.amount)}
+                                </td>
+                                <td className="px-4 py-3 align-middle text-right font-black text-gray-700 dark:text-gray-200">
+                                  {privacyMode ? '•••' : `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(percent)}%`}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                        <tfoot>
+                          <tr className="border-t border-gray-200 bg-gray-50/90 text-sm font-black text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                            <td className="px-4 py-3" colSpan={3}>{t('reports.total')}</td>
+                            <td className="px-4 py-3 text-right text-rose-500">-{formatPrivateCurrency(totalExpense)}</td>
+                            <td className="px-4 py-3 text-right">{privacyMode ? '•••' : '100%'}</td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="flex-1 w-full flex items-center justify-center pb-8 border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-3xl mt-4">
+                      <p className="text-gray-400 dark:text-gray-500 font-medium italic">{t('reports.noReports')}</p>
+                    </div>
+                  )}
+                </>
               )}
             </motion.div>
           </AnimatePresence>

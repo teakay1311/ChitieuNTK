@@ -73,8 +73,21 @@ export function Dashboard() {
   const [addingCat, setAddingCat] = useState(false);
 
   const currentLocale = language === 'vi' ? vi : enUS;
-  const currentMonthStart = startOfMonth(new Date()).getTime();
-  const currentMonthEnd = endOfMonth(new Date()).getTime();
+  const [monthKey, setMonthKey] = useState(() => format(new Date(), 'yyyy-MM'));
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      const key = format(new Date(), 'yyyy-MM');
+      setMonthKey(prev => prev !== key ? key : prev);
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+  const { currentMonthStart, currentMonthEnd } = useMemo(() => {
+    const now = new Date();
+    return {
+      currentMonthStart: startOfMonth(now).getTime(),
+      currentMonthEnd: endOfMonth(now).getTime(),
+    };
+  }, [monthKey]);
   const monthlyTotal = useMemo(
     () => currentMonthExpenses.reduce((acc: number, curr: any) => acc + curr.amount, 0),
     [currentMonthExpenses]
@@ -96,7 +109,7 @@ export function Dashboard() {
     const byId = new Map<string, any>();
     [...additions, ...current].forEach(item => byId.set(item.id, item));
     return Array.from(byId.values())
-      .sort((a, b) => b.timestamp - a.timestamp)
+      .sort((a, b) => b.timestamp - a.timestamp || new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
       .slice(0, 10);
   };
 
@@ -196,16 +209,62 @@ export function Dashboard() {
     return categoryByName?.id || selectedCategory || categories[0]?.id || '';
   };
 
-  const handleParseQuickInput = () => {
-    const raw = quickInput.trim();
-    if (!raw) return;
+  const suggestCategory = (value: string) => {
+    const normalized = normalizeText(value);
+    const keywordGroups = [
+      { keywords: ['an', 'uong', 'cafe', 'coffee', 'banh', 'com', 'sang', 'trua', 'toi'], names: ['ăn uống', 'food'] },
+      { keywords: ['xang', 'grab', 'taxi', 'xe', 'bus', 'di chuyen', 'gui xe', 'gửi xe'], names: ['di chuyển', 'transport'] },
+      { keywords: ['mua', 'shop', 'shopping', 'quan ao'], names: ['mua sắm', 'shopping'] },
+      { keywords: ['dien', 'nuoc', 'hoa don', 'bill', 'internet'], names: ['hóa đơn', 'bill'] },
+      { keywords: ['phim', 'game', 'giai tri'], names: ['giải trí', 'entertainment'] },
+    ];
 
-    const amountMatch = raw.match(/(?:^|\s)(\d[\d.,]*\s*k?)(?=\s|$)/i);
-    if (!amountMatch || parseAmount(amountMatch[1]) <= 0) {
-      alert(t('dashboard.quickParseError'));
-      return;
+    const matchedGroup = keywordGroups.find(group => group.keywords.some(keyword => normalized.includes(normalizeText(keyword))));
+    if (matchedGroup) {
+      const matchedCategory = categories.find(cat => {
+        const name = normalizeText(cat.name);
+        return matchedGroup.names.some(groupName => name.includes(normalizeText(groupName)));
+      });
+      if (matchedCategory) return { id: matchedCategory.id, confident: true };
     }
 
+    const categoryByName = categories.find(cat => normalized.includes(normalizeText(cat.name)));
+    if (categoryByName) return { id: categoryByName.id, confident: true };
+
+    return { id: selectedCategory || categories[0]?.id || '', confident: false };
+  };
+
+  const getQueuedExpenseWarnings = (item: any) => {
+    const warnings: string[] = [];
+    if (!item.categoryId || !categories.some(cat => cat.id === item.categoryId)) warnings.push(t('dashboard.batchWarningCategory'));
+    if (!item.date || Number.isNaN(dateToTimestamp(item.date))) warnings.push(t('dashboard.batchWarningDate'));
+    if (!item.amount || item.amount <= 0) warnings.push(t('dashboard.batchWarningAmount'));
+    if (!String(item.note || '').trim()) warnings.push(t('dashboard.batchWarningNote'));
+    if (item.needsReview) warnings.push(t('dashboard.batchWarningReview'));
+    return warnings;
+  };
+
+  const hasInvalidQueuedExpense = queuedExpenses.some(item => {
+    const warnings = getQueuedExpenseWarnings(item);
+    return warnings.some(warning => warning !== t('dashboard.batchWarningNote') && warning !== t('dashboard.batchWarningReview'));
+  });
+
+  const cleanQuickNote = (value: string) => value
+    .replace(/hôm nay|hom nay|today|hôm qua|hom qua|yesterday/gi, ' ')
+    .replace(/[,:;|+/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const parseSmartAmountText = (value: string) => {
+    const normalized = value
+      .toLowerCase()
+      .replace(/đ|vnd/g, '')
+      .replace(/nghìn|ngan/g, 'k')
+      .replace(/\s+/g, '');
+    return parseAmount(normalized);
+  };
+
+  const parseQuickInputItems = (raw: string) => {
     const normalized = normalizeText(raw);
     const dateMatch = raw.match(/\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/);
     const relativeDate = normalized.includes('hom qua') || normalized.includes('yesterday')
@@ -214,24 +273,83 @@ export function Dashboard() {
         ? 'hôm nay'
         : '';
     const parsedDate = parseFlexibleDate(dateMatch?.[0] || relativeDate) || date;
-
-    let parsedNote = raw
-      .replace(amountMatch[0], ' ')
+    const content = raw
       .replace(dateMatch?.[0] || '', ' ')
-      .replace(/hôm nay|hom nay|today|hôm qua|hom qua|yesterday/gi, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+      .replace(/hôm nay|hom nay|today|hôm qua|hom qua|yesterday/gi, ' ');
+    const amountRegex = /\d[\d.,]*(?:\s*(?:k|nghìn|ngan|đ|vnd))?/gi;
+    const matches = Array.from(content.matchAll(amountRegex))
+      .map(match => ({
+        text: match[0],
+        index: match.index ?? 0,
+        end: (match.index ?? 0) + match[0].length,
+        amount: parseSmartAmountText(match[0]),
+      }))
+      .filter(match => match.amount > 0);
 
-    const categoryId = suggestCategoryId(parsedNote || raw);
-    const category = categories.find(cat => cat.id === categoryId);
-    if (category) {
-      parsedNote = parsedNote.replace(new RegExp(escapeRegExp(category.name), 'i'), '').trim() || parsedNote;
+    const items = matches.map((match, index) => {
+      const previousEnd = index > 0 ? matches[index - 1].end : 0;
+      const nextStart = index < matches.length - 1 ? matches[index + 1].index : content.length;
+      const before = cleanQuickNote(content.slice(previousEnd, match.index));
+      const after = cleanQuickNote(content.slice(match.end, nextStart));
+      const noteText = before || after || raw;
+      const categorySuggestion = suggestCategory(noteText);
+      const category = categories.find(cat => cat.id === categorySuggestion.id);
+      const noteWithoutCategory = category
+        ? cleanQuickNote(noteText.replace(new RegExp(escapeRegExp(category.name), 'i'), '')) || noteText
+        : noteText;
+
+      return {
+        amount: match.amount,
+        amountText: match.text.trim(),
+        categoryId: categorySuggestion.id,
+        date: parsedDate,
+        note: noteWithoutCategory,
+        needsReview: !categorySuggestion.confident || !noteWithoutCategory.trim(),
+      };
+    }).filter(item => item.categoryId);
+
+    return { date: parsedDate, items };
+  };
+
+  const handleParseQuickInput = () => {
+    const raw = quickInput.trim();
+    if (!raw) return;
+
+    const parsed = parseQuickInputItems(raw);
+    if (parsed.items.length === 0) {
+      alert(t('dashboard.quickParseError'));
+      return;
     }
 
-    setAmountStr(amountMatch[1].trim());
-    setDate(parsedDate);
-    setNote(parsedNote);
-    if (categoryId) setSelectedCategory(categoryId);
+    if (parsed.items.length > 1 && user) {
+      const now = new Date().toISOString();
+      const drafts = parsed.items.map(item => ({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        amount: item.amount,
+        categoryId: item.categoryId,
+        date: item.date,
+        timestamp: dateToTimestamp(item.date),
+        note: item.note,
+        createdAt: now,
+        updatedAt: now,
+        pending: true,
+        needsReview: item.needsReview,
+      }));
+      setQueuedExpenses((current) => [...current, ...drafts]);
+      setAmountStr('');
+      setNote('');
+      setDate(parsed.date);
+      setQuickInput('');
+      setSelectedCategory(drafts[0]?.categoryId || selectedCategory);
+      return;
+    }
+
+    const item = parsed.items[0];
+    setAmountStr(item.amountText);
+    setDate(item.date);
+    setNote(item.note);
+    if (item.categoryId) setSelectedCategory(item.categoryId);
   };
 
   useEffect(() => {
@@ -347,19 +465,66 @@ export function Dashboard() {
     const draft = buildDraftExpense();
     if (!draft) return;
 
-    setQueuedExpenses((current) => [...current, draft]);
+    setQueuedExpenses((current) => [...current, { ...draft, needsReview: !draft.note.trim() }]);
     setAmountStr('');
     setNote('');
+  };
+
+  const updateQueuedExpense = (id: string, updates: Record<string, any>) => {
+    setQueuedExpenses((current) => current.map(item => {
+      if (item.id !== id) return item;
+      const next = { ...item, ...updates };
+      if ('date' in updates) {
+        next.timestamp = dateToTimestamp(next.date);
+      }
+      if ('amount' in updates || 'categoryId' in updates || 'date' in updates || 'note' in updates) {
+        next.needsReview = false;
+      }
+      return next;
+    }));
   };
 
   const handleRemoveQueuedExpense = (id: string) => {
     setQueuedExpenses((current) => current.filter(item => item.id !== id));
   };
 
+  const handleClearQueuedExpenses = () => {
+    if (queuedExpenses.length === 0) return;
+    if (confirm(t('dashboard.batchClearConfirm'))) {
+      setQueuedExpenses([]);
+    }
+  };
+
+  const handleApplyDateToBatch = () => {
+    setQueuedExpenses((current) => current.map(item => ({
+      ...item,
+      date,
+      timestamp: dateToTimestamp(date),
+      needsReview: false,
+    })));
+  };
+
+  const handleApplyCategoryToBatch = () => {
+    if (!selectedCategory) return;
+    setQueuedExpenses((current) => current.map(item => ({
+      ...item,
+      categoryId: selectedCategory,
+      needsReview: false,
+    })));
+  };
+
   const handleSaveBatch = async () => {
     if (!user || queuedExpenses.length === 0 || batchSaving) return;
+    if (hasInvalidQueuedExpense) {
+      alert(t('dashboard.batchFixRequired'));
+      return;
+    }
 
-    const itemsToSave = queuedExpenses;
+    const itemsToSave = queuedExpenses.map(item => ({
+      ...item,
+      note: String(item.note || '').trim(),
+      timestamp: dateToTimestamp(item.date),
+    }));
     setBatchSaving(true);
     setQueuedExpenses([]);
     setSyncStatus('saving');
@@ -675,52 +840,135 @@ export function Dashboard() {
             </div>
 
             {queuedExpenses.length > 0 && (
-              <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-primary">
-                    {t('dashboard.batchQueueTitle')} ({queuedExpenses.length})
-                  </p>
-                  <p className="text-xs font-black text-gray-900 dark:text-white">
-                    {t('dashboard.batchTotal')}: {formatPrivateCurrency(queuedExpenses.reduce((sum, item) => sum + item.amount, 0))}
-                  </p>
+              <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 space-y-4">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-primary">
+                      {t('dashboard.batchQueueTitle')} ({queuedExpenses.length})
+                    </p>
+                    <p className="mt-1 text-xs font-black text-gray-900 dark:text-white">
+                      {t('dashboard.batchTotal')}: {formatPrivateCurrency(queuedExpenses.reduce((sum, item) => sum + item.amount, 0))}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleApplyDateToBatch}
+                      className="rounded-xl border border-primary/20 bg-white/70 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-primary hover:bg-white dark:bg-gray-950/40 dark:hover:bg-gray-900"
+                    >
+                      {t('dashboard.applyDateToBatch')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplyCategoryToBatch}
+                      disabled={!selectedCategory}
+                      className="rounded-xl border border-primary/20 bg-white/70 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-primary hover:bg-white disabled:opacity-50 dark:bg-gray-950/40 dark:hover:bg-gray-900"
+                    >
+                      {t('dashboard.applyCategoryToBatch')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearQueuedExpenses}
+                      className="rounded-xl border border-rose-200 bg-white/70 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-rose-500 hover:bg-rose-50 dark:border-rose-900/60 dark:bg-gray-950/40 dark:hover:bg-rose-950/20"
+                    >
+                      {t('dashboard.clearBatch')}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="space-y-2 max-h-48 overflow-y-auto pr-1 hide-scrollbar">
+                <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white/80 dark:border-gray-700 dark:bg-gray-950/50">
+                  <table className="w-full min-w-[860px] table-fixed border-collapse">
+                    <thead>
+                      <tr className="border-b border-gray-200 bg-gray-50/90 text-left text-[10px] font-black uppercase tracking-widest text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+                        <th className="w-[150px] px-3 py-3">{t('dashboard.batchAmount')}</th>
+                        <th className="w-[190px] px-3 py-3">{t('dashboard.batchCategory')}</th>
+                        <th className="w-[150px] px-3 py-3">{t('dashboard.batchDate')}</th>
+                        <th className="px-3 py-3">{t('dashboard.batchNote')}</th>
+                        <th className="w-[160px] px-3 py-3">{t('dashboard.batchStatus')}</th>
+                        <th className="w-[58px] px-3 py-3 text-right"></th>
+                      </tr>
+                    </thead>
+                    <tbody>
                   {queuedExpenses.map(item => {
                     const cat = categories.find(c => c.id === item.categoryId);
+                    const warnings = getQueuedExpenseWarnings(item);
                     return (
-                      <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/80 dark:bg-gray-950/60 border border-gray-200 dark:border-gray-700 px-3 py-2">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-gray-50 dark:bg-black shrink-0" style={{ color: cat?.color }}>
-                            {cat ? getIcon(cat.icon, 16) : getIcon('HelpCircle', 16)}
+                      <tr key={item.id} className="border-b border-gray-100 text-sm last:border-b-0 dark:border-gray-800">
+                        <td className="px-3 py-3 align-top">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={String(item.amount || '')}
+                            onChange={(e) => updateQueuedExpense(item.id, { amount: parseAmount(e.target.value) })}
+                            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-right font-black text-rose-500 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900"
+                          />
+                        </td>
+                        <td className="px-3 py-3 align-top">
+                          <div className="flex items-center gap-2">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gray-50 dark:bg-black" style={{ color: cat?.color }}>
+                              {cat ? getIcon(cat.icon, 16) : getIcon('HelpCircle', 16)}
+                            </span>
+                            <select
+                              value={item.categoryId || ''}
+                              onChange={(e) => updateQueuedExpense(item.id, { categoryId: e.target.value })}
+                              className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2 font-black text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                            >
+                              {categories.map(category => (
+                                <option key={category.id} value={category.id}>{category.name}</option>
+                              ))}
+                            </select>
                           </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-black text-gray-900 dark:text-white truncate">{cat?.name || t('dashboard.unknownCategory')}</p>
-                            <p className="text-[10px] font-bold text-gray-500 dark:text-gray-300 truncate">
-                              {format(item.timestamp, 'dd/MM/yyyy', { locale: currentLocale })}
-                              {item.note ? ` • ${item.note}` : ''}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-sm font-black text-rose-500">-{formatPrivateCurrency(item.amount)}</span>
+                        </td>
+                        <td className="px-3 py-3 align-top">
+                          <input
+                            type="date"
+                            value={item.date || ''}
+                            onChange={(e) => updateQueuedExpense(item.id, { date: e.target.value })}
+                            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                          />
+                        </td>
+                        <td className="px-3 py-3 align-top">
+                          <input
+                            type="text"
+                            value={item.note || ''}
+                            onChange={(e) => updateQueuedExpense(item.id, { note: e.target.value })}
+                            maxLength={100}
+                            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                          />
+                        </td>
+                        <td className="px-3 py-3 align-top">
+                          {warnings.length === 0 ? (
+                            <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400">
+                              {t('dashboard.batchReady')}
+                            </span>
+                          ) : (
+                            <div className="space-y-1">
+                              {warnings.map(warning => (
+                                <p key={warning} className="text-[10px] font-black leading-snug text-amber-600 dark:text-amber-400">{warning}</p>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 align-top text-right">
                           <button
                             type="button"
                             onClick={() => handleRemoveQueuedExpense(item.id)}
-                            className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-all"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-gray-400 transition-all hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/20"
                           >
                             {getIcon('Trash2', 16)}
                           </button>
-                        </div>
-                      </div>
+                        </td>
+                      </tr>
                     );
                   })}
+                    </tbody>
+                  </table>
                 </div>
 
                 <button
                   type="button"
                   onClick={handleSaveBatch}
-                  disabled={batchSaving}
+                  disabled={batchSaving || hasInvalidQueuedExpense}
                   className="w-full flex justify-center py-3 px-4 rounded-2xl text-sm font-black text-primary-foreground bg-primary hover:opacity-90 disabled:opacity-50 transition-all uppercase tracking-widest"
                 >
                   {batchSaving ? t('dashboard.saving') : t('dashboard.saveBatch', { count: queuedExpenses.length })}

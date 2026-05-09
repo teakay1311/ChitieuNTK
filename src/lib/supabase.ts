@@ -205,7 +205,8 @@ export async function fetchExpenses(
     .from('expenses')
     .select('*')
     .eq('user_id', userId)
-    .order('timestamp', { ascending: false });
+    .order('timestamp', { ascending: false })
+    .order('created_at', { ascending: false });
 
   if (options.deleted === 'deleted') {
     request = request.not('deleted_at', 'is', null);

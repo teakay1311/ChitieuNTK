@@ -4,8 +4,6 @@ import {
   createCategory,
   ensureProfile,
   fetchCategories,
-  handleSupabaseError,
-  OperationType,
   signOut as supabaseSignOut,
   supabase,
 } from '../lib/supabase';
@@ -52,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               }
             }
           } catch (error) {
-            handleSupabaseError(error, OperationType.WRITE, `profiles/${userAuth.id}`);
+            console.error('Failed to initialize user profile/categories:', error);
           }
         }
         if (mounted) setUser(userAuth);

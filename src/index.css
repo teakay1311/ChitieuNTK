@@ -68,16 +68,18 @@ html:not(.dark) :is(
 
 html:not(.dark) :is(
   .placeholder-gray-200,
-  .placeholder-gray-300,
+  .placeholder-gray-300
+)::placeholder {
+  color: #9ca3af !important;
+}
+
+html:not(.dark) :is(
   .placeholder-gray-400,
   .placeholder-gray-500,
-  .placeholder-slate-200,
-  .placeholder-slate-300,
   .placeholder-slate-400,
   .placeholder-slate-500
 )::placeholder {
-  color: #111827 !important;
-  opacity: 0.75;
+  color: #6b7280 !important;
 }
 
 html:not(.dark) :is(
