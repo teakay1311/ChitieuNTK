@@ -6,7 +6,7 @@ import {
   createExpense,
   createExpenses,
   deleteExpense,
-  handleSupabaseError,
+  logSupabaseError,
   OperationType,
   restoreExpense,
   subscribeToCategories,
@@ -361,11 +361,11 @@ export function Dashboard() {
     const unsubCats = subscribeToCategories(user.id, (cats) => {
       setCategories(cats);
       setSelectedCategory((current) => cats.some(cat => cat.id === current) ? current : cats[0]?.id || '');
-    }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
+    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
 
     const unsubBudget = subscribeToProfile(user.id, (profile) => {
       setBudget(profile?.monthlyBudget || 0);
-    }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}`));
+    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}`));
 
     // Monthly total listener
     const unsubMonthly = subscribeToExpenses(user.id, { startTimestamp: currentMonthStart, endTimestamp: currentMonthEnd }, (items) => {
@@ -373,14 +373,14 @@ export function Dashboard() {
         const pendingItems = current.filter(item => item.pending && !items.some(saved => saved.id === item.id));
         return mergeMonthExpenses(items, pendingItems);
       });
-    }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`));
+    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`));
 
     const unsubExp = subscribeToExpenses(user.id, { limit: 10 }, (items) => {
       setExpenses((current) => {
         const pendingItems = current.filter(item => item.pending && !items.some(saved => saved.id === item.id));
         return mergeRecentExpenses(items, pendingItems);
       });
-    }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`));
+    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`));
 
     return () => {
       unsubCats();
@@ -415,7 +415,7 @@ export function Dashboard() {
       setNewCatName('');
       setShowQuickAdd(false);
     } catch (error) {
-       handleSupabaseError(error, OperationType.CREATE, `users/${user.id}/categories`);
+       logSupabaseError(error, OperationType.CREATE, `users/${user.id}/categories`);
     } finally {
       setAddingCat(false);
     }
@@ -645,7 +645,7 @@ export function Dashboard() {
       } catch (error) {
          updateLocalExpense(expense);
          setSyncStatus('error');
-         handleSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
+         logSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
       }
     }
   };

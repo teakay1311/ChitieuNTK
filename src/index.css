@@ -50,14 +50,10 @@
 }
 
 html:not(.dark) :is(
-  .text-gray-200,
-  .text-gray-300,
   .text-gray-400,
   .text-gray-500,
   .text-gray-600,
   .text-gray-700,
-  .text-slate-200,
-  .text-slate-300,
   .text-slate-400,
   .text-slate-500,
   .text-slate-600,

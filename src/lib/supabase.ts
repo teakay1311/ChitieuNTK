@@ -37,6 +37,15 @@ export function handleSupabaseError(error: unknown, operationType: OperationType
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function logSupabaseError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo: SupabaseErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+  };
+  console.error('Supabase Error: ', JSON.stringify(errInfo));
+}
+
 export function requireSupabaseConfig() {
   if (!isSupabaseConfigured) {
     throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in environment variables.');
@@ -410,20 +419,30 @@ export async function runSystemChecks(userId: string): Promise<SystemCheckResult
   results.push(await runSystemCheck('realtime', 'Realtime channel', async () => {
     await new Promise<void>((resolve, reject) => {
       const channel = supabase.channel(`health:${userId}:${crypto.randomUUID()}`);
-      const timer = window.setTimeout(() => {
-        supabase.removeChannel(channel);
-        reject(new Error('Realtime subscribe timed out.'));
+      let settled = false;
+      let timer: number;
+
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        void supabase.removeChannel(channel);
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      };
+
+      timer = window.setTimeout(() => {
+        finish(new Error('Realtime subscribe timed out.'));
       }, 5000);
 
       channel.subscribe((status) => {
         if (status === 'SUBSCRIBED') {
-          window.clearTimeout(timer);
-          supabase.removeChannel(channel);
-          resolve();
+          finish();
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          window.clearTimeout(timer);
-          supabase.removeChannel(channel);
-          reject(new Error(`Realtime status: ${status}`));
+          finish(new Error(`Realtime status: ${status}`));
         }
       });
     });

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { handleSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
+import { logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
 import { cn, parseAmount } from '../lib/utils';
 import { getIcon } from '../lib/icons';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, format, isValid, parseISO, subMonths } from 'date-fns';
@@ -89,7 +89,7 @@ export function Reports() {
     if (!user) return;
     const unsubCats = subscribeToCategories(user.id, (items) => {
       setCategories(items);
-    }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
+    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
     return () => unsubCats();
   }, [user]);
 
@@ -103,7 +103,7 @@ export function Reports() {
       user.id,
       { startTimestamp, endTimestamp },
       setExpenses,
-      (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (filter)`)
+      (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (filter)`)
     );
 
     return () => unsubscribe();

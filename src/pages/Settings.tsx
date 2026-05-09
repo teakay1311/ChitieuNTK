@@ -7,7 +7,7 @@ import {
   deleteExpense,
   deleteCategory,
   fetchExpenses,
-  handleSupabaseError,
+  logSupabaseError,
   OperationType,
   permanentlyDeleteExpense,
   permanentlyDeleteExpenses,
@@ -68,6 +68,7 @@ export function Settings() {
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
   const [systemChecks, setSystemChecks] = useState<SystemCheckResult[]>([]);
   const [checkingSystem, setCheckingSystem] = useState(false);
+  const [trashBusy, setTrashBusy] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -84,15 +85,15 @@ export function Settings() {
       if (profile?.monthlyBudget !== undefined) {
         setMonthlyBudget(formatNumber(profile.monthlyBudget.toString()));
       }
-    }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}`));
+    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}`));
 
     const unsubCats = subscribeToCategories(user.id, (items) => {
       setCategories(items);
-    }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
+    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
 
     const unsubTrash = subscribeToDeletedExpenses(user.id, (items) => {
       setDeletedExpenses(items);
-    }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}/expenses/trash`));
+    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses/trash`));
     
     return () => {
       userUnsub();
@@ -112,7 +113,7 @@ export function Settings() {
       setShowSavedToast(true);
       setTimeout(() => setShowSavedToast(false), 3000);
     } catch (error) {
-       handleSupabaseError(error, OperationType.UPDATE, `users/${user.id}`);
+       logSupabaseError(error, OperationType.UPDATE, `users/${user.id}`);
     } finally {
       setSavingBudget(false);
     }
@@ -143,7 +144,7 @@ export function Settings() {
       link.click();
       document.body.removeChild(link);
     } catch (error) {
-       handleSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`);
+       logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`);
     }
   };
 
@@ -287,7 +288,7 @@ export function Settings() {
       setNewIcon(AVAILABLE_ICONS[0]);
       setNewColor(COLORS[0]);
     } catch (error) {
-      handleSupabaseError(error, OperationType.CREATE, `users/${user.id}/categories`);
+      logSupabaseError(error, OperationType.CREATE, `users/${user.id}/categories`);
     } finally {
       setSubmitting(false);
     }
@@ -299,13 +300,16 @@ export function Settings() {
       try {
         await deleteCategory(user.id, id);
       } catch (error) {
-        handleSupabaseError(error, OperationType.DELETE, `users/${user.id}/categories/${id}`);
+        logSupabaseError(error, OperationType.DELETE, `users/${user.id}/categories/${id}`);
       }
     }
   };
 
   const handleRestoreExpense = async (expense: any) => {
-    if (!user) return;
+    if (!user || trashBusy) return;
+    const previousDeletedExpenses = deletedExpenses;
+    setTrashBusy(true);
+    setDeletedExpenses((current) => current.filter(item => item.id !== expense.id));
     try {
       await restoreExpense(user.id, expense.id);
       registerUndo({
@@ -315,25 +319,40 @@ export function Settings() {
         },
       });
     } catch (error) {
-      handleSupabaseError(error, OperationType.UPDATE, `users/${user.id}/expenses/${expense.id}`);
+      setDeletedExpenses(previousDeletedExpenses);
+      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/expenses/${expense.id}`);
+    } finally {
+      setTrashBusy(false);
     }
   };
 
   const handlePermanentDeleteExpense = async (expense: any) => {
-    if (!user || !confirm(t('settings.deleteForeverConfirm'))) return;
+    if (!user || trashBusy || !confirm(t('settings.deleteForeverConfirm'))) return;
+    const previousDeletedExpenses = deletedExpenses;
+    setTrashBusy(true);
+    setDeletedExpenses((current) => current.filter(item => item.id !== expense.id));
     try {
       await permanentlyDeleteExpense(user.id, expense.id);
     } catch (error) {
-      handleSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
+      setDeletedExpenses(previousDeletedExpenses);
+      logSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
+    } finally {
+      setTrashBusy(false);
     }
   };
 
   const handleEmptyTrash = async () => {
-    if (!user || deletedExpenses.length === 0 || !confirm(t('settings.emptyTrashConfirm'))) return;
+    if (!user || trashBusy || deletedExpenses.length === 0 || !confirm(t('settings.emptyTrashConfirm'))) return;
+    const previousDeletedExpenses = deletedExpenses;
+    setTrashBusy(true);
+    setDeletedExpenses([]);
     try {
-      await permanentlyDeleteExpenses(user.id, deletedExpenses.map(item => item.id));
+      await permanentlyDeleteExpenses(user.id, previousDeletedExpenses.map(item => item.id));
     } catch (error) {
-      handleSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/trash`);
+      setDeletedExpenses(previousDeletedExpenses);
+      logSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/trash`);
+    } finally {
+      setTrashBusy(false);
     }
   };
 
@@ -663,7 +682,8 @@ export function Settings() {
             <button
               type="button"
               onClick={handleEmptyTrash}
-              className="flex items-center justify-center px-5 py-3 rounded-2xl text-sm font-black text-rose-500 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-950/30 transition-all"
+              disabled={trashBusy}
+              className="flex items-center justify-center px-5 py-3 rounded-2xl text-sm font-black text-rose-500 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-950/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Trash2 className="w-4 h-4 mr-2" />
               {t('settings.emptyTrash')}
@@ -704,14 +724,16 @@ export function Settings() {
                         <button
                           type="button"
                           onClick={() => handleRestoreExpense(expense)}
-                          className="rounded-xl bg-primary px-4 py-2 text-xs font-black text-primary-foreground"
+                          disabled={trashBusy}
+                          className="rounded-xl bg-primary px-4 py-2 text-xs font-black text-primary-foreground disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {t('settings.restoreExpense')}
                         </button>
                         <button
                           type="button"
                           onClick={() => handlePermanentDeleteExpense(expense)}
-                          className="rounded-xl border border-rose-200 px-4 py-2 text-xs font-black text-rose-500 hover:bg-rose-50 dark:border-rose-900/60 dark:hover:bg-rose-950/20"
+                          disabled={trashBusy}
+                          className="rounded-xl border border-rose-200 px-4 py-2 text-xs font-black text-rose-500 hover:bg-rose-50 dark:border-rose-900/60 dark:hover:bg-rose-950/20 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {t('settings.deleteForever')}
                         </button>
