@@ -1,0 +1,232 @@
+import React from 'react';
+import { Outlet, NavLink, useLocation, Link } from 'react-router-dom';
+import { LayoutDashboard, PieChart, Settings, Sun, Moon, LogOut, Wallet, ChevronLeft, ChevronRight, Languages } from 'lucide-react';
+import { cn } from '../../lib/utils';
+import { motion, AnimatePresence } from 'motion/react';
+import { useTheme } from '../../contexts/ThemeContext';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { useAuth } from '../../contexts/AuthContext';
+import { vi, enUS } from 'date-fns/locale';
+import { format } from 'date-fns';
+
+export function AppLayout() {
+  const location = useLocation();
+  const { theme, setTheme, actualTheme } = useTheme();
+  const { language, setLanguage, t } = useLanguage();
+  const { logout } = useAuth();
+  
+  const navItems = [
+    { path: '/', label: t('nav.dashboard'), icon: LayoutDashboard },
+    { path: '/reports', label: t('nav.reports'), icon: PieChart },
+    { path: '/settings', label: t('nav.settings'), icon: Settings },
+  ];
+
+  const [isCollapsed, setIsCollapsed] = React.useState(() => {
+    return localStorage.getItem('sidebar-collapsed') === 'true';
+  });
+
+  const toggleSidebar = () => {
+    const newState = !isCollapsed;
+    setIsCollapsed(newState);
+    localStorage.setItem('sidebar-collapsed', String(newState));
+  };
+
+  const toggleTheme = () => {
+    setTheme(actualTheme === 'dark' ? 'light' : 'dark');
+  };
+
+  const toggleLanguage = () => {
+    setLanguage(language === 'vi' ? 'en' : 'vi');
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col md:flex-row antialiased font-sans transition-colors duration-500">
+      {/* Mobile Nav - Bottom */}
+      <nav className="md:hidden fixed bottom-6 left-6 right-6 h-16 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl border border-gray-200 dark:border-white/5 rounded-2xl shadow-2xl z-50 flex items-center justify-around px-2">
+        {navItems.map((item) => {
+          const isActive = location.pathname === item.path;
+          return (
+            <Link
+              key={item.path}
+              to={item.path}
+              className={cn(
+                "flex flex-col items-center justify-center space-y-1 py-1 px-4 rounded-xl transition-all",
+                isActive 
+                  ? "text-primary bg-primary/10" 
+                  : "text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5"
+              )}
+            >
+              <item.icon className={cn("w-5 h-5", isActive && "stroke-[2.5px]")} />
+              <span className="text-[10px] font-black uppercase tracking-wider">{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* Header for Mobile */}
+      <header className="md:hidden sticky top-0 bg-white/80 dark:bg-gray-950/80 backdrop-blur-md border-b border-gray-200 dark:border-white/5 z-40 px-6 py-3.5 flex items-center justify-between shrink-0">
+        <div className="flex items-center space-x-2">
+          <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/30 shrink-0">
+            <Wallet className="w-4 h-4 text-primary-foreground" />
+          </div>
+          <h1 className="text-base font-black tracking-tighter bg-gradient-to-br from-gray-900 to-gray-600 dark:from-white dark:to-gray-400 bg-clip-text text-transparent">
+            Chi Tiêu NTK
+          </h1>
+        </div>
+        <div className="flex items-center space-x-2">
+          <button 
+            onClick={toggleLanguage}
+            className="px-2 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-900 text-gray-500 text-[10px] font-black uppercase transition-all border border-gray-200 dark:border-white/5"
+          >
+            {language === 'vi' ? 'VI' : 'EN'}
+          </button>
+          <button 
+            onClick={toggleTheme}
+            className="p-1.5 rounded-xl bg-gray-100 dark:bg-gray-900 text-gray-500 transition-all border border-gray-200 dark:border-white/5"
+          >
+            {actualTheme === 'dark' ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-primary" />}
+          </button>
+        </div>
+      </header>
+
+      {/* Desktop Nav - Sidebar */}
+      <motion.nav 
+        animate={{ width: isCollapsed ? 88 : 288 }}
+        className="hidden md:flex flex-col glass-card border-r border-gray-200 dark:border-white/5 h-screen sticky top-0 z-30 transition-none"
+      >
+        <div className={cn("p-8 relative", isCollapsed && "px-6")}>
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shadow-lg shadow-primary/30 shrink-0">
+              <Wallet className="w-5 h-5 text-primary-foreground" />
+            </div>
+            {!isCollapsed && (
+              <motion.h1 
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                className="text-xl font-black tracking-tighter bg-gradient-to-br from-gray-900 to-gray-600 dark:from-white dark:to-gray-400 bg-clip-text text-transparent whitespace-nowrap"
+              >
+                Chi Tiêu NTK
+              </motion.h1>
+            )}
+          </div>
+          
+          <button 
+            onClick={toggleSidebar}
+            className="absolute -right-3 top-10 w-6 h-6 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 flex items-center justify-center shadow-sm text-gray-500 hover:text-primary transition-colors z-10"
+          >
+            {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          </button>
+        </div>
+
+        <div className="flex-1 px-4 space-y-2 mt-2 overflow-y-auto overflow-x-hidden hide-scrollbar mb-4">
+          {navItems.map((item, index) => (
+            <motion.div
+              key={item.path}
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: index * 0.1 }}
+            >
+              <NavLink
+                to={item.path}
+                className={({ isActive }) =>
+                  cn(
+                    "flex items-center rounded-2xl transition-all duration-300 font-bold text-sm group relative overflow-hidden",
+                    isCollapsed ? "justify-center p-3.5" : "px-4 py-3.5",
+                    isActive 
+                      ? "bg-primary text-primary-foreground shadow-xl shadow-primary/25 scale-[1.02]" 
+                      : "text-gray-500 dark:text-gray-200 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:text-gray-900 dark:hover:text-gray-100"
+                  )
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <item.icon className={cn("w-5 h-5 transition-transform group-hover:scale-110 shrink-0", !isCollapsed && "mr-3", isActive ? "text-primary-foreground" : "text-gray-400")} />
+                    {!isCollapsed && <span>{item.label}</span>}
+                  </>
+                )}
+              </NavLink>
+            </motion.div>
+          ))}
+        </div>
+
+        <div className={cn("p-6 border-t border-gray-100 dark:border-white/5 space-y-3 shrink-0", isCollapsed && "px-4")}>
+          {!isCollapsed && (
+            <div className="px-4 py-2">
+               <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 dark:text-white mb-1">{t('settings.appearance')}</p>
+            </div>
+          )}
+
+          <motion.button
+            whileHover={{ x: isCollapsed ? 0 : 4 }}
+            onClick={toggleLanguage}
+            className={cn(
+              "flex items-center w-full rounded-2xl text-sm font-bold text-gray-500 dark:text-gray-200 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 transition-all",
+              isCollapsed ? "justify-center p-3" : "px-4 py-3"
+            )}
+          >
+            <div className={cn("w-8 h-8 rounded-lg bg-gray-50 dark:bg-gray-900 flex items-center justify-center shrink-0", !isCollapsed && "mr-3")}>
+               <Languages className="w-4 h-4 text-primary" />
+            </div>
+            {!isCollapsed && (
+              <div className="flex items-center justify-between flex-1">
+                <span>{language === 'vi' ? 'Tiếng Việt' : 'English'}</span>
+                <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-md uppercase">{language === 'vi' ? 'VI' : 'EN'}</span>
+              </div>
+            )}
+          </motion.button>
+          
+          <motion.button
+            whileHover={{ x: isCollapsed ? 0 : 4 }}
+            onClick={toggleTheme}
+            className={cn(
+              "flex items-center w-full rounded-2xl text-sm font-bold text-gray-500 dark:text-gray-200 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 transition-all",
+              isCollapsed ? "justify-center p-3" : "px-4 py-3"
+            )}
+          >
+            <div className={cn("w-8 h-8 rounded-lg bg-gray-50 dark:bg-gray-900 flex items-center justify-center shrink-0", !isCollapsed && "mr-3")}>
+               <motion.div
+                 initial={false}
+                 animate={{ rotate: actualTheme === 'dark' ? 180 : 0 }}
+               >
+                 {actualTheme === 'dark' ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-primary" />}
+               </motion.div>
+            </div>
+            {!isCollapsed && <span>{actualTheme === 'dark' ? t('settings.light') : t('settings.dark')}</span>}
+          </motion.button>
+
+          <motion.button
+            whileHover={{ x: isCollapsed ? 0 : 4 }}
+            onClick={logout}
+            className={cn(
+              "flex items-center w-full rounded-2xl text-sm font-bold text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-all",
+              isCollapsed ? "justify-center p-3" : "px-4 py-3"
+            )}
+          >
+            <div className={cn("w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/30 flex items-center justify-center shrink-0", !isCollapsed && "mr-3")}>
+               <LogOut className="w-4 h-4" />
+            </div>
+            {!isCollapsed && <span>{t('nav.logout')}</span>}
+          </motion.button>
+        </div>
+      </motion.nav>
+
+      {/* Main Content */}
+      <main className="flex-1 pb-32 md:pb-0 overflow-x-hidden relative">
+        <div className="max-w-7xl mx-auto w-full relative min-h-screen">
+           <AnimatePresence mode="wait">
+            <motion.div
+              key={location.pathname}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.15 }}
+              className="p-5 md:p-8"
+            >
+              <Outlet />
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </main>
+    </div>
+  );
+}
