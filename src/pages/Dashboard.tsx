@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Link } from 'react-router-dom';
 import {
   createCategory,
   createExpense,
+  createExpenses,
   deleteExpense,
   handleSupabaseError,
   OperationType,
@@ -42,16 +43,15 @@ export function Dashboard() {
   const { t, language } = useLanguage();
   const [categories, setCategories] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
+  const [currentMonthExpenses, setCurrentMonthExpenses] = useState<any[]>([]);
   const [budget, setBudget] = useState<number>(0);
   
   const [amountStr, setAmountStr] = useState('');
   const [note, setNote] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
-  const [submitting, setSubmitting] = useState(false);
-  const [monthlyTotal, setMonthlyTotal] = useState(0);
-  const [monthlyCount, setMonthlyCount] = useState(0);
-  const [monthlyLargest, setMonthlyLargest] = useState(0);
+  const [queuedExpenses, setQueuedExpenses] = useState<any[]>([]);
+  const [batchSaving, setBatchSaving] = useState(false);
   
   // Quick Add Category State
   const [showQuickAdd, setShowQuickAdd] = useState(false);
@@ -59,6 +59,69 @@ export function Dashboard() {
   const [addingCat, setAddingCat] = useState(false);
 
   const currentLocale = language === 'vi' ? vi : enUS;
+  const currentMonthStart = startOfMonth(new Date()).getTime();
+  const currentMonthEnd = endOfMonth(new Date()).getTime();
+  const monthlyTotal = useMemo(
+    () => currentMonthExpenses.reduce((acc: number, curr: any) => acc + curr.amount, 0),
+    [currentMonthExpenses]
+  );
+  const monthlyCount = currentMonthExpenses.length;
+  const monthlyLargest = useMemo(
+    () => Math.max(...currentMonthExpenses.map(expense => expense.amount), 0),
+    [currentMonthExpenses]
+  );
+
+  const mergeRecentExpenses = (current: any[], additions: any[]) => {
+    const byId = new Map<string, any>();
+    [...additions, ...current].forEach(item => byId.set(item.id, item));
+    return Array.from(byId.values())
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .slice(0, 10);
+  };
+
+  const mergeMonthExpenses = (current: any[], additions: any[]) => {
+    const byId = new Map<string, any>();
+    [...additions, ...current].forEach(item => byId.set(item.id, item));
+    return Array.from(byId.values());
+  };
+
+  const buildDraftExpense = (id = crypto.randomUUID()) => {
+    if (!user || !selectedCategory) return null;
+
+    const parsedAmount = parseAmount(amountStr);
+    if (parsedAmount <= 0) return null;
+
+    const expenseDate = date;
+    const expenseNote = note.trim();
+    const timestamp = new Date(`${expenseDate}T00:00:00`).getTime();
+
+    return {
+      id,
+      userId: user.id,
+      amount: parsedAmount,
+      categoryId: selectedCategory,
+      date: expenseDate,
+      timestamp,
+      note: expenseNote,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      pending: true,
+    };
+  };
+
+  const applyOptimisticExpenses = (items: any[]) => {
+    setExpenses((current) => mergeRecentExpenses(current, items));
+
+    const currentMonthItems = items.filter(item => item.timestamp >= currentMonthStart && item.timestamp <= currentMonthEnd);
+    if (currentMonthItems.length > 0) {
+      setCurrentMonthExpenses((current) => mergeMonthExpenses(current, currentMonthItems));
+    }
+  };
+
+  const rollbackOptimisticExpenses = (ids: string[]) => {
+    setExpenses((current) => current.filter(item => !ids.includes(item.id)));
+    setCurrentMonthExpenses((current) => current.filter(item => !ids.includes(item.id)));
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -76,18 +139,18 @@ export function Dashboard() {
     }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}`));
 
     // Monthly total listener
-    const start = startOfMonth(new Date()).getTime();
-    const end = endOfMonth(new Date()).getTime();
-    const unsubMonthly = subscribeToExpenses(user.id, { startTimestamp: start, endTimestamp: end }, (currentMonthExpenses) => {
-      const currentMonthTotal = currentMonthExpenses
-        .reduce((acc: number, curr: any) => acc + curr.amount, 0);
-      setMonthlyTotal(currentMonthTotal);
-      setMonthlyCount(currentMonthExpenses.length);
-      setMonthlyLargest(Math.max(...currentMonthExpenses.map(expense => expense.amount), 0));
+    const unsubMonthly = subscribeToExpenses(user.id, { startTimestamp: currentMonthStart, endTimestamp: currentMonthEnd }, (items) => {
+      setCurrentMonthExpenses((current) => {
+        const pendingItems = current.filter(item => item.pending && !items.some(saved => saved.id === item.id));
+        return mergeMonthExpenses(items, pendingItems);
+      });
     }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`));
 
     const unsubExp = subscribeToExpenses(user.id, { limit: 10 }, (items) => {
-      setExpenses(items);
+      setExpenses((current) => {
+        const pendingItems = current.filter(item => item.pending && !items.some(saved => saved.id === item.id));
+        return mergeRecentExpenses(items, pendingItems);
+      });
     }, (error) => handleSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`));
 
     return () => {
@@ -96,7 +159,7 @@ export function Dashboard() {
       unsubMonthly();
       unsubExp();
     };
-  }, [user]);
+  }, [user, currentMonthStart, currentMonthEnd]);
 
   const handleQuickAddCategory = async () => {
     if (!user || !newCatName.trim()) return;
@@ -120,29 +183,72 @@ export function Dashboard() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !selectedCategory) return;
-    
-    const parsedAmount = parseAmount(amountStr);
-    if (parsedAmount <= 0) return;
+    if (!user) return;
 
-    setSubmitting(true);
+    const optimisticExpense = buildDraftExpense();
+    if (!optimisticExpense) return;
+
+    const previousAmountStr = amountStr;
+    const previousNote = note;
+
+    setAmountStr('');
+    setNote('');
+    applyOptimisticExpenses([optimisticExpense]);
+
     try {
-      const timestamp = new Date(`${date}T00:00:00`).getTime();
-      
       await createExpense(user.id, {
-        amount: parsedAmount,
-        categoryId: selectedCategory,
-        date: date,
-        timestamp: timestamp,
-        note: note.trim(),
-      });
-
-      setAmountStr('');
-      setNote('');
+        amount: optimisticExpense.amount,
+        categoryId: optimisticExpense.categoryId,
+        date: optimisticExpense.date,
+        timestamp: optimisticExpense.timestamp,
+        note: optimisticExpense.note,
+      }, optimisticExpense.id);
     } catch (error) {
-      handleSupabaseError(error, OperationType.CREATE, `users/${user.id}/expenses`);
+      rollbackOptimisticExpenses([optimisticExpense.id]);
+      setAmountStr((current) => current || previousAmountStr);
+      setNote((current) => current || previousNote);
+      console.error('Failed to save expense:', error);
+      alert(t('common.error'));
+    }
+  };
+
+  const handleAddToBatch = () => {
+    const draft = buildDraftExpense();
+    if (!draft) return;
+
+    setQueuedExpenses((current) => [...current, draft]);
+    setAmountStr('');
+    setNote('');
+  };
+
+  const handleRemoveQueuedExpense = (id: string) => {
+    setQueuedExpenses((current) => current.filter(item => item.id !== id));
+  };
+
+  const handleSaveBatch = async () => {
+    if (!user || queuedExpenses.length === 0 || batchSaving) return;
+
+    const itemsToSave = queuedExpenses;
+    setBatchSaving(true);
+    setQueuedExpenses([]);
+    applyOptimisticExpenses(itemsToSave);
+
+    try {
+      await createExpenses(user.id, itemsToSave.map(item => ({
+        id: item.id,
+        amount: item.amount,
+        categoryId: item.categoryId,
+        date: item.date,
+        timestamp: item.timestamp,
+        note: item.note,
+      })));
+    } catch (error) {
+      rollbackOptimisticExpenses(itemsToSave.map(item => item.id));
+      setQueuedExpenses((current) => [...itemsToSave, ...current]);
+      console.error('Failed to save batch expenses:', error);
+      alert(t('common.error'));
     } finally {
-      setSubmitting(false);
+      setBatchSaving(false);
     }
   };
 
@@ -308,15 +414,80 @@ export function Dashboard() {
                </div>
             </div>
 
-            <motion.button
-               type="submit"
-               whileHover={{ scale: 1.01 }}
-               whileTap={{ scale: 0.99 }}
-               disabled={submitting || parseAmount(amountStr) <= 0}
-               className="w-full flex justify-center mt-2 py-4 px-4 border border-transparent rounded-2xl shadow-xl shadow-primary/20 text-base font-black text-primary-foreground bg-primary hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50 transition-all uppercase tracking-widest"
-             >
-               {submitting ? t('dashboard.saving') : t('dashboard.saveTransaction')}
-             </motion.button>
+            {queuedExpenses.length > 0 && (
+              <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-primary">
+                    {t('dashboard.batchQueueTitle')} ({queuedExpenses.length})
+                  </p>
+                  <p className="text-xs font-black text-gray-900 dark:text-white">
+                    {t('dashboard.batchTotal')}: {formatCurrency(queuedExpenses.reduce((sum, item) => sum + item.amount, 0))}
+                  </p>
+                </div>
+
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1 hide-scrollbar">
+                  {queuedExpenses.map(item => {
+                    const cat = categories.find(c => c.id === item.categoryId);
+                    return (
+                      <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/80 dark:bg-gray-950/60 border border-white/70 dark:border-white/5 px-3 py-2">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-gray-50 dark:bg-black shrink-0" style={{ color: cat?.color }}>
+                            {cat ? getIcon(cat.icon, 16) : getIcon('HelpCircle', 16)}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-black text-gray-900 dark:text-white truncate">{cat?.name || t('dashboard.unknownCategory')}</p>
+                            <p className="text-[10px] font-bold text-gray-500 dark:text-gray-300 truncate">
+                              {format(item.timestamp, 'dd/MM/yyyy', { locale: currentLocale })}
+                              {item.note ? ` • ${item.note}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-sm font-black text-rose-500">-{formatCurrency(item.amount)}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveQueuedExpense(item.id)}
+                            className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-all"
+                          >
+                            {getIcon('Trash2', 16)}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSaveBatch}
+                  disabled={batchSaving}
+                  className="w-full flex justify-center py-3 px-4 rounded-2xl text-sm font-black text-primary-foreground bg-primary hover:opacity-90 disabled:opacity-50 transition-all uppercase tracking-widest"
+                >
+                  {batchSaving ? t('dashboard.saving') : t('dashboard.saveBatch', { count: queuedExpenses.length })}
+                </button>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={handleAddToBatch}
+                disabled={parseAmount(amountStr) <= 0}
+                className="w-full flex justify-center py-4 px-4 border border-primary/20 rounded-2xl text-base font-black text-primary bg-primary/5 hover:bg-primary/10 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50 transition-all uppercase tracking-widest"
+              >
+                {t('dashboard.addToBatch')}
+              </button>
+
+              <motion.button
+                 type="submit"
+                 whileHover={{ scale: 1.01 }}
+                 whileTap={{ scale: 0.99 }}
+                 disabled={parseAmount(amountStr) <= 0}
+                 className="w-full flex justify-center py-4 px-4 border border-transparent rounded-2xl shadow-xl shadow-primary/20 text-base font-black text-primary-foreground bg-primary hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50 transition-all uppercase tracking-widest"
+               >
+                 {t('dashboard.saveTransaction')}
+               </motion.button>
+            </div>
           </form>
           </div>
 

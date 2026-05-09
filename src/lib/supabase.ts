@@ -231,6 +231,32 @@ export async function createExpense(
   return mapExpense(data);
 }
 
+export async function createExpenses(
+  userId: string,
+  expenses: Array<{ id: string; amount: number; categoryId: string; date: string; timestamp: number; note: string }>
+) {
+  if (expenses.length === 0) return [];
+
+  const now = nowIso();
+  const { data, error } = await supabase
+    .from('expenses')
+    .insert(expenses.map(expense => ({
+      id: expense.id,
+      user_id: userId,
+      amount: expense.amount,
+      category_id: expense.categoryId,
+      date: expense.date,
+      timestamp: expense.timestamp,
+      note: expense.note,
+      created_at: now,
+      updated_at: now,
+    })))
+    .select();
+
+  if (error) throw error;
+  return (data || []).map(mapExpense);
+}
+
 export async function deleteExpense(userId: string, id: string) {
   const { error } = await supabase
     .from('expenses')
