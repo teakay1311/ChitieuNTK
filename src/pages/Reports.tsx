@@ -309,7 +309,7 @@ export function Reports() {
                    animate={{ opacity: 1, y: 0, scale: 1 }}
                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
                    transition={{ duration: 0.2 }}
-                   className="absolute right-0 mt-2 z-50 w-72 bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 overflow-hidden"
+                   className="absolute right-0 mt-2 z-50 w-[calc(100vw-2rem)] max-w-[20rem] sm:max-w-sm sm:w-72 origin-top-right bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 overflow-hidden"
                  >
                     <div className="p-2 space-y-1">
                       {['month', 'last_month', 'year'].map((filter) => (
@@ -351,7 +351,7 @@ export function Reports() {
                                  type="date"
                                  value={startDate}
                                  onChange={(e) => setStartDate(e.target.value)}
-                                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-sm focus:ring-blue-500 focus:border-blue-500"
+                                 className="block w-full max-w-full appearance-none min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-sm focus:ring-blue-500 focus:border-blue-500"
                                />
                             </div>
                             <div>
@@ -360,7 +360,7 @@ export function Reports() {
                                  type="date"
                                  value={endDate}
                                  onChange={(e) => setEndDate(e.target.value)}
-                                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-sm focus:ring-blue-500 focus:border-blue-500"
+                                 className="block w-full max-w-full appearance-none min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-sm focus:ring-blue-500 focus:border-blue-500"
                                />
                             </div>
                           </div>
