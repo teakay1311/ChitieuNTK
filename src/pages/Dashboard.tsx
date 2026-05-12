@@ -1229,7 +1229,7 @@ export function Dashboard() {
                   cancelEditingExpense();
                   void handleDelete(target);
                 }}
-                className="px-5 py-3 rounded-xl text-sm font-black text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-all"
+                className="px-5 py-3 rounded-xl text-sm font-black text-rose-500 border border-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-all"
               >
                 {t('dashboard.deleteAction')}
               </button>
