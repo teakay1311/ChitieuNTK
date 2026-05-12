@@ -137,21 +137,37 @@ export function Dashboard() {
   const buildDraftExpense = (id = crypto.randomUUID()) => {
     if (!user || !selectedCategory) return null;
 
-    const parsedAmount = parseAmount(amountStr);
-    if (parsedAmount <= 0) return null;
+    let finalAmount = parseAmount(amountStr);
+    let finalNote = note.trim();
+    let finalCategory = selectedCategory;
+
+    if (/[a-zà-ỹ]/i.test(amountStr)) {
+      const normalizedStr = amountStr.toLowerCase().replace(/\s+/g, '');
+      const isJustK = /^[\d.,]+k$/.test(normalizedStr);
+      if (!isJustK) {
+        const parsed = parseQuickInputItems(amountStr);
+        if (parsed.items.length > 0) {
+          const item = parsed.items[0];
+          finalAmount = item.amount;
+          if (!finalNote && item.note) finalNote = item.note;
+          if (item.categoryId && !note) finalCategory = item.categoryId;
+        }
+      }
+    }
+
+    if (finalAmount <= 0) return null;
 
     const expenseDate = date;
-    const expenseNote = note.trim();
     const timestamp = dateToTimestamp(expenseDate);
 
     return {
       id,
       userId: user.id,
-      amount: parsedAmount,
-      categoryId: selectedCategory,
+      amount: finalAmount,
+      categoryId: finalCategory,
       date: expenseDate,
       timestamp,
-      note: expenseNote,
+      note: finalNote,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       pending: true,
@@ -557,9 +573,19 @@ export function Dashboard() {
     }
   };
 
+  const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>, setter: (v: string) => void) => {
+    const val = e.target.value;
+    const rawValue = val.replace(/\./g, '');
+    if (/^\d*$/.test(rawValue)) {
+      setter(rawValue ? new Intl.NumberFormat('vi-VN').format(Number(rawValue)) : '');
+    } else {
+      setter(val);
+    }
+  };
+
   const startEditingExpense = (expense: any) => {
     setEditingExpense(expense);
-    setEditAmountStr(String(expense.amount));
+    setEditAmountStr(new Intl.NumberFormat('vi-VN').format(expense.amount));
     setEditDate(expense.date);
     setEditCategory(expense.categoryId || selectedCategory);
     setEditNote(expense.note || '');
@@ -823,7 +849,7 @@ export function Dashboard() {
                    required
                    value={date}
                    onChange={(e) => setDate(e.target.value)}
-                   className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none transition-all text-sm"
+                   className="block w-full max-w-full appearance-none min-w-0 px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none transition-all text-sm"
                  />
                </div>
                <div>
@@ -924,7 +950,7 @@ export function Dashboard() {
                             type="date"
                             value={item.date || ''}
                             onChange={(e) => updateQueuedExpense(item.id, { date: e.target.value })}
-                            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                            className="w-full max-w-full appearance-none min-w-0 rounded-xl border border-gray-200 bg-white px-3 py-2 font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
                           />
                         </td>
                         <td className="px-3 py-3 align-top">
@@ -1086,24 +1112,24 @@ export function Dashboard() {
                     layout
                     className="glass-card p-4 rounded-2xl shadow-sm flex items-center justify-between group transition-all hover:scale-[1.02] hover:shadow-md border border-gray-200 dark:border-gray-700"
                   >
-                    <div className="flex items-center space-x-4">
-                      <div className="w-11 h-11 rounded-2xl flex items-center justify-center bg-gray-50 dark:bg-gray-950/50 shadow-inner" style={{ color: cat?.color }}>
+                    <div className="flex items-center space-x-4 flex-1 min-w-0">
+                      <div className="w-11 h-11 rounded-2xl flex items-center justify-center bg-gray-50 dark:bg-gray-950/50 shadow-inner shrink-0" style={{ color: cat?.color }}>
                         {cat ? getIcon(cat.icon) : getIcon('HelpCircle')}
                       </div>
-                      <div>
-                        <p className="font-bold text-gray-900 dark:text-white">{cat?.name || t('dashboard.unknownCategory')}</p>
-                        <div className="flex items-center text-[10px] uppercase tracking-wider font-bold text-gray-400 dark:text-gray-200 gap-2">
-                          <span>{format(expense.timestamp, 'dd MMM yyyy', { locale: currentLocale })}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-gray-900 dark:text-white truncate">{cat?.name || t('dashboard.unknownCategory')}</p>
+                        <div className="flex items-center text-[10px] uppercase tracking-wider font-bold text-gray-400 dark:text-gray-200 gap-2 overflow-hidden">
+                          <span className="shrink-0">{format(expense.timestamp, 'dd MMM yyyy', { locale: currentLocale })}</span>
                           {expense.note && (
                             <>
-                              <span>•</span>
-                              <span className="truncate max-w-[120px] font-medium lowercase italic text-gray-500">{expense.note}</span>
+                              <span className="shrink-0">•</span>
+                              <span className="truncate font-medium lowercase italic text-gray-500">{expense.note}</span>
                             </>
                           )}
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center space-x-3">
+                    <div className="flex items-center space-x-3 shrink-0 ml-4">
                       <span className="font-bold text-rose-500 dark:text-rose-400 text-lg">-{formatPrivateCurrency(expense.amount)}</span>
                       <button
                         onClick={() => startEditingExpense(expense)}
@@ -1153,7 +1179,7 @@ export function Dashboard() {
                 type="text"
                 required
                 value={editAmountStr}
-                onChange={(e) => setEditAmountStr(e.target.value)}
+                onChange={(e) => handleAmountChange(e, setEditAmountStr)}
                 className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-sm font-bold"
               />
             </div>
@@ -1166,7 +1192,7 @@ export function Dashboard() {
                   required
                   value={editDate}
                   onChange={(e) => setEditDate(e.target.value)}
-                  className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-sm font-bold"
+                  className="block w-full max-w-full appearance-none min-w-0 px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-sm font-bold"
                 />
               </div>
               <div>
