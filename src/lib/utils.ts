@@ -16,17 +16,27 @@ export function formatCurrency(amount: number) {
 export function parseAmount(input: string): number {
   if (!input) return 0;
   
-  const normalized = input.toLowerCase().trim().replace(/\s/g, '');
+  const normalized = input.toLowerCase().trim();
   
-  if (normalized.endsWith('k')) {
-    const value = parseFloat(normalized.slice(0, -1).replace(',', '.'));
-    if (!isNaN(value)) {
-      return value * 1000;
+  const match = normalized.match(/([\d.,]+)\s*(k)?/);
+  if (match) {
+    let numStr = match[1];
+    const hasK = match[2] === 'k';
+    
+    if (hasK) {
+       numStr = numStr.replace(',', '.');
+       const value = parseFloat(numStr);
+       if (!isNaN(value)) {
+         return value * 1000;
+       }
+    } else {
+       const value = parseFloat(numStr.replace(/[.,]/g, ''));
+       if (!isNaN(value)) return value;
     }
   }
 
-  const value = parseFloat(normalized.replace(/[.,]/g, ''));
-  return isNaN(value) ? 0 : value;
+  const fallback = parseFloat(normalized.replace(/[.,]/g, ''));
+  return isNaN(fallback) ? 0 : fallback;
 }
 
 export function toIsoDate(date: Date) {
