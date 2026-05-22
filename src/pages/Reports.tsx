@@ -813,7 +813,7 @@ export function Reports() {
                              style={{ backgroundColor: cat.color }}
                            />
                         </div>
-                        <p className="text-[9px] text-gray-400 dark:text-gray-300 font-bold uppercase">{((cat.amount / totalExpense) * 100).toFixed(1)}%</p>
+                        <p className="text-[9px] text-gray-400 dark:text-gray-300 font-bold uppercase">{privacyMode ? '•••' : `${((cat.amount / totalExpense) * 100).toFixed(1)}%`}</p>
                      </div>
                    </div>
                 </div>
