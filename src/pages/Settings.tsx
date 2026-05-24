@@ -143,6 +143,7 @@ export function Settings() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (error) {
        logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`);
     }
