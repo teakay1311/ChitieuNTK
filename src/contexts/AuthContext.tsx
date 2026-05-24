@@ -29,6 +29,34 @@ const DEFAULT_CATEGORIES = [
   { name: 'Khác', icon: 'Wallet', color: '#64748b' },          // slate-500
 ];
 
+const pendingUserInitializations = new Map<string, Promise<void>>();
+
+async function initializeUserData(userAuth: AppUser) {
+  const existingInitialization = pendingUserInitializations.get(userAuth.id);
+  if (existingInitialization) {
+    await existingInitialization;
+    return;
+  }
+
+  const initialization = (async () => {
+    await ensureProfile(userAuth);
+    const categories = await fetchCategories(userAuth.id);
+    if (categories.length === 0) {
+      for (const cat of DEFAULT_CATEGORIES) {
+        await createCategory(userAuth.id, cat);
+      }
+    }
+  })();
+
+  pendingUserInitializations.set(userAuth.id, initialization);
+
+  try {
+    await initialization;
+  } finally {
+    pendingUserInitializations.delete(userAuth.id);
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,13 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (initializedUserId !== userAuth.id) {
           initializedUserId = userAuth.id;
           try {
-            await ensureProfile(userAuth);
-            const categories = await fetchCategories(userAuth.id);
-            if (categories.length === 0) {
-              for (const cat of DEFAULT_CATEGORIES) {
-                await createCategory(userAuth.id, cat);
-              }
-            }
+            await initializeUserData(userAuth);
           } catch (error) {
             console.error('Failed to initialize user profile/categories:', error);
           }
