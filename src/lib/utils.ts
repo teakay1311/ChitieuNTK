@@ -13,6 +13,15 @@ export function formatCurrency(amount: number) {
   }).format(amount).replace(/,/g, '.'); // Ensure dot separator for thousands if Intl behaves weirdly, though vi-VN should be dot by default.
 }
 
+export function getSingleLineCurrencyTextClass(value: string) {
+  const length = value.replace(/\s/g, '').length;
+  if (length >= 22) return 'text-[0.72rem] sm:text-sm';
+  if (length >= 18) return 'text-[0.82rem] sm:text-base';
+  if (length >= 15) return 'text-sm sm:text-lg';
+  if (length >= 12) return 'text-base sm:text-xl';
+  return 'text-xl sm:text-2xl';
+}
+
 export function parseAmount(input: string): number {
   if (!input) return 0;
   

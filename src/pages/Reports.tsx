@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
-import { cn, parseAmount } from '../lib/utils';
+import { cn, parseAmount, getSingleLineCurrencyTextClass } from '../lib/utils';
 import { getIcon } from '../lib/icons';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, format, isValid, parseISO, subMonths } from 'date-fns';
 import { vi, enUS } from 'date-fns/locale';
@@ -16,7 +16,7 @@ type FilterType = 'month' | 'last_month' | 'year' | 'custom';
 type ChartType = 'area' | 'pie' | 'bar' | 'table';
 type SortMode = 'newest' | 'oldest' | 'amount_desc' | 'amount_asc' | 'category_az' | 'note_az';
 
-const DEFAULT_CHART_ORDER: ChartType[] = ['area', 'pie', 'bar', 'table'];
+const DEFAULT_CHART_ORDER: ChartType[] = ['table', 'bar', 'pie', 'area'];
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -29,6 +29,13 @@ const containerVariants = {
 const itemVariants = {
   hidden: { opacity: 0, y: 20 },
   visible: { opacity: 1, y: 0 }
+};
+
+const getSingleLineNameTextClass = (value: string) => {
+  const length = value.trim().length;
+  if (length >= 26) return 'text-sm sm:text-base';
+  if (length >= 18) return 'text-base sm:text-lg';
+  return 'text-lg sm:text-xl';
 };
 
 export function Reports() {
@@ -44,7 +51,7 @@ export function Reports() {
   const [endDate, setEndDate] = useState(format(endOfMonth(new Date()), 'yyyy-MM-dd'));
   const [activeFilter, setActiveFilter] = useState<FilterType>('month');
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
-  const [activeChart, setActiveChart] = useState<ChartType>('area');
+  const [activeChart, setActiveChart] = useState<ChartType>('table');
   const [chartOrder, setChartOrder] = useState<ChartType[]>(() => {
     const saved = localStorage.getItem('reports-chart-order');
     if (!saved) return DEFAULT_CHART_ORDER;
@@ -95,10 +102,18 @@ export function Reports() {
   }, [user]);
 
   useEffect(() => {
-    if (!user || !startDate || !endDate) return;
+    if (!user) return;
+    if (!startDate || !endDate) {
+      setExpenses([]);
+      return;
+    }
 
     const startTimestamp = new Date(`${startDate}T00:00:00`).getTime();
     const endTimestamp = new Date(`${endDate}T23:59:59.999`).getTime();
+    if (Number.isNaN(startTimestamp) || Number.isNaN(endTimestamp)) {
+      setExpenses([]);
+      return;
+    }
 
     const unsubscribe = subscribeToExpenses(
       user.id,
@@ -189,12 +204,19 @@ export function Reports() {
   }, [filteredExpenses, activeFilter, currentLocale]);
 
   const totalExpense = useMemo(() => filteredExpenses.reduce((sum, exp) => sum + exp.amount, 0), [filteredExpenses]);
+  const largestTransactionAmount = useMemo(
+    () => filteredExpenses.reduce((max, expense) => Math.max(max, expense.amount), 0),
+    [filteredExpenses]
+  );
   const averageExpense = useMemo(() => timeData.length > 0 ? totalExpense / timeData.length : 0, [timeData, totalExpense]);
   const trendData = useMemo(() => {
     if (timeData.length !== 1) return timeData;
     return [{ label: t('reports.startPoint'), amount: 0 }, ...timeData];
   }, [timeData, t]);
   const centerTotalSize = totalExpense >= 100000000 ? 'text-xl sm:text-2xl' : totalExpense >= 10000000 ? 'text-2xl sm:text-3xl' : 'text-3xl';
+  const totalExpenseLabel = formatPrivateCurrency(totalExpense);
+  const largestTransactionLabel = formatPrivateCurrency(largestTransactionAmount);
+  const mostExpensiveCategory = categoryTotals[0];
 
   const formatReportNumber = (value: number) => {
     if (privacyMode) return '•••';
@@ -489,42 +511,42 @@ export function Reports() {
         variants={containerVariants}
         initial="hidden"
         animate="visible"
-        className="grid grid-cols-1 min-[430px]:grid-cols-3 lg:grid-cols-3 gap-3 sm:gap-5"
+        className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-5"
       >
-         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
+         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card min-w-0 p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
            <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform">
              {getIcon('TrendingUp', 48)}
            </div>
-           <h3 className="text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-1 uppercase tracking-widest">{t('reports.totalExpense')}</h3>
-           <div className="break-words text-xl sm:text-2xl font-black text-gray-900 dark:text-white">{formatPrivateCurrency(totalExpense)}</div>
+           <h3 className="text-[11px] font-bold text-gray-500 dark:text-gray-200 mb-2 uppercase tracking-normal leading-tight">{t('reports.totalExpense')}</h3>
+           <div className={cn("whitespace-nowrap tabular-nums font-black leading-none text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(totalExpenseLabel))}>{totalExpenseLabel}</div>
          </motion.div>
 
-         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
+         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card min-w-0 p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
            <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform">
              {getIcon('CreditCard', 48)}
            </div>
-           <h3 className="text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-1 uppercase tracking-widest">{t('reports.largestTransaction')}</h3>
+           <h3 className="text-[11px] font-bold text-gray-500 dark:text-gray-200 mb-2 uppercase tracking-normal leading-tight">{t('reports.largestTransaction')}</h3>
            {filteredExpenses.length > 0 ? (
-             <div className="break-words text-xl sm:text-2xl font-black text-gray-900 dark:text-white">
-               {formatPrivateCurrency(Math.max(...filteredExpenses.map(e => e.amount)))}
+             <div className={cn("whitespace-nowrap tabular-nums font-black leading-none text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(largestTransactionLabel))}>
+               {largestTransactionLabel}
              </div>
            ) : (
              <div className="text-gray-400 dark:text-gray-300 italic text-xs">{t('reports.noData')}</div>
            )}
          </motion.div>
 
-         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
+         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card min-w-0 col-span-2 sm:col-span-1 p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
            <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform">
              {getIcon('LayoutGrid', 48)}
            </div>
-           <h3 className="text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-1 uppercase tracking-widest">{t('reports.mostExpensive')}</h3>
-           {categoryTotals.length > 0 ? (
-             <div className="flex items-center space-x-3">
-               <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-white dark:bg-gray-900 shadow-sm" style={{ color: categoryTotals[0].color }}>
-                 {getIcon(categoryTotals[0].icon, 18)}
+           <h3 className="text-[11px] font-bold text-gray-500 dark:text-gray-200 mb-2 uppercase tracking-normal leading-tight">{t('reports.mostExpensive')}</h3>
+           {mostExpensiveCategory ? (
+             <div className="flex min-w-0 items-center gap-2.5">
+               <div className="w-8 h-8 rounded-xl flex shrink-0 items-center justify-center bg-white dark:bg-gray-900 shadow-sm" style={{ color: mostExpensiveCategory.color }}>
+                 {getIcon(mostExpensiveCategory.icon, 17)}
                </div>
-               <div className="text-xl font-black text-gray-900 dark:text-white truncate">
-                 {categoryTotals[0].name}
+               <div className={cn("min-w-0 whitespace-nowrap font-black leading-none text-gray-900 dark:text-white", getSingleLineNameTextClass(mostExpensiveCategory.name))}>
+                 {mostExpensiveCategory.name}
                </div>
              </div>
            ) : (

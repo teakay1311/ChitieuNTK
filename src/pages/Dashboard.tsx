@@ -14,7 +14,7 @@ import {
   subscribeToProfile,
   updateExpense,
 } from '../lib/supabase';
-import { parseAmount, cn, parseFlexibleDate, dateToTimestamp } from '../lib/utils';
+import { parseAmount, cn, parseFlexibleDate, dateToTimestamp, getSingleLineCurrencyTextClass } from '../lib/utils';
 import { getIcon, AVAILABLE_ICONS } from '../lib/icons';
 import { format, startOfMonth, endOfMonth } from 'date-fns';
 import { vi, enUS } from 'date-fns/locale';
@@ -676,6 +676,9 @@ export function Dashboard() {
     }
   };
 
+  const monthlyTotalLabel = formatPrivateCurrency(monthlyTotal);
+  const monthlyLargestLabel = formatPrivateCurrency(monthlyLargest);
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -1101,17 +1104,17 @@ export function Dashboard() {
           </form>
           </div>
 
-          <div className="grid grid-cols-1 min-[430px]:grid-cols-3 gap-3 sm:gap-4">
-             <div className="glass-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-primary">
-                <p className="text-xs font-bold text-gray-400 dark:text-gray-200 uppercase tracking-widest mb-1">{t('dashboard.thisMonth')}</p>
-                <p className="break-words text-xl sm:text-2xl font-black text-gray-900 dark:text-white">{formatPrivateCurrency(monthlyTotal)}</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+             <div className="glass-card min-w-0 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-primary">
+                <p className="text-[11px] font-bold text-gray-500 dark:text-gray-200 uppercase tracking-normal leading-tight mb-2">{t('dashboard.thisMonth')}</p>
+                <p className={cn("whitespace-nowrap tabular-nums font-black leading-none text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(monthlyTotalLabel))}>{monthlyTotalLabel}</p>
              </div>
-             <div className="glass-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-rose-500">
-                <p className="text-xs font-bold text-gray-400 dark:text-gray-200 uppercase tracking-widest mb-1">{t('dashboard.largest')}</p>
-                <p className="break-words text-xl sm:text-2xl font-black text-gray-900 dark:text-white">{formatPrivateCurrency(monthlyLargest)}</p>
+             <div className="glass-card min-w-0 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-rose-500">
+                <p className="text-[11px] font-bold text-gray-500 dark:text-gray-200 uppercase tracking-normal leading-tight mb-2">{t('dashboard.largest')}</p>
+                <p className={cn("whitespace-nowrap tabular-nums font-black leading-none text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(monthlyLargestLabel))}>{monthlyLargestLabel}</p>
              </div>
-             <div className="glass-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-emerald-500">
-                <p className="text-xs font-bold text-gray-400 dark:text-gray-200 uppercase tracking-widest mb-1">{t('dashboard.transactions')}</p>
+             <div className="glass-card min-w-0 col-span-2 sm:col-span-1 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-emerald-500">
+                <p className="text-[11px] font-bold text-gray-500 dark:text-gray-200 uppercase tracking-normal leading-tight mb-2">{t('dashboard.transactions')}</p>
                 <p className="text-2xl font-black text-gray-900 dark:text-white">{monthlyCount}</p>
              </div>
           </div>
@@ -1169,7 +1172,7 @@ export function Dashboard() {
           variants={containerVariants}
           initial="hidden"
           animate="visible"
-          className="space-y-3 flex-1 overflow-y-auto pr-1 hide-scrollbar"
+          className="space-y-2 flex-1 overflow-y-auto pr-1 hide-scrollbar"
         >
           {expenses.length === 0 ? (
             <motion.div variants={itemVariants} className="text-gray-500 dark:text-gray-400 text-sm italic border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-3xl p-10 text-center flex flex-col items-center space-y-3">
@@ -1181,15 +1184,15 @@ export function Dashboard() {
           ) : (
              expenses.map(expense => {
                 const cat = categories.find(c => c.id === expense.categoryId);
+                const expenseAmountLabel = formatPrivateCurrency(expense.amount);
                 return (
                   <motion.div
                     key={expense.id}
                     variants={itemVariants}
                     layout
-                    className="glass-card p-4 rounded-2xl shadow-sm flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between group transition-all hover:shadow-md border border-gray-200 dark:border-gray-700"
+                    className="glass-card grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3.5 py-3 rounded-2xl shadow-sm group transition-all hover:shadow-md border border-gray-200 dark:border-gray-700"
                   >
-                    <div className="flex items-center space-x-4 flex-1 min-w-0">
-                      <div className="w-11 h-11 rounded-2xl flex items-center justify-center bg-gray-50 dark:bg-gray-950/50 shadow-inner shrink-0" style={{ color: cat?.color }}>
+                      <div className="row-span-2 w-10 h-10 rounded-xl flex items-center justify-center bg-gray-50 dark:bg-gray-950/50 shadow-inner shrink-0" style={{ color: cat?.color }}>
                         {cat ? getIcon(cat.icon) : getIcon('HelpCircle')}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -1204,24 +1207,21 @@ export function Dashboard() {
                           )}
                         </div>
                       </div>
-                    </div>
-                    <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end sm:space-x-3 sm:shrink-0 sm:ml-4">
-                      <span className="min-w-0 break-words font-bold text-rose-500 dark:text-rose-400 text-lg">-{formatPrivateCurrency(expense.amount)}</span>
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="row-span-2 col-start-3 row-start-1 flex shrink-0 items-center gap-0.5">
                       <button
                         onClick={() => startEditingExpense(expense)}
-                        className="w-10 h-10 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-primary p-1.5 rounded-xl hover:bg-primary/10 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all focus:opacity-100"
+                        className="w-9 h-9 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-primary p-1.5 rounded-xl hover:bg-primary/10 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all focus:opacity-100"
                       >
                         {getIcon('Pencil')}
                       </button>
                       <button
                         onClick={() => handleDelete(expense)}
-                        className="w-10 h-10 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-red-500 dark:hover:text-red-400 p-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/30 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all focus:opacity-100"
+                        className="w-9 h-9 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-red-500 dark:hover:text-red-400 p-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/30 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all focus:opacity-100"
                       >
                         {getIcon('Trash2')}
                       </button>
                       </div>
-                    </div>
+                      <span className="col-start-2 row-start-2 min-w-0 whitespace-nowrap tabular-nums font-bold text-rose-500 dark:text-rose-400 text-base sm:text-lg leading-tight">-{expenseAmountLabel}</span>
                   </motion.div>
                 );
              })
