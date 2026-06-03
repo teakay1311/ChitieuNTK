@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   type AppUser,
+  PASSWORD_RECOVERY_STORAGE_KEY,
   createCategory,
   ensureProfile,
   fetchCategories,
@@ -90,7 +91,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (mounted) setLoading(false);
       });
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        sessionStorage.setItem(PASSWORD_RECOVERY_STORAGE_KEY, 'true');
+      } else if (event === 'SIGNED_OUT') {
+        sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
+      }
       setTimeout(() => loadUser(session?.user ?? null), 0);
     });
 

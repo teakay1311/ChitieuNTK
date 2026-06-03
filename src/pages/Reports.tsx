@@ -7,7 +7,7 @@ import { startOfMonth, endOfMonth, startOfYear, endOfYear, format, isValid, pars
 import { vi, enUS } from 'date-fns/locale';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, AreaChart, Area, XAxis, YAxis, CartesianGrid, BarChart, Bar, ReferenceLine } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronDown, Calendar as CalendarIcon, TrendingUp, PieChart as PieChartIcon, BarChart3, Search, Table2, GripVertical } from 'lucide-react';
+import { ChevronDown, Calendar as CalendarIcon, TrendingUp, PieChart as PieChartIcon, BarChart3, Search, Table2, GripVertical, SlidersHorizontal, X } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -60,6 +60,7 @@ export function Reports() {
   const [minAmount, setMinAmount] = useState('');
   const [maxAmount, setMaxAmount] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('newest');
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [draggingChart, setDraggingChart] = useState<ChartType | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
 
@@ -228,9 +229,13 @@ export function Reports() {
   const handleChartPointerDown = (event: React.PointerEvent<HTMLButtonElement>, chartId: ChartType) => {
     if (event.pointerType !== 'touch') return;
     clearLongPressTimer();
+    const target = event.currentTarget;
+    const pointerId = event.pointerId;
     longPressTimerRef.current = window.setTimeout(() => {
       setDraggingChart(chartId);
-      event.currentTarget.setPointerCapture(event.pointerId);
+      if (target.isConnected) {
+        target.setPointerCapture(pointerId);
+      }
     }, 250);
   };
 
@@ -275,6 +280,53 @@ export function Reports() {
     const parsed = parseISO(value);
     return isValid(parsed) ? format(parsed, 'dd/MM', { locale: currentLocale }) : '--/--';
   };
+
+  const renderFilterControls = () => (
+    <>
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+        <input
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder={t('reports.searchPlaceholder')}
+          className="w-full pl-10 pr-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
+        />
+      </div>
+      <select
+        value={categoryFilter}
+        onChange={(e) => setCategoryFilter(e.target.value)}
+        className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
+      >
+        <option value="all">{t('reports.allCategories')}</option>
+        {categories.map(cat => (
+          <option key={cat.id} value={cat.id}>{cat.name}</option>
+        ))}
+      </select>
+      <input
+        value={minAmount}
+        onChange={(e) => setMinAmount(e.target.value)}
+        inputMode="numeric"
+        placeholder={t('reports.minAmount')}
+        className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
+      />
+      <input
+        value={maxAmount}
+        onChange={(e) => setMaxAmount(e.target.value)}
+        inputMode="numeric"
+        placeholder={t('reports.maxAmount')}
+        className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
+      />
+      <select
+        value={sortMode}
+        onChange={(e) => setSortMode(e.target.value as SortMode)}
+        className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
+      >
+        {sortOptions.map(option => (
+          <option key={option.id} value={option.id}>{option.label}</option>
+        ))}
+      </select>
+    </>
+  );
 
   return (
     <div className="space-y-8 w-full">
@@ -374,73 +426,86 @@ export function Reports() {
         </div>
       </div>
 
-      <div className="glass-card rounded-3xl p-4 grid grid-cols-1 md:grid-cols-5 gap-3 border border-gray-200 dark:border-gray-700">
-        <div className="relative md:col-span-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder={t('reports.searchPlaceholder')}
-            className="w-full pl-10 pr-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
-          />
-        </div>
-        <select
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
+      <div className="md:hidden">
+        <button
+          type="button"
+          onClick={() => setShowMobileFilters(true)}
+          className="flex w-full items-center justify-between rounded-2xl border border-gray-200 bg-white/90 px-4 py-3 text-sm font-black text-gray-900 shadow-sm dark:border-gray-700 dark:bg-gray-900/80 dark:text-white"
         >
-          <option value="all">{t('reports.allCategories')}</option>
-          {categories.map(cat => (
-            <option key={cat.id} value={cat.id}>{cat.name}</option>
-          ))}
-        </select>
-        <input
-          value={minAmount}
-          onChange={(e) => setMinAmount(e.target.value)}
-          inputMode="numeric"
-          placeholder={t('reports.minAmount')}
-          className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
-        />
-        <input
-          value={maxAmount}
-          onChange={(e) => setMaxAmount(e.target.value)}
-          inputMode="numeric"
-          placeholder={t('reports.maxAmount')}
-          className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
-        />
-        <select
-          value={sortMode}
-          onChange={(e) => setSortMode(e.target.value as SortMode)}
-          className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
-        >
-          {sortOptions.map(option => (
-            <option key={option.id} value={option.id}>{option.label}</option>
-          ))}
-        </select>
+          <span className="flex items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-primary" />
+            {t('reports.filters')}
+          </span>
+          <span className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-300">
+            {sortedExpenses.length}
+          </span>
+        </button>
       </div>
+
+      <div className="glass-card hidden rounded-3xl p-4 md:grid md:grid-cols-5 gap-3 border border-gray-200 dark:border-gray-700">
+        {renderFilterControls()}
+      </div>
+
+      <AnimatePresence>
+        {showMobileFilters && (
+          <motion.div
+            className="fixed inset-0 z-[60] flex items-end bg-black/40 p-0 md:hidden"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <button
+              type="button"
+              aria-label={t('common.cancel')}
+              className="absolute inset-0"
+              onClick={() => setShowMobileFilters(false)}
+            />
+            <motion.div
+              initial={{ y: 40, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 40, opacity: 0 }}
+              className="relative w-full rounded-t-3xl border border-gray-200 bg-gray-50 p-4 pb-6 shadow-2xl dark:border-gray-700 dark:bg-gray-950"
+            >
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h3 className="text-lg font-black text-gray-900 dark:text-white">{t('reports.filters')}</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowMobileFilters(false)}
+                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-gray-500 dark:bg-gray-900 dark:text-gray-300"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-3">
+                {renderFilterControls()}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Summary Cards */}
       <motion.div
         variants={containerVariants}
         initial="hidden"
         animate="visible"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+        className="grid grid-cols-1 min-[430px]:grid-cols-3 lg:grid-cols-3 gap-3 sm:gap-5"
       >
-         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card p-5 rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
+         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
            <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform">
              {getIcon('TrendingUp', 48)}
            </div>
            <h3 className="text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-1 uppercase tracking-widest">{t('reports.totalExpense')}</h3>
-           <div className="text-2xl font-black text-gray-900 dark:text-white">{formatPrivateCurrency(totalExpense)}</div>
+           <div className="break-words text-xl sm:text-2xl font-black text-gray-900 dark:text-white">{formatPrivateCurrency(totalExpense)}</div>
          </motion.div>
 
-         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card p-5 rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
+         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
            <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform">
              {getIcon('CreditCard', 48)}
            </div>
            <h3 className="text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-1 uppercase tracking-widest">{t('reports.largestTransaction')}</h3>
            {filteredExpenses.length > 0 ? (
-             <div className="text-2xl font-black text-gray-900 dark:text-white">
+             <div className="break-words text-xl sm:text-2xl font-black text-gray-900 dark:text-white">
                {formatPrivateCurrency(Math.max(...filteredExpenses.map(e => e.amount)))}
              </div>
            ) : (
@@ -448,7 +513,7 @@ export function Reports() {
            )}
          </motion.div>
 
-         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card p-5 rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
+         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
            <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform">
              {getIcon('LayoutGrid', 48)}
            </div>
@@ -514,7 +579,7 @@ export function Reports() {
                   draggingChart === tab.id && "opacity-60 ring-2 ring-primary/30"
                 )}
               >
-                <GripVertical className="w-3.5 h-3.5 opacity-60" />
+                <GripVertical className="hidden w-3.5 h-3.5 opacity-60 sm:block" />
                 <Icon className="w-4 h-4" />
                 <span>{tab.label}</span>
               </button>
@@ -530,7 +595,7 @@ export function Reports() {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
               transition={{ duration: 0.3 }}
-              className="w-full flex-col flex min-h-[400px]"
+              className="w-full flex-col flex min-h-[320px] sm:min-h-[400px]"
             >
               {activeChart === 'area' && (
                  <>
@@ -548,7 +613,7 @@ export function Reports() {
                      </div>
                    </div>
                    {timeData.length > 0 ? (
-                     <div className="w-full h-[350px]">
+                     <div className="w-full h-[290px] sm:h-[350px]">
                        <ResponsiveContainer width="100%" height="100%">
                          <AreaChart data={trendData} margin={{ top: 16, right: 12, left: 0, bottom: 8 }}>
                            <defs>
@@ -609,7 +674,7 @@ export function Reports() {
                  <>
                    <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-8 w-full text-left">{t('reports.distributionTitle')}</h3>
                    {categoryTotals.length > 0 ? (
-                     <div className="w-full min-h-[430px] sm:h-[370px] mt-2 flex flex-col sm:block relative">
+                     <div className="w-full min-h-[360px] sm:h-[370px] mt-2 flex flex-col sm:block relative">
                        <div className="w-full h-[280px] sm:h-full">
                        <ResponsiveContainer width="100%" height="100%">
                          <PieChart>
@@ -657,7 +722,7 @@ export function Reports() {
                      <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.barChartTitle')}</h3>
                    </div>
                    {timeData.length > 0 ? (
-                     <div className="w-full h-[350px]">
+                     <div className="w-full h-[290px] sm:h-[350px]">
                        <ResponsiveContainer width="100%" height="100%">
                          <BarChart data={timeData} margin={{ top: 20, right: 24, left: 0, bottom: 20 }}>
                            <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#94A3B8" opacity={0.45} />
@@ -718,7 +783,41 @@ export function Reports() {
                   </div>
 
                   {sortedExpenses.length > 0 ? (
-                    <div className="overflow-x-auto rounded-2xl border border-gray-200 dark:border-gray-700">
+                    <>
+                    <div className="space-y-3 md:hidden">
+                      {sortedExpenses.map(expense => {
+                        const category = getCategoryForExpense(expense);
+                        const percent = totalExpense > 0 ? (expense.amount / totalExpense) * 100 : 0;
+                        return (
+                          <div key={expense.id} className="rounded-2xl border border-gray-200 bg-white/80 p-4 dark:border-gray-700 dark:bg-gray-950/50">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex min-w-0 items-center gap-3">
+                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-50 dark:bg-gray-900" style={{ color: category?.color }}>
+                                  {category ? getIcon(category.icon, 17) : getIcon('HelpCircle', 17)}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate font-black text-gray-900 dark:text-white">{category?.name || t('dashboard.unknownCategory')}</p>
+                                  <p className="text-xs font-bold text-gray-500 dark:text-gray-300">
+                                    {format(parseISO(expense.date), 'dd/MM/yyyy', { locale: currentLocale })}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="text-right">
+                                <p className="break-words font-black text-rose-500">-{formatPrivateCurrency(expense.amount)}</p>
+                                <p className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-300">
+                                  {privacyMode ? '•••' : `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(percent)}%`}
+                                </p>
+                              </div>
+                            </div>
+                            <p className="mt-3 line-clamp-2 break-words text-sm font-bold text-gray-600 dark:text-gray-300">
+                              {expense.note || t('reports.noNote')}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="hidden overflow-x-auto rounded-2xl border border-gray-200 dark:border-gray-700 md:block">
                       <table className="w-full min-w-[760px] table-fixed border-collapse bg-white/70 dark:bg-gray-950/40">
                         <thead>
                           <tr className="border-b border-gray-200 bg-gray-50/90 text-left text-[10px] font-black uppercase tracking-widest text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
@@ -770,6 +869,7 @@ export function Reports() {
                         </tfoot>
                       </table>
                     </div>
+                    </>
                   ) : (
                     <div className="flex-1 w-full flex items-center justify-center pb-8 border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-3xl mt-4">
                       <p className="text-gray-400 dark:text-gray-500 font-medium italic">{t('reports.noReports')}</p>

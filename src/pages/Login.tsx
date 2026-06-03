@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { signInWithEmail, signUpWithEmail } from '../lib/supabase';
 import { AuthLayout } from '../components/layout/AuthLayout';
@@ -11,6 +11,7 @@ export function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { t } = useLanguage();
 
   const getLoginErrorMessage = (err: any) => {
@@ -31,6 +32,7 @@ export function Login() {
   const handleTestLogin = async () => {
     setLoading(true);
     setError('');
+    setSearchParams({});
     const testEmail = 'demo@example.com';
     const testPass = '123456';
     
@@ -40,8 +42,17 @@ export function Login() {
     } catch (err: any) {
       if (err.code === 'invalid_credentials' || err.message?.toLowerCase().includes('invalid')) {
         try {
-          await signUpWithEmail(testEmail, testPass);
-          navigate('/');
+          const result = await signUpWithEmail(testEmail, testPass);
+          const identities = result.user?.identities;
+          if (Array.isArray(identities) && identities.length === 0) {
+            setError(t('auth.emailInUse') || 'Email already in use.');
+            return;
+          }
+          if (result.session) {
+            navigate('/');
+          } else {
+            setError(t('auth.demoConfirmationRequired'));
+          }
         } catch (createErr: any) {
           setError(getLoginErrorMessage(createErr) || t('auth.testCreateError') || 'Cannot create test account.');
         }
@@ -56,6 +67,7 @@ export function Login() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setSearchParams({});
     setLoading(true);
 
     try {
@@ -68,19 +80,38 @@ export function Login() {
     }
   };
 
+  const routeError = searchParams.get('authError');
+  const displayedError = error || (routeError ? (
+    routeError === 'otp_expired' ? t('auth.linkExpired') : t('auth.authLinkInvalid')
+  ) : '');
+  const infoMessage = !displayedError && searchParams.get('verified') === '1'
+    ? t('auth.emailVerified')
+    : !displayedError && searchParams.get('passwordReset') === '1'
+      ? t('resetPassword.successMessage')
+      : '';
+
   return (
     <AuthLayout 
       title={t('auth.loginTitle')} 
       subtitle={t('auth.loginSubtitle')}
     >
       <form className="space-y-5" onSubmit={handleSubmit}>
-        {error && (
+        {displayedError && (
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             className="bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 p-4 rounded-2xl text-sm text-center font-bold border border-rose-100 dark:border-rose-900/30"
           >
-            {error}
+            {displayedError}
+          </motion.div>
+        )}
+        {infoMessage && (
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 p-4 rounded-2xl text-sm text-center font-bold border border-emerald-100 dark:border-emerald-900/30"
+          >
+            {infoMessage}
           </motion.div>
         )}
         

@@ -19,7 +19,7 @@ export function ForgotPassword() {
     setLoading(true);
 
     try {
-      await sendPasswordReset(email);
+      await sendPasswordReset(email.trim());
       setMessage(t('forgotPassword.successMessage'));
     } catch (err: any) {
       if (err.message?.toLowerCase().includes('not found')) {

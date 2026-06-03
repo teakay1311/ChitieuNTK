@@ -9,6 +9,8 @@ import { AppLayout } from './components/layout/AppLayout';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { ForgotPassword } from './pages/ForgotPassword';
+import { AuthCallback } from './pages/AuthCallback';
+import { ResetPassword } from './pages/ResetPassword';
 
 const Dashboard = React.lazy(() => import('./pages/Dashboard').then(module => ({ default: module.Dashboard })));
 const Reports = React.lazy(() => import('./pages/Reports').then(module => ({ default: module.Reports })));
@@ -21,6 +23,12 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (loading) return null;
 
   if (!user) {
+    const hashParams = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : location.hash);
+    const authError = hashParams.get('error_code') || hashParams.get('error');
+    if (authError) {
+      const next = authError === 'otp_expired' ? 'otp_expired' : 'auth_link_invalid';
+      return <Navigate to={`/login?authError=${next}`} replace />;
+    }
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
@@ -51,6 +59,8 @@ function AppRoutes() {
       <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
       <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
       <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
+      <Route path="/auth/callback" element={<AuthCallback />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       
       <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
         <Route index element={<Suspense fallback={pageFallback}><Dashboard /></Suspense>} />

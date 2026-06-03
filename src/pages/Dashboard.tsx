@@ -680,12 +680,12 @@ export function Dashboard() {
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-8 w-full"
+      className="space-y-5 sm:space-y-8 w-full"
     >
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h2 className="text-3xl font-black tracking-tight text-gray-900 dark:text-white">{t('dashboard.overview')}</h2>
-          <p className="text-gray-500 dark:text-gray-300 mt-1">{t('dashboard.welcome')}</p>
+          <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-gray-900 dark:text-white">{t('dashboard.overview')}</h2>
+          <p className="text-sm sm:text-base text-gray-500 dark:text-gray-300 mt-1">{t('dashboard.welcome')}</p>
         </div>
         <div className="flex items-center space-x-3">
           <div className={cn(
@@ -706,14 +706,14 @@ export function Dashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <div className="lg:col-span-8 space-y-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8">
+        <div className="lg:col-span-8 space-y-5 sm:space-y-8">
           {/* Form nhập liệu nhanh - Đưa lên trên đầu */}
-          <div className="glass-card p-6 md:p-8 rounded-3xl shadow-sm relative overflow-hidden border border-gray-200 dark:border-gray-700 bg-gradient-to-br from-white to-gray-50 dark:from-gray-900 dark:to-gray-950">
-            <div className="absolute top-0 right-0 w-48 h-48 bg-primary/5 rounded-full -mr-24 -mt-24 blur-3xl"></div>
-            <div className="absolute bottom-0 left-0 w-32 h-32 bg-primary/5 rounded-full -ml-16 -mb-16 blur-2xl"></div>
+          <div className="glass-card p-4 sm:p-6 lg:p-8 rounded-2xl sm:rounded-3xl shadow-sm relative overflow-hidden border border-gray-200 dark:border-gray-700 bg-gradient-to-br from-white to-gray-50 dark:from-gray-900 dark:to-gray-950">
+            <div className="absolute top-0 right-0 hidden w-48 h-48 bg-primary/5 rounded-full -mr-24 -mt-24 blur-3xl sm:block"></div>
+            <div className="absolute bottom-0 left-0 hidden w-32 h-32 bg-primary/5 rounded-full -ml-16 -mb-16 blur-2xl sm:block"></div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 sm:mb-8">
               <h3 className="text-xl font-bold flex items-center gap-2">
                 <span className="p-2 rounded-xl bg-primary/10 text-primary">{getIcon('Zap', 18)}</span>
                 {t('dashboard.quickAdd')}
@@ -756,7 +756,7 @@ export function Dashboard() {
                  placeholder={t('dashboard.amountPlaceholder')}
                  value={amountStr}
                  onChange={(e) => setAmountStr(e.target.value)}
-                 className="block w-full px-5 py-3.5 text-2xl font-black border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-2xl focus:ring-2 focus:ring-primary focus:border-transparent placeholder-gray-200 dark:placeholder-gray-800 transition-all outline-none"
+                 className="block w-full px-5 py-3.5 text-2xl font-black border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-2xl focus:ring-2 focus:ring-primary focus:border-transparent placeholder-gray-300 dark:placeholder-gray-800 transition-all outline-none"
                />
                {amountStr && parseAmount(amountStr) > 0 && (
                  <motion.p
@@ -770,7 +770,7 @@ export function Dashboard() {
 
             <div>
                <label className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-3 uppercase tracking-widest">{t('dashboard.categoryLabel')}</label>
-               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+               <div className="flex w-full gap-2 overflow-x-auto pb-1 hide-scrollbar sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 sm:overflow-visible sm:pb-0">
                   {categories.map((cat) => (
                     <motion.button
                       key={cat.id}
@@ -779,7 +779,7 @@ export function Dashboard() {
                       whileTap={{ scale: 0.98 }}
                       onClick={() => setSelectedCategory(cat.id)}
                       className={cn(
-                        "flex items-center space-x-2 p-2.5 rounded-xl border transition-all text-xs font-bold group",
+                        "flex min-w-[8.5rem] shrink-0 items-center space-x-2 p-2.5 rounded-xl border transition-all text-xs font-bold group sm:min-w-0",
                         selectedCategory === cat.id
                           ? "border-primary bg-primary/10 text-primary shadow-sm"
                           : "border-gray-200 dark:border-gray-700 bg-white/60 dark:bg-gray-900/40 text-gray-500 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-800/80"
@@ -797,7 +797,7 @@ export function Dashboard() {
                         initial={{ opacity: 0, scale: 0.9 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.9 }}
-                        className="flex items-center space-x-1 col-span-2 sm:col-span-1"
+                        className="flex min-w-[14rem] shrink-0 items-center space-x-1 sm:col-span-1 sm:min-w-0"
                       >
                         <input
                           type="text"
@@ -831,7 +831,7 @@ export function Dashboard() {
                         whileHover={{ scale: 1.02 }}
                         whileTap={{ scale: 0.98 }}
                         onClick={() => setShowQuickAdd(true)}
-                        className="flex items-center justify-center space-x-2 px-3 py-3 rounded-2xl border border-dashed border-gray-300 dark:border-gray-600 text-gray-500 dark:text-gray-400 hover:border-primary hover:text-primary transition-all text-sm font-semibold bg-white/20"
+                        className="flex min-w-[8.5rem] shrink-0 items-center justify-center space-x-2 px-3 py-3 rounded-2xl border border-dashed border-gray-300 dark:border-gray-600 text-gray-500 dark:text-gray-400 hover:border-primary hover:text-primary transition-all text-sm font-semibold bg-white/20 sm:min-w-0"
                       >
                         {getIcon('Plus')}
                         <span>{t('dashboard.newCategory')}</span>
@@ -841,7 +841,7 @@ export function Dashboard() {
                </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                <div>
                  <label className="block font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest text-[9px]">{t('dashboard.dateLabel')}</label>
                  <input
@@ -902,7 +902,83 @@ export function Dashboard() {
                   </div>
                 </div>
 
-                <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white/80 dark:border-gray-700 dark:bg-gray-950/50">
+                <div className="space-y-3 md:hidden">
+                  {queuedExpenses.map(item => {
+                    const cat = categories.find(c => c.id === item.categoryId);
+                    const warnings = getQueuedExpenseWarnings(item);
+                    return (
+                      <div key={item.id} className="rounded-2xl border border-gray-200 bg-white/85 p-3 dark:border-gray-700 dark:bg-gray-950/60">
+                        <div className="mb-3 flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gray-50 dark:bg-black" style={{ color: cat?.color }}>
+                              {cat ? getIcon(cat.icon, 16) : getIcon('HelpCircle', 16)}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-black text-gray-900 dark:text-white">{cat?.name || t('dashboard.unknownCategory')}</p>
+                              <p className="text-[10px] font-black uppercase tracking-wider text-gray-400 dark:text-gray-300">{item.date}</p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveQueuedExpense(item.id)}
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-rose-500 transition-all hover:bg-rose-50 dark:hover:bg-rose-950/20"
+                          >
+                            {getIcon('Trash2', 17)}
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 gap-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={String(item.amount || '')}
+                            onChange={(e) => updateQueuedExpense(item.id, { amount: parseAmount(e.target.value) })}
+                            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-3 text-right font-black text-rose-500 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900"
+                          />
+                          <select
+                            value={item.categoryId || ''}
+                            onChange={(e) => updateQueuedExpense(item.id, { categoryId: e.target.value })}
+                            className="w-full rounded-xl border border-gray-200 bg-white px-3 py-3 font-black text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                          >
+                            {categories.map(category => (
+                              <option key={category.id} value={category.id}>{category.name}</option>
+                            ))}
+                          </select>
+                          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
+                            <input
+                              type="date"
+                              value={item.date || ''}
+                              onChange={(e) => updateQueuedExpense(item.id, { date: e.target.value })}
+                              className="w-full max-w-full appearance-none min-w-0 rounded-xl border border-gray-200 bg-white px-3 py-3 font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                            />
+                            <input
+                              type="text"
+                              value={item.note || ''}
+                              onChange={(e) => updateQueuedExpense(item.id, { note: e.target.value })}
+                              maxLength={100}
+                              placeholder={t('dashboard.batchNote')}
+                              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-3 font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                            />
+                          </div>
+                        </div>
+                        <div className="mt-3">
+                          {warnings.length === 0 ? (
+                            <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400">
+                              {t('dashboard.batchReady')}
+                            </span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1.5">
+                              {warnings.map(warning => (
+                                <span key={warning} className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-black text-amber-600 dark:bg-amber-950/20 dark:text-amber-400">{warning}</span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden overflow-x-auto rounded-2xl border border-gray-200 bg-white/80 dark:border-gray-700 dark:bg-gray-950/50 md:block">
                   <table className="w-full min-w-[860px] table-fixed border-collapse">
                     <thead>
                       <tr className="border-b border-gray-200 bg-gray-50/90 text-left text-[10px] font-black uppercase tracking-widest text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
@@ -1025,23 +1101,23 @@ export function Dashboard() {
           </form>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-             <div className="glass-card p-6 rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-primary">
+          <div className="grid grid-cols-1 min-[430px]:grid-cols-3 gap-3 sm:gap-4">
+             <div className="glass-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-primary">
                 <p className="text-xs font-bold text-gray-400 dark:text-gray-200 uppercase tracking-widest mb-1">{t('dashboard.thisMonth')}</p>
-                <p className="text-2xl font-black text-gray-900 dark:text-white">{formatPrivateCurrency(monthlyTotal)}</p>
+                <p className="break-words text-xl sm:text-2xl font-black text-gray-900 dark:text-white">{formatPrivateCurrency(monthlyTotal)}</p>
              </div>
-             <div className="glass-card p-6 rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-rose-500">
+             <div className="glass-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-rose-500">
                 <p className="text-xs font-bold text-gray-400 dark:text-gray-200 uppercase tracking-widest mb-1">{t('dashboard.largest')}</p>
-                <p className="text-2xl font-black text-gray-900 dark:text-white">{formatPrivateCurrency(monthlyLargest)}</p>
+                <p className="break-words text-xl sm:text-2xl font-black text-gray-900 dark:text-white">{formatPrivateCurrency(monthlyLargest)}</p>
              </div>
-             <div className="glass-card p-6 rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-emerald-500">
+             <div className="glass-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-emerald-500">
                 <p className="text-xs font-bold text-gray-400 dark:text-gray-200 uppercase tracking-widest mb-1">{t('dashboard.transactions')}</p>
                 <p className="text-2xl font-black text-gray-900 dark:text-white">{monthlyCount}</p>
              </div>
           </div>
 
           {budget > 0 && (
-            <div className="glass-card p-6 rounded-3xl relative overflow-hidden border border-gray-200 dark:border-gray-700">
+            <div className="glass-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl relative overflow-hidden border border-gray-200 dark:border-gray-700">
               <div className="flex justify-between items-end mb-4">
                 <div>
                   <p className="text-xs font-black uppercase tracking-widest text-gray-400 dark:text-gray-200 mb-1">{t('dashboard.budgetTitle')}</p>
@@ -1110,7 +1186,7 @@ export function Dashboard() {
                     key={expense.id}
                     variants={itemVariants}
                     layout
-                    className="glass-card p-4 rounded-2xl shadow-sm flex items-center justify-between group transition-all hover:scale-[1.02] hover:shadow-md border border-gray-200 dark:border-gray-700"
+                    className="glass-card p-4 rounded-2xl shadow-sm flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between group transition-all hover:shadow-md border border-gray-200 dark:border-gray-700"
                   >
                     <div className="flex items-center space-x-4 flex-1 min-w-0">
                       <div className="w-11 h-11 rounded-2xl flex items-center justify-center bg-gray-50 dark:bg-gray-950/50 shadow-inner shrink-0" style={{ color: cat?.color }}>
@@ -1129,20 +1205,22 @@ export function Dashboard() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center space-x-3 shrink-0 ml-4">
-                      <span className="font-bold text-rose-500 dark:text-rose-400 text-lg">-{formatPrivateCurrency(expense.amount)}</span>
+                    <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end sm:space-x-3 sm:shrink-0 sm:ml-4">
+                      <span className="min-w-0 break-words font-bold text-rose-500 dark:text-rose-400 text-lg">-{formatPrivateCurrency(expense.amount)}</span>
+                      <div className="flex shrink-0 items-center gap-1">
                       <button
                         onClick={() => startEditingExpense(expense)}
-                        className="w-9 h-9 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-primary p-1.5 rounded-xl hover:bg-primary/10 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all focus:opacity-100"
+                        className="w-10 h-10 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-primary p-1.5 rounded-xl hover:bg-primary/10 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all focus:opacity-100"
                       >
                         {getIcon('Pencil')}
                       </button>
                       <button
                         onClick={() => handleDelete(expense)}
-                        className="w-9 h-9 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-red-500 dark:hover:text-red-400 p-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/30 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all focus:opacity-100"
+                        className="w-10 h-10 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-red-500 dark:hover:text-red-400 p-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/30 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all focus:opacity-100"
                       >
                         {getIcon('Trash2')}
                       </button>
+                      </div>
                     </div>
                   </motion.div>
                 );
@@ -1154,7 +1232,7 @@ export function Dashboard() {
     <AnimatePresence>
       {editingExpense && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -1164,7 +1242,7 @@ export function Dashboard() {
             initial={{ opacity: 0, y: 20, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.98 }}
-            className="w-full max-w-lg rounded-3xl bg-white dark:bg-gray-900 p-6 shadow-2xl border border-gray-200 dark:border-gray-700 space-y-4"
+            className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-gray-900 p-5 sm:p-6 shadow-2xl border border-gray-200 dark:border-gray-700 space-y-4"
           >
             <div className="flex items-center justify-between gap-4">
               <h3 className="text-xl font-black text-gray-900 dark:text-white">{t('dashboard.editTransaction')}</h3>

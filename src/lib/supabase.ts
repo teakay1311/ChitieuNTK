@@ -2,8 +2,10 @@ import { createClient, type User } from '@supabase/supabase-js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const appUrl = import.meta.env.VITE_APP_URL as string | undefined;
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+export const PASSWORD_RECOVERY_STORAGE_KEY = 'chi-tieu-ntk-password-recovery';
 
 export const supabase = createClient(
   supabaseUrl || 'https://placeholder.supabase.co',
@@ -50,6 +52,13 @@ export function requireSupabaseConfig() {
   if (!isSupabaseConfigured) {
     throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in environment variables.');
   }
+}
+
+export function getAuthRedirectUrl(path = '/') {
+  const baseUrl = appUrl || (typeof window !== 'undefined' ? window.location.origin : '');
+  const normalizedBase = baseUrl.replace(/\/$/, '');
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${normalizedBase}${normalizedPath}`;
 }
 
 export const nowIso = () => new Date().toISOString();
@@ -113,7 +122,7 @@ export async function signUpWithEmail(email: string, password: string) {
     email,
     password,
     options: {
-      emailRedirectTo: window.location.origin,
+      emailRedirectTo: getAuthRedirectUrl('/auth/callback?type=signup'),
     },
   });
   if (error) throw error;
@@ -123,8 +132,14 @@ export async function signUpWithEmail(email: string, password: string) {
 export async function sendPasswordReset(email: string) {
   requireSupabaseConfig();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${window.location.origin}/login`,
+    redirectTo: getAuthRedirectUrl('/reset-password'),
   });
+  if (error) throw error;
+}
+
+export async function updatePassword(password: string) {
+  requireSupabaseConfig();
+  const { error } = await supabase.auth.updateUser({ password });
   if (error) throw error;
 }
 

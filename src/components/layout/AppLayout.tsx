@@ -63,9 +63,9 @@ export function AppLayout() {
   }, [canUndo, undoLastAction]);
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col md:flex-row antialiased font-sans transition-colors duration-500">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col lg:flex-row antialiased font-sans transition-colors duration-500">
       {/* Mobile Nav - Bottom */}
-      <nav className="md:hidden fixed bottom-6 left-6 right-6 h-16 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl border border-gray-200 dark:border-white/5 rounded-2xl shadow-2xl z-50 flex items-center justify-around px-2">
+      <nav className="lg:hidden fixed bottom-3 left-3 right-3 h-16 pb-safe bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200 dark:border-white/5 rounded-2xl shadow-2xl z-50 flex items-center justify-around px-2">
         {navItems.map((item) => {
           const isActive = location.pathname === item.path;
           return (
@@ -73,21 +73,21 @@ export function AppLayout() {
               key={item.path}
               to={item.path}
               className={cn(
-                "flex flex-col items-center justify-center space-y-1 py-1 px-4 rounded-xl transition-all",
+                "flex min-w-0 flex-1 flex-col items-center justify-center space-y-1 py-1 px-2 rounded-xl transition-all",
                 isActive 
                   ? "text-primary bg-primary/10" 
                   : "text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5"
               )}
             >
               <item.icon className={cn("w-5 h-5", isActive && "stroke-[2.5px]")} />
-              <span className="text-[10px] font-black uppercase tracking-wider">{item.label}</span>
+              <span className="max-w-full truncate text-[10px] font-black uppercase tracking-wider">{item.label}</span>
             </Link>
           );
         })}
       </nav>
 
       {/* Header for Mobile */}
-      <header className="md:hidden sticky top-0 bg-white/80 dark:bg-gray-950/80 backdrop-blur-md border-b border-gray-200 dark:border-white/5 z-40 px-6 py-3.5 flex items-center justify-between shrink-0">
+      <header className="lg:hidden sticky top-0 bg-white/90 dark:bg-gray-950/90 backdrop-blur-md border-b border-gray-200 dark:border-white/5 z-40 px-4 py-3 flex items-center justify-between shrink-0">
         <div className="flex items-center space-x-2">
           <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/30 shrink-0">
             <Wallet className="w-4 h-4 text-primary-foreground" />
@@ -100,19 +100,19 @@ export function AppLayout() {
           <button
             onClick={togglePrivacyMode}
             aria-label={privacyMode ? t('privacy.show') : t('privacy.hide')}
-            className="p-1.5 rounded-xl bg-gray-100 dark:bg-gray-900 text-gray-500 transition-all border border-gray-200 dark:border-white/5"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 dark:bg-gray-900 text-gray-500 transition-all border border-gray-200 dark:border-white/5"
           >
             {privacyMode ? <EyeOff className="w-4 h-4 text-primary" /> : <Eye className="w-4 h-4 text-primary" />}
           </button>
           <button 
             onClick={toggleLanguage}
-            className="px-2 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-900 text-gray-500 text-[10px] font-black uppercase transition-all border border-gray-200 dark:border-white/5"
+            className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-gray-100 dark:bg-gray-900 px-2 text-[10px] font-black uppercase text-gray-500 transition-all border border-gray-200 dark:border-white/5"
           >
             {language === 'vi' ? 'VI' : 'EN'}
           </button>
           <button 
             onClick={toggleTheme}
-            className="p-1.5 rounded-xl bg-gray-100 dark:bg-gray-900 text-gray-500 transition-all border border-gray-200 dark:border-white/5"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 dark:bg-gray-900 text-gray-500 transition-all border border-gray-200 dark:border-white/5"
           >
             {actualTheme === 'dark' ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-primary" />}
           </button>
@@ -122,7 +122,7 @@ export function AppLayout() {
       {/* Desktop Nav - Sidebar */}
       <motion.nav 
         animate={{ width: isCollapsed ? 88 : 288 }}
-        className="hidden md:flex flex-col glass-card border-r border-gray-200 dark:border-white/5 h-screen sticky top-0 z-30 transition-none"
+        className="hidden lg:flex flex-col glass-card border-r border-gray-200 dark:border-white/5 h-screen sticky top-0 z-30 transition-none"
       >
         <div className={cn("p-8 relative", isCollapsed && "px-6")}>
           <div className="flex items-center space-x-3">
@@ -255,9 +255,9 @@ export function AppLayout() {
       </motion.nav>
 
       {/* Main Content */}
-      <main className="flex-1 pb-32 md:pb-0 overflow-x-hidden relative">
+      <main className="flex-1 pb-28 lg:pb-0 overflow-x-hidden relative">
         <div className="max-w-7xl mx-auto w-full relative min-h-screen">
-          <div className="p-5 md:p-8">
+          <div className="p-4 sm:p-5 lg:p-8">
             <Outlet />
           </div>
         </div>

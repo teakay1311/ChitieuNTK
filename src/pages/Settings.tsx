@@ -21,7 +21,7 @@ import {
 } from '../lib/supabase';
 import { getIcon, AVAILABLE_ICONS } from '../lib/icons';
 import { cn, parseAmount, parseFlexibleDate, dateToTimestamp } from '../lib/utils';
-import { Check, Plus, Trash2, Download, Upload, Moon, Sun, Laptop, ShieldCheck } from 'lucide-react';
+import { Check, Plus, Trash2, Download, Upload, Moon, Sun, Laptop, ShieldCheck, Palette, Wallet, Tags, Database, Archive } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import Papa from 'papaparse';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -47,6 +47,8 @@ type ImportPreview = {
   invalid: Array<{ rowNumber: number; reason: string }>;
 };
 
+type SettingsSection = 'appearance' | 'finance' | 'categories' | 'data' | 'trash' | 'system';
+
 export function Settings() {
   const { user, logout } = useAuth();
   const { t } = useLanguage();
@@ -69,8 +71,17 @@ export function Settings() {
   const [systemChecks, setSystemChecks] = useState<SystemCheckResult[]>([]);
   const [checkingSystem, setCheckingSystem] = useState(false);
   const [trashBusy, setTrashBusy] = useState(false);
+  const [activeSection, setActiveSection] = useState<SettingsSection>('appearance');
   
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const settingsSections = [
+    { id: 'appearance' as SettingsSection, label: t('settings.appearance'), icon: Palette },
+    { id: 'finance' as SettingsSection, label: t('settings.finance'), icon: Wallet },
+    { id: 'categories' as SettingsSection, label: t('settings.categories'), icon: Tags },
+    { id: 'data' as SettingsSection, label: t('settings.data'), icon: Database },
+    { id: 'trash' as SettingsSection, label: t('settings.trash'), icon: Archive },
+    { id: 'system' as SettingsSection, label: t('settings.systemCheck'), icon: ShieldCheck },
+  ];
 
   const formatNumber = (val: string) => {
     const numericValue = val.replace(/[^0-9]/g, '');
@@ -358,14 +369,40 @@ export function Settings() {
   };
 
   return (
-    <div className="space-y-8 max-w-4xl mx-auto pb-12">
+    <div className="space-y-5 sm:space-y-8 max-w-4xl mx-auto pb-12">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-black tracking-tighter text-gray-900 dark:text-white">{t('settings.title')}</h2>
-          <p className="text-gray-500 dark:text-gray-300 font-medium mt-1">{t('settings.subtitle')}</p>
+          <h2 className="text-2xl sm:text-3xl font-black tracking-tighter text-gray-900 dark:text-white">{t('settings.title')}</h2>
+          <p className="text-sm sm:text-base text-gray-500 dark:text-gray-300 font-medium mt-1">{t('settings.subtitle')}</p>
+        </div>
+      </div>
+
+      <div className="sticky top-[65px] z-30 -mx-4 border-y border-gray-200 bg-gray-50/95 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:rounded-3xl lg:border lg:bg-white/70 lg:dark:bg-gray-900/50 dark:border-gray-700 dark:bg-gray-950/95">
+        <div className="flex gap-2 overflow-x-auto hide-scrollbar">
+          {settingsSections.map(section => {
+            const Icon = section.icon;
+            const isActive = activeSection === section.id;
+            return (
+              <button
+                key={section.id}
+                type="button"
+                onClick={() => setActiveSection(section.id)}
+                className={cn(
+                  "flex shrink-0 items-center gap-2 rounded-2xl px-4 py-3 text-sm font-black transition-all",
+                  isActive
+                    ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
+                    : "bg-white text-gray-600 hover:text-gray-900 dark:bg-gray-900 dark:text-gray-300 dark:hover:text-white"
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{section.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
       
+      {activeSection === 'appearance' && (
       <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-8 border border-gray-200 dark:border-gray-700">
         <section className="space-y-6">
           <div className="flex items-center space-x-2">
@@ -442,7 +479,12 @@ export function Settings() {
           </div>
         </section>
 
-        <section className="pt-8 border-t border-gray-200 dark:border-gray-700 space-y-6">
+      </div>
+      )}
+
+      {activeSection === 'finance' && (
+      <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-8 border border-gray-200 dark:border-gray-700">
+        <section className="space-y-6">
           <div className="flex items-center space-x-2">
             <div className="w-1.5 h-6 bg-primary rounded-full" />
             <h3 className="text-xl font-bold text-gray-900 dark:text-white">{t('settings.finance')}</h3>
@@ -485,7 +527,9 @@ export function Settings() {
           </div>
         </section>
       </div>
+      )}
 
+      {activeSection === 'categories' && (
       <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-6 border border-gray-200 dark:border-gray-700">
            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
            <div className="flex items-center space-x-2">
@@ -599,7 +643,9 @@ export function Settings() {
            )}
          </div>
       </div>
+      )}
       
+      {activeSection === 'data' && (
       <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-6 border border-gray-200 dark:border-gray-700">
         <div className="flex items-center space-x-2">
             <div className="w-1.5 h-6 bg-primary rounded-full" />
@@ -672,7 +718,9 @@ export function Settings() {
           </div>
         )}
       </div>
+      )}
 
+      {activeSection === 'trash' && (
       <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-6 border border-gray-200 dark:border-gray-700">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-2">
@@ -747,7 +795,9 @@ export function Settings() {
           </div>
         )}
       </div>
+      )}
 
+      {activeSection === 'system' && (
       <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-6 border border-gray-200 dark:border-gray-700">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-2">
@@ -783,6 +833,7 @@ export function Settings() {
           </div>
         )}
       </div>
+      )}
 
       <div className="p-8 flex flex-col items-center">
           <p className="text-sm font-bold text-gray-400 dark:text-gray-300 mb-4">{t('settings.loggedInAs', { email: user?.email })}</p>
