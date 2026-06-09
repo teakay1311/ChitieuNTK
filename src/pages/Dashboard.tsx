@@ -14,9 +14,9 @@ import {
   subscribeToProfile,
   updateExpense,
 } from '../lib/supabase';
-import { parseAmount, cn, parseFlexibleDate, dateToTimestamp, getSingleLineCurrencyTextClass } from '../lib/utils';
+import { parseAmount, cn, dateToTimestamp, getSingleLineCurrencyTextClass } from '../lib/utils';
 import { getIcon, AVAILABLE_ICONS } from '../lib/icons';
-import { format, startOfMonth, endOfMonth } from 'date-fns';
+import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import { vi, enUS } from 'date-fns/locale';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
@@ -42,6 +42,30 @@ const itemVariants = {
   visible: { opacity: 1, y: 0 }
 };
 
+const NOTE_STOP_WORDS = new Set([
+  'hom', 'nay', 'qua', 'today', 'yesterday', 'cho', 'cua', 'voi', 'the',
+  'and', 'for', 'from', 'this', 'that', 'mua', 'tien', 'phi', 'lan',
+]);
+
+const normalizeText = (value: string) => value
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase();
+
+const getNoteTokens = (value: string) => normalizeText(value)
+  .replace(/[^a-z0-9\s]/g, ' ')
+  .split(/\s+/)
+  .map(token => token.trim())
+  .filter(token => token.length >= 3 && !NOTE_STOP_WORDS.has(token));
+
+const getCompactCurrencyTextClass = (value: string) => {
+  const length = value.replace(/\s/g, '').length;
+  if (length >= 22) return 'text-[0.62rem] sm:text-xs';
+  if (length >= 18) return 'text-[0.68rem] sm:text-xs';
+  if (length >= 15) return 'text-[0.72rem] sm:text-sm';
+  return 'text-xs sm:text-sm';
+};
+
 export function Dashboard() {
   const { user } = useAuth();
   const { t, language } = useLanguage();
@@ -50,10 +74,11 @@ export function Dashboard() {
   const [categories, setCategories] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
   const [currentMonthExpenses, setCurrentMonthExpenses] = useState<any[]>([]);
+  const [previousMonthExpenses, setPreviousMonthExpenses] = useState<any[]>([]);
+  const [historicalExpenses, setHistoricalExpenses] = useState<any[]>([]);
   const [budget, setBudget] = useState<number>(0);
 
   const [amountStr, setAmountStr] = useState('');
-  const [quickInput, setQuickInput] = useState('');
   const [note, setNote] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
@@ -81,16 +106,24 @@ export function Dashboard() {
     }, 60_000);
     return () => window.clearInterval(interval);
   }, []);
-  const { currentMonthStart, currentMonthEnd } = useMemo(() => {
+  const { currentMonthStart, currentMonthEnd, previousMonthStart, previousMonthEnd, historyStart } = useMemo(() => {
     const now = new Date();
+    const previousMonth = subMonths(now, 1);
     return {
       currentMonthStart: startOfMonth(now).getTime(),
       currentMonthEnd: endOfMonth(now).getTime(),
+      previousMonthStart: startOfMonth(previousMonth).getTime(),
+      previousMonthEnd: endOfMonth(previousMonth).getTime(),
+      historyStart: startOfMonth(subMonths(now, 5)).getTime(),
     };
   }, [monthKey]);
   const monthlyTotal = useMemo(
     () => currentMonthExpenses.reduce((acc: number, curr: any) => acc + curr.amount, 0),
     [currentMonthExpenses]
+  );
+  const previousMonthTotal = useMemo(
+    () => previousMonthExpenses.reduce((acc: number, curr: any) => acc + curr.amount, 0),
+    [previousMonthExpenses]
   );
   const monthlyCount = currentMonthExpenses.length;
   const monthlyLargest = useMemo(
@@ -137,23 +170,9 @@ export function Dashboard() {
   const buildDraftExpense = (id = crypto.randomUUID()) => {
     if (!user || !selectedCategory) return null;
 
-    let finalAmount = parseAmount(amountStr);
-    let finalNote = note.trim();
-    let finalCategory = selectedCategory;
-
-    if (/[a-zà-ỹ]/i.test(amountStr)) {
-      const normalizedStr = amountStr.toLowerCase().replace(/\s+/g, '');
-      const isJustK = /^[\d.,]+k$/.test(normalizedStr);
-      if (!isJustK) {
-        const parsed = parseQuickInputItems(amountStr);
-        if (parsed.items.length > 0) {
-          const item = parsed.items[0];
-          finalAmount = item.amount;
-          if (!finalNote && item.note) finalNote = item.note;
-          if (item.categoryId && !note) finalCategory = item.categoryId;
-        }
-      }
-    }
+    const finalAmount = parseAmount(amountStr);
+    const finalNote = note.trim();
+    const finalCategory = selectedCategory;
 
     if (finalAmount <= 0) return null;
 
@@ -195,61 +214,6 @@ export function Dashboard() {
     return t('dashboard.syncSynced');
   };
 
-  const normalizeText = (value: string) => value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-
-  const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-  const suggestCategoryId = (value: string) => {
-    const normalized = normalizeText(value);
-    const keywordGroups = [
-      { keywords: ['an', 'uong', 'cafe', 'coffee', 'banh', 'com', 'sang', 'trua', 'toi'], names: ['ăn uống', 'food'] },
-      { keywords: ['xang', 'grab', 'taxi', 'xe', 'bus', 'di chuyen'], names: ['di chuyển', 'transport'] },
-      { keywords: ['mua', 'shop', 'shopping', 'quan ao'], names: ['mua sắm', 'shopping'] },
-      { keywords: ['dien', 'nuoc', 'hoa don', 'bill', 'internet'], names: ['hóa đơn', 'bill'] },
-      { keywords: ['phim', 'game', 'giai tri'], names: ['giải trí', 'entertainment'] },
-    ];
-
-    const matchedGroup = keywordGroups.find(group => group.keywords.some(keyword => normalized.includes(keyword)));
-    if (matchedGroup) {
-      const matchedCategory = categories.find(cat => {
-        const name = normalizeText(cat.name);
-        return matchedGroup.names.some(groupName => name.includes(normalizeText(groupName)));
-      });
-      if (matchedCategory) return matchedCategory.id;
-    }
-
-    const categoryByName = categories.find(cat => normalized.includes(normalizeText(cat.name)));
-    return categoryByName?.id || selectedCategory || categories[0]?.id || '';
-  };
-
-  const suggestCategory = (value: string) => {
-    const normalized = normalizeText(value);
-    const keywordGroups = [
-      { keywords: ['an', 'uong', 'cafe', 'coffee', 'banh', 'com', 'sang', 'trua', 'toi'], names: ['ăn uống', 'food'] },
-      { keywords: ['xang', 'grab', 'taxi', 'xe', 'bus', 'di chuyen', 'gui xe', 'gửi xe'], names: ['di chuyển', 'transport'] },
-      { keywords: ['mua', 'shop', 'shopping', 'quan ao'], names: ['mua sắm', 'shopping'] },
-      { keywords: ['dien', 'nuoc', 'hoa don', 'bill', 'internet'], names: ['hóa đơn', 'bill'] },
-      { keywords: ['phim', 'game', 'giai tri'], names: ['giải trí', 'entertainment'] },
-    ];
-
-    const matchedGroup = keywordGroups.find(group => group.keywords.some(keyword => normalized.includes(normalizeText(keyword))));
-    if (matchedGroup) {
-      const matchedCategory = categories.find(cat => {
-        const name = normalizeText(cat.name);
-        return matchedGroup.names.some(groupName => name.includes(normalizeText(groupName)));
-      });
-      if (matchedCategory) return { id: matchedCategory.id, confident: true };
-    }
-
-    const categoryByName = categories.find(cat => normalized.includes(normalizeText(cat.name)));
-    if (categoryByName) return { id: categoryByName.id, confident: true };
-
-    return { id: selectedCategory || categories[0]?.id || '', confident: false };
-  };
-
   const getQueuedExpenseWarnings = (item: any) => {
     const warnings: string[] = [];
     if (!item.categoryId || !categories.some(cat => cat.id === item.categoryId)) warnings.push(t('dashboard.batchWarningCategory'));
@@ -264,109 +228,6 @@ export function Dashboard() {
     const warnings = getQueuedExpenseWarnings(item);
     return warnings.some(warning => warning !== t('dashboard.batchWarningNote') && warning !== t('dashboard.batchWarningReview'));
   });
-
-  const cleanQuickNote = (value: string) => value
-    .replace(/hôm nay|hom nay|today|hôm qua|hom qua|yesterday/gi, ' ')
-    .replace(/[,:;|+/]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  const parseSmartAmountText = (value: string) => {
-    const normalized = value
-      .toLowerCase()
-      .replace(/đ|vnd/g, '')
-      .replace(/nghìn|ngan/g, 'k')
-      .replace(/\s+/g, '');
-    return parseAmount(normalized);
-  };
-
-  const parseQuickInputItems = (raw: string) => {
-    const normalized = normalizeText(raw);
-    const dateMatch = raw.match(/\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/);
-    const relativeDate = normalized.includes('hom qua') || normalized.includes('yesterday')
-      ? 'hôm qua'
-      : normalized.includes('hom nay') || normalized.includes('today')
-        ? 'hôm nay'
-        : '';
-    const parsedDate = parseFlexibleDate(dateMatch?.[0] || relativeDate) || date;
-    const content = raw
-      .replace(dateMatch?.[0] || '', ' ')
-      .replace(/hôm nay|hom nay|today|hôm qua|hom qua|yesterday/gi, ' ');
-    const amountRegex = /\d[\d.,]*(?:\s*(?:k|nghìn|ngan|đ|vnd))?/gi;
-    const matches = Array.from(content.matchAll(amountRegex))
-      .map(match => ({
-        text: match[0],
-        index: match.index ?? 0,
-        end: (match.index ?? 0) + match[0].length,
-        amount: parseSmartAmountText(match[0]),
-      }))
-      .filter(match => match.amount > 0);
-
-    const items = matches.map((match, index) => {
-      const previousEnd = index > 0 ? matches[index - 1].end : 0;
-      const nextStart = index < matches.length - 1 ? matches[index + 1].index : content.length;
-      const before = cleanQuickNote(content.slice(previousEnd, match.index));
-      const after = cleanQuickNote(content.slice(match.end, nextStart));
-      const noteText = before || after || raw;
-      const categorySuggestion = suggestCategory(noteText);
-      const category = categories.find(cat => cat.id === categorySuggestion.id);
-      const noteWithoutCategory = category
-        ? cleanQuickNote(noteText.replace(new RegExp(escapeRegExp(category.name), 'i'), '')) || noteText
-        : noteText;
-
-      return {
-        amount: match.amount,
-        amountText: match.text.trim(),
-        categoryId: categorySuggestion.id,
-        date: parsedDate,
-        note: noteWithoutCategory,
-        needsReview: !categorySuggestion.confident || !noteWithoutCategory.trim(),
-      };
-    }).filter(item => item.categoryId);
-
-    return { date: parsedDate, items };
-  };
-
-  const handleParseQuickInput = () => {
-    const raw = quickInput.trim();
-    if (!raw) return;
-
-    const parsed = parseQuickInputItems(raw);
-    if (parsed.items.length === 0) {
-      alert(t('dashboard.quickParseError'));
-      return;
-    }
-
-    if (parsed.items.length > 1 && user) {
-      const now = new Date().toISOString();
-      const drafts = parsed.items.map(item => ({
-        id: crypto.randomUUID(),
-        userId: user.id,
-        amount: item.amount,
-        categoryId: item.categoryId,
-        date: item.date,
-        timestamp: dateToTimestamp(item.date),
-        note: item.note,
-        createdAt: now,
-        updatedAt: now,
-        pending: true,
-        needsReview: item.needsReview,
-      }));
-      setQueuedExpenses((current) => [...current, ...drafts]);
-      setAmountStr('');
-      setNote('');
-      setDate(parsed.date);
-      setQuickInput('');
-      setSelectedCategory(drafts[0]?.categoryId || selectedCategory);
-      return;
-    }
-
-    const item = parsed.items[0];
-    setAmountStr(item.amountText);
-    setDate(item.date);
-    setNote(item.note);
-    if (item.categoryId) setSelectedCategory(item.categoryId);
-  };
 
   useEffect(() => {
     if (!user) return;
@@ -391,6 +252,14 @@ export function Dashboard() {
       });
     }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`));
 
+    const unsubPreviousMonth = subscribeToExpenses(user.id, { startTimestamp: previousMonthStart, endTimestamp: previousMonthEnd }, (items) => {
+      setPreviousMonthExpenses(items);
+    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (previous month)`));
+
+    const unsubHistorical = subscribeToExpenses(user.id, { startTimestamp: historyStart, endTimestamp: currentMonthEnd }, (items) => {
+      setHistoricalExpenses(items);
+    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (history)`));
+
     const unsubExp = subscribeToExpenses(user.id, { limit: 10 }, (items) => {
       setExpenses((current) => {
         const pendingItems = current.filter(item => item.pending && !items.some(saved => saved.id === item.id));
@@ -402,9 +271,11 @@ export function Dashboard() {
       unsubCats();
       unsubBudget();
       unsubMonthly();
+      unsubPreviousMonth();
+      unsubHistorical();
       unsubExp();
     };
-  }, [user, currentMonthStart, currentMonthEnd]);
+  }, [user, currentMonthStart, currentMonthEnd, previousMonthStart, previousMonthEnd, historyStart]);
 
   useEffect(() => {
     const updateOnlineState = () => setSyncStatus(navigator.onLine ? 'synced' : 'offline');
@@ -676,6 +547,107 @@ export function Dashboard() {
     }
   };
 
+  const currentAmount = useMemo(() => parseAmount(amountStr), [amountStr]);
+  const monthDifference = monthlyTotal - previousMonthTotal;
+  const monthDifferencePercent = previousMonthTotal > 0
+    ? Math.round((Math.abs(monthDifference) / previousMonthTotal) * 100)
+    : null;
+  const monthComparisonStatus =
+    previousMonthTotal === 0 && monthlyTotal === 0 ? 'empty' :
+    previousMonthTotal === 0 ? 'new' :
+    monthDifference > 0 ? 'up' :
+    monthDifference < 0 ? 'down' :
+    'same';
+
+  const topCategories = useMemo(() => {
+    const totals = new Map<string, { id: string; amount: number; count: number; name: string; color: string; icon: string }>();
+
+    currentMonthExpenses.forEach(expense => {
+      const id = expense.categoryId || 'unknown';
+      const category = categories.find(cat => cat.id === expense.categoryId);
+      const current = totals.get(id) || {
+        id,
+        amount: 0,
+        count: 0,
+        name: category?.name || t('dashboard.unknownCategory'),
+        color: category?.color || '#94a3b8',
+        icon: category?.icon || 'HelpCircle',
+      };
+      current.amount += expense.amount;
+      current.count += 1;
+      totals.set(id, current);
+    });
+
+    return Array.from(totals.values())
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 3);
+  }, [currentMonthExpenses, categories, t]);
+
+  const categoryAverages = useMemo(() => {
+    const stats = new Map<string, { total: number; count: number }>();
+    historicalExpenses.forEach(expense => {
+      if (!expense.categoryId || expense.amount <= 0) return;
+      const current = stats.get(expense.categoryId) || { total: 0, count: 0 };
+      current.total += expense.amount;
+      current.count += 1;
+      stats.set(expense.categoryId, current);
+    });
+    return stats;
+  }, [historicalExpenses]);
+
+  const unusualSpendingSuggestion = useMemo(() => {
+    if (!selectedCategory || currentAmount <= 0) return null;
+    const stats = categoryAverages.get(selectedCategory);
+    if (!stats || stats.count < 5) return null;
+    const average = stats.total / stats.count;
+    if (average <= 0 || currentAmount < average * 2) return null;
+    const category = categories.find(cat => cat.id === selectedCategory);
+    return {
+      average,
+      categoryName: category?.name || t('dashboard.unknownCategory'),
+      multiplier: (currentAmount / average).toFixed(1),
+    };
+  }, [categoryAverages, categories, currentAmount, selectedCategory, t]);
+
+  const noteCategorySuggestion = useMemo(() => {
+    const tokens = getNoteTokens(note);
+    if (tokens.length === 0 || historicalExpenses.length === 0) return null;
+
+    const tokenSet = new Set(tokens);
+    const scores = new Map<string, { score: number; count: number; matches: Set<string> }>();
+
+    historicalExpenses.forEach(expense => {
+      if (!expense.categoryId || expense.categoryId === selectedCategory || !expense.note) return;
+      const category = categories.find(cat => cat.id === expense.categoryId);
+      if (!category) return;
+
+      const historicalTokens = new Set(getNoteTokens(expense.note));
+      const matchedTokens = Array.from(tokenSet).filter(token => historicalTokens.has(token));
+      if (matchedTokens.length === 0) return;
+
+      const current = scores.get(expense.categoryId) || { score: 0, count: 0, matches: new Set<string>() };
+      current.score += matchedTokens.length;
+      current.count += 1;
+      matchedTokens.forEach(token => current.matches.add(token));
+      scores.set(expense.categoryId, current);
+    });
+
+    const ranked = Array.from(scores.entries()).sort(([, left], [, right]) =>
+      right.score - left.score || right.count - left.count
+    );
+    const [best, second] = ranked;
+    if (!best || best[1].score === 0) return null;
+    if (second && second[1].score === best[1].score && second[1].count === best[1].count) return null;
+
+    const category = categories.find(cat => cat.id === best[0]);
+    if (!category) return null;
+
+    return {
+      category,
+      matches: Array.from(best[1].matches).slice(0, 3),
+    };
+  }, [categories, historicalExpenses, note, selectedCategory]);
+
   const monthlyTotalLabel = formatPrivateCurrency(monthlyTotal);
   const monthlyLargestLabel = formatPrivateCurrency(monthlyLargest);
 
@@ -725,33 +697,6 @@ export function Dashboard() {
 
             <form onSubmit={handleSubmit} className="space-y-4 relative z-10">
             <div>
-               <label className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.smartInputLabel')}</label>
-               <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
-                 <input
-                   type="text"
-                   placeholder={t('dashboard.smartInputPlaceholder')}
-                   value={quickInput}
-                   onChange={(e) => setQuickInput(e.target.value)}
-                   onKeyDown={(e) => {
-                     if (e.key === 'Enter') {
-                       e.preventDefault();
-                       handleParseQuickInput();
-                     }
-                   }}
-                   className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-primary/5 dark:bg-primary/10 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none placeholder-gray-400 dark:placeholder-gray-600 transition-all text-sm font-bold"
-                 />
-                 <button
-                   type="button"
-                   onClick={handleParseQuickInput}
-                   disabled={!quickInput.trim()}
-                   className="px-5 py-3 rounded-xl bg-primary text-primary-foreground text-sm font-black disabled:opacity-50 transition-all"
-                 >
-                   {t('dashboard.smartInputApply')}
-                 </button>
-               </div>
-            </div>
-
-            <div>
                <label className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.amountLabel')}</label>
                <input
                  type="text"
@@ -761,13 +706,29 @@ export function Dashboard() {
                  onChange={(e) => setAmountStr(e.target.value)}
                  className="block w-full px-5 py-3.5 text-2xl font-black border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-2xl focus:ring-2 focus:ring-primary focus:border-transparent placeholder-gray-300 dark:placeholder-gray-800 transition-all outline-none"
                />
-               {amountStr && parseAmount(amountStr) > 0 && (
+               {amountStr && currentAmount > 0 && (
                  <motion.p
                    initial={{ opacity: 0, x: -5 }} animate={{ opacity: 1, x: 0 }}
                    className="mt-2 text-[10px] text-primary font-black uppercase tracking-widest px-1"
                  >
-                   {t('dashboard.recorded')}: {formatPrivateCurrency(parseAmount(amountStr))}
+                   {t('dashboard.recorded')}: {formatPrivateCurrency(currentAmount)}
                  </motion.p>
+               )}
+               {unusualSpendingSuggestion && (
+                 <motion.div
+                   initial={{ opacity: 0, y: -4 }}
+                   animate={{ opacity: 1, y: 0 }}
+                   className="mt-3 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300"
+                 >
+                   <span className="mt-0.5 shrink-0">{getIcon('AlertTriangle', 16)}</span>
+                   <span>
+                     {t('dashboard.unusualSpendingMessage', {
+                       category: unusualSpendingSuggestion.categoryName,
+                       multiple: unusualSpendingSuggestion.multiplier,
+                       average: formatPrivateCurrency(unusualSpendingSuggestion.average),
+                     })}
+                   </span>
+                 </motion.div>
                )}
             </div>
 
@@ -865,6 +826,18 @@ export function Dashboard() {
                    className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none placeholder-gray-300 dark:placeholder-gray-700 transition-all text-sm"
                    maxLength={100}
                  />
+                 {noteCategorySuggestion && (
+                   <button
+                     type="button"
+                     onClick={() => setSelectedCategory(noteCategorySuggestion.category.id)}
+                     className="mt-2 inline-flex max-w-full items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs font-black text-primary transition-all hover:bg-primary/10"
+                   >
+                     <span className="shrink-0">{getIcon(noteCategorySuggestion.category.icon, 14)}</span>
+                     <span className="truncate">
+                       {t('dashboard.noteCategorySuggestion', { category: noteCategorySuggestion.category.name })}
+                     </span>
+                   </button>
+                 )}
                </div>
             </div>
 
@@ -1085,7 +1058,7 @@ export function Dashboard() {
               <button
                 type="button"
                 onClick={handleAddToBatch}
-                disabled={parseAmount(amountStr) <= 0}
+                disabled={currentAmount <= 0}
                 className="w-full flex justify-center py-4 px-4 border border-primary/20 rounded-2xl text-base font-black text-primary bg-primary/5 hover:bg-primary/10 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50 transition-all uppercase tracking-widest"
               >
                 {t('dashboard.addToBatch')}
@@ -1095,7 +1068,7 @@ export function Dashboard() {
                  type="submit"
                  whileHover={{ scale: 1.01 }}
                  whileTap={{ scale: 0.99 }}
-                 disabled={parseAmount(amountStr) <= 0}
+                 disabled={currentAmount <= 0}
                  className="w-full flex justify-center py-4 px-4 border border-transparent rounded-2xl shadow-xl shadow-primary/20 text-base font-black text-primary-foreground bg-primary hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50 transition-all uppercase tracking-widest"
                >
                  {t('dashboard.saveTransaction')}
@@ -1117,6 +1090,75 @@ export function Dashboard() {
                 <p className="text-[11px] font-bold text-gray-500 dark:text-gray-200 uppercase tracking-normal leading-tight mb-2">{t('dashboard.transactions')}</p>
                 <p className="text-2xl font-black text-gray-900 dark:text-white">{monthlyCount}</p>
              </div>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 sm:gap-4">
+            <div className={cn(
+              "glass-card min-w-0 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4",
+              monthComparisonStatus === 'up' ? "border-l-rose-500" :
+              monthComparisonStatus === 'down' ? "border-l-primary" :
+              "border-l-gray-300 dark:border-l-gray-600"
+            )}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-gray-500 dark:text-gray-200 uppercase tracking-normal leading-tight mb-2">{t('dashboard.monthComparisonTitle')}</p>
+                  <p className={cn(
+                    "text-xl sm:text-2xl font-black leading-tight",
+                    monthComparisonStatus === 'up' ? "text-rose-500" :
+                    monthComparisonStatus === 'down' ? "text-primary" :
+                    "text-gray-900 dark:text-white"
+                  )}>
+                    {monthComparisonStatus === 'empty' ? t('dashboard.monthComparisonNoData') :
+                     monthComparisonStatus === 'new' ? t('dashboard.monthComparisonPreviousEmpty') :
+                     monthComparisonStatus === 'same' ? t('dashboard.monthComparisonSame') :
+                     monthComparisonStatus === 'up' ? t('dashboard.monthComparisonUp', { percent: monthDifferencePercent ?? 0 }) :
+                     t('dashboard.monthComparisonDown', { percent: monthDifferencePercent ?? 0 })}
+                  </p>
+                  {monthComparisonStatus !== 'empty' && monthComparisonStatus !== 'same' && (
+                    <p className="mt-1 text-xs font-bold text-gray-500 dark:text-gray-300">
+                      {formatPrivateCurrency(Math.abs(monthDifference))}
+                    </p>
+                  )}
+                </div>
+                <span className="shrink-0 rounded-xl bg-gray-50 p-2 text-gray-600 dark:bg-gray-950 dark:text-gray-300">
+                  {getIcon(monthComparisonStatus === 'up' ? 'TrendingUp' : monthComparisonStatus === 'down' ? 'TrendingDown' : 'Minus', 18)}
+                </span>
+              </div>
+            </div>
+
+            <div className="glass-card min-w-0 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700">
+              <p className="text-[11px] font-bold text-gray-500 dark:text-gray-200 uppercase tracking-normal leading-tight mb-3">{t('dashboard.topCategoriesTitle')}</p>
+              {topCategories.length === 0 ? (
+                <p className="text-sm font-bold text-gray-500 dark:text-gray-300">{t('dashboard.topCategoriesEmpty')}</p>
+              ) : (
+                <div className="space-y-3">
+                  {topCategories.map((category, index) => {
+                    const share = monthlyTotal > 0 ? Math.round((category.amount / monthlyTotal) * 100) : 0;
+                    const categoryAmountLabel = formatPrivateCurrency(category.amount);
+                    return (
+                      <div key={category.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gray-50 font-black dark:bg-gray-950" style={{ color: category.color }}>
+                          {getIcon(category.icon, 16)}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-black text-gray-400 dark:text-gray-300">#{index + 1}</span>
+                            <p className="truncate text-sm font-black text-gray-900 dark:text-white">{category.name}</p>
+                          </div>
+                          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+                            <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(share, 100)}%` }} />
+                          </div>
+                        </div>
+                        <div className="min-w-0 text-right">
+                          <p className={cn("whitespace-nowrap tabular-nums font-black leading-tight text-gray-900 dark:text-white", getCompactCurrencyTextClass(categoryAmountLabel))}>{categoryAmountLabel}</p>
+                          <p className="text-[10px] font-black text-gray-400 dark:text-gray-300">{share}%</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           {budget > 0 && (
