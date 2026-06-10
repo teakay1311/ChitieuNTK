@@ -169,13 +169,25 @@ export function Settings() {
       category: t('settings.csvHeaderCategory'),
       note: t('settings.csvHeaderNote')
     };
+    const pickCsvValue = (row: any, keys: string[], allowEmpty = false) => {
+      for (const key of keys) {
+        const value = row[key];
+        if (value === undefined || value === null) continue;
+        if (allowEmpty || String(value).trim() !== '') return value;
+      }
+      return undefined;
+    };
+    const dateHeaders = [headers.date, 'Ngày', 'Ngay', 'Date', 'date'];
+    const amountHeaders = [headers.amount, 'Số tiền', 'So tien', 'SoTien', 'Amount', 'amount'];
+    const categoryHeaders = [headers.category, 'Danh mục', 'Danh muc', 'DanhMuc', 'Category', 'category'];
+    const noteHeaders = [headers.note, 'Ghi chú', 'Ghi chu', 'GhiChu', 'Note', 'note'];
 
     rows.forEach((row, index) => {
       const rowNumber = index + 2;
-      const dateStr = row[headers.date] || row['Ngay'] || row['Date'] || row['date'];
-      const sumStr = row[headers.amount] || row['SoTien'] || row['Amount'] || row['amount'];
-      const categoryName = row[headers.category] || row['DanhMuc'] || row['DanhGia'] || row['Category'] || row['category'] || t('dashboard.unknownCategory');
-      const note = row[headers.note] || row['GhiChu'] || row['Note'] || row['note'] || '';
+      const dateStr = pickCsvValue(row, dateHeaders);
+      const sumStr = pickCsvValue(row, amountHeaders);
+      const categoryName = pickCsvValue(row, categoryHeaders) || t('dashboard.unknownCategory');
+      const note = pickCsvValue(row, noteHeaders, true) || '';
 
       if (!dateStr || !sumStr) {
         invalid.push({ rowNumber, reason: t('settings.importMissingRequired') });
