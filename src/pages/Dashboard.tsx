@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Link } from 'react-router-dom';
 import {
@@ -6,6 +6,7 @@ import {
   createExpense,
   createExpenses,
   deleteExpense,
+  isCategorySelectable,
   logSupabaseError,
   OperationType,
   restoreExpense,
@@ -22,6 +23,21 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useUndo } from '../contexts/UndoContext';
 import { motion, AnimatePresence } from 'motion/react';
+import {
+  enqueueOfflineDrafts,
+  getOfflineDrafts,
+  isNetworkLikeError,
+  OFFLINE_QUEUE_EVENT,
+  removeOfflineDrafts,
+  syncOfflineDrafts,
+  type OfflineExpenseDraft,
+} from '../lib/offlineQueue';
+import { areInsightsEnabled, buildPersonalInsights, INSIGHTS_PREFERENCE_EVENT } from '../lib/insights';
+import { parseSmartAmount } from '../lib/amountParser';
+import { CATEGORY_MEMORY_EVENT, recordCategoryMemory } from '../lib/categoryMemory';
+import { getBestCategoryScore, scoreCategories } from '../lib/categoryScoring';
+import { looksLikeMultilineQuickEntry, parseQuickEntryLines } from '../lib/quickEntryParser';
+import { useQuickEntryShortcuts } from '../hooks/useQuickEntryShortcuts';
 
 const COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e',
@@ -84,7 +100,11 @@ export function Dashboard() {
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [queuedExpenses, setQueuedExpenses] = useState<any[]>([]);
   const [batchSaving, setBatchSaving] = useState(false);
-  const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'error' | 'offline'>('synced');
+  const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'error' | 'offline' | 'queued'>('synced');
+  const [offlineDrafts, setOfflineDrafts] = useState<OfflineExpenseDraft[]>([]);
+  const [offlineSyncing, setOfflineSyncing] = useState(false);
+  const [insightsEnabled, setInsightsEnabled] = useState(() => areInsightsEnabled());
+  const [categoryMemoryVersion, setCategoryMemoryVersion] = useState(0);
   const [editingExpense, setEditingExpense] = useState<any | null>(null);
   const [editAmountStr, setEditAmountStr] = useState('');
   const [editDate, setEditDate] = useState('');
@@ -96,8 +116,28 @@ export function Dashboard() {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [addingCat, setAddingCat] = useState(false);
+  const quickEntryFormRef = useRef<HTMLFormElement>(null);
 
   const currentLocale = language === 'vi' ? vi : enUS;
+  const activeCategories = useMemo(() => categories.filter(isCategorySelectable), [categories]);
+  const smartCategoryScores = useMemo(() => scoreCategories({
+    userId: user?.id,
+    categories: activeCategories,
+    note,
+    selectedCategory,
+    recentExpenses: expenses,
+    currentMonthExpenses,
+    historicalExpenses,
+  }), [activeCategories, categoryMemoryVersion, currentMonthExpenses, expenses, historicalExpenses, note, selectedCategory, user?.id]);
+  const smartSortedCategories = useMemo(
+    () => smartCategoryScores.map(item => item.category),
+    [smartCategoryScores]
+  );
+  const editCategoryOptions = useMemo(() => {
+    if (!editCategory || activeCategories.some(category => category.id === editCategory)) return activeCategories;
+    const currentCategory = categories.find(category => category.id === editCategory);
+    return currentCategory ? [currentCategory, ...activeCategories] : activeCategories;
+  }, [activeCategories, categories, editCategory]);
   const [monthKey, setMonthKey] = useState(() => format(new Date(), 'yyyy-MM'));
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -170,7 +210,7 @@ export function Dashboard() {
   const buildDraftExpense = (id = crypto.randomUUID()) => {
     if (!user || !selectedCategory) return null;
 
-    const finalAmount = parseAmount(amountStr);
+    const finalAmount = parseSmartAmount(amountStr);
     const finalNote = note.trim();
     const finalCategory = selectedCategory;
 
@@ -211,6 +251,7 @@ export function Dashboard() {
     if (syncStatus === 'saving') return t('dashboard.syncSaving');
     if (syncStatus === 'error') return t('dashboard.syncError');
     if (syncStatus === 'offline') return t('dashboard.syncOffline');
+    if (syncStatus === 'queued' || offlineDrafts.length > 0) return t('dashboard.syncQueued', { count: offlineDrafts.length });
     return t('dashboard.syncSynced');
   };
 
@@ -229,6 +270,83 @@ export function Dashboard() {
     return warnings.some(warning => warning !== t('dashboard.batchWarningNote') && warning !== t('dashboard.batchWarningReview'));
   });
 
+  const refreshOfflineDrafts = useCallback(() => {
+    if (!user) {
+      setOfflineDrafts([]);
+      return;
+    }
+    setOfflineDrafts(getOfflineDrafts(user.id));
+  }, [user]);
+
+  const handleSyncOfflineDrafts = useCallback(async () => {
+    if (!user || offlineSyncing) return;
+    const drafts = getOfflineDrafts(user.id);
+    if (drafts.length === 0) {
+      setOfflineDrafts([]);
+      setSyncStatus('synced');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setSyncStatus('offline');
+      setOfflineDrafts(drafts);
+      return;
+    }
+
+    setOfflineSyncing(true);
+    setSyncStatus('saving');
+    try {
+      const result = await syncOfflineDrafts(user.id);
+      setOfflineDrafts(result.remaining);
+      setSyncStatus(result.remaining.length > 0 ? 'error' : 'synced');
+    } catch (error) {
+      setOfflineDrafts(getOfflineDrafts(user.id));
+      setSyncStatus(isNetworkLikeError(error) ? 'offline' : 'error');
+    } finally {
+      setOfflineSyncing(false);
+    }
+  }, [offlineSyncing, user]);
+
+  const recordMemoryForExpenses = useCallback((items: Array<{ note?: string; categoryId?: string }>) => {
+    if (!user) return;
+    items.forEach(item => {
+      if (item.note && item.categoryId) {
+        recordCategoryMemory(user.id, item.note, item.categoryId);
+      }
+    });
+    setCategoryMemoryVersion(version => version + 1);
+  }, [user]);
+
+  const queueOfflineExpenses = useCallback((items: any[], label: string) => {
+    if (!user) return;
+    enqueueOfflineDrafts(user.id, items.map(item => ({
+      id: item.id,
+      amount: item.amount,
+      categoryId: item.categoryId,
+      date: item.date,
+      timestamp: item.timestamp,
+      note: item.note || '',
+    })));
+    recordMemoryForExpenses(items);
+    refreshOfflineDrafts();
+    registerUndo({
+      label,
+      undo: async () => {
+        removeOfflineDrafts(user.id, items.map(item => item.id));
+        rollbackOptimisticExpenses(items.map(item => item.id));
+        refreshOfflineDrafts();
+      },
+    });
+    setSyncStatus(typeof navigator !== 'undefined' && navigator.onLine ? 'queued' : 'offline');
+  }, [recordMemoryForExpenses, refreshOfflineDrafts, registerUndo, user]);
+
+  const handleRemoveOfflineDraft = (id: string) => {
+    if (!user) return;
+    removeOfflineDrafts(user.id, [id]);
+    rollbackOptimisticExpenses([id]);
+    refreshOfflineDrafts();
+    setSyncStatus(getOfflineDrafts(user.id).length > 0 ? 'queued' : 'synced');
+  };
+
   useEffect(() => {
     if (!user) return;
 
@@ -237,7 +355,8 @@ export function Dashboard() {
 
     const unsubCats = subscribeToCategories(user.id, (cats) => {
       setCategories(cats);
-      setSelectedCategory((current) => cats.some(cat => cat.id === current) ? current : cats[0]?.id || '');
+      const selectable = cats.filter(isCategorySelectable);
+      setSelectedCategory((current) => selectable.some(cat => cat.id === current) ? current : selectable[0]?.id || '');
     }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
 
     const unsubBudget = subscribeToProfile(user.id, (profile) => {
@@ -278,13 +397,58 @@ export function Dashboard() {
   }, [user, currentMonthStart, currentMonthEnd, previousMonthStart, previousMonthEnd, historyStart]);
 
   useEffect(() => {
-    const updateOnlineState = () => setSyncStatus(navigator.onLine ? 'synced' : 'offline');
+    const updateOnlineState = () => {
+      const queuedCount = user ? getOfflineDrafts(user.id).length : offlineDrafts.length;
+      setSyncStatus(navigator.onLine ? (queuedCount > 0 ? 'queued' : 'synced') : 'offline');
+    };
     updateOnlineState();
     window.addEventListener('online', updateOnlineState);
     window.addEventListener('offline', updateOnlineState);
     return () => {
       window.removeEventListener('online', updateOnlineState);
       window.removeEventListener('offline', updateOnlineState);
+    };
+  }, [offlineDrafts.length, user]);
+
+  useEffect(() => {
+    refreshOfflineDrafts();
+    window.addEventListener(OFFLINE_QUEUE_EVENT, refreshOfflineDrafts);
+    window.addEventListener('storage', refreshOfflineDrafts);
+    return () => {
+      window.removeEventListener(OFFLINE_QUEUE_EVENT, refreshOfflineDrafts);
+      window.removeEventListener('storage', refreshOfflineDrafts);
+    };
+  }, [refreshOfflineDrafts]);
+
+  useEffect(() => {
+    if (!user) return;
+    const syncWhenOnline = () => {
+      void handleSyncOfflineDrafts();
+    };
+    window.addEventListener('online', syncWhenOnline);
+    if (navigator.onLine && getOfflineDrafts(user.id).length > 0) {
+      void handleSyncOfflineDrafts();
+    }
+    return () => window.removeEventListener('online', syncWhenOnline);
+  }, [handleSyncOfflineDrafts, user]);
+
+  useEffect(() => {
+    const updatePreference = () => setInsightsEnabled(areInsightsEnabled());
+    window.addEventListener(INSIGHTS_PREFERENCE_EVENT, updatePreference);
+    window.addEventListener('storage', updatePreference);
+    return () => {
+      window.removeEventListener(INSIGHTS_PREFERENCE_EVENT, updatePreference);
+      window.removeEventListener('storage', updatePreference);
+    };
+  }, []);
+
+  useEffect(() => {
+    const refreshCategoryMemory = () => setCategoryMemoryVersion(version => version + 1);
+    window.addEventListener(CATEGORY_MEMORY_EVENT, refreshCategoryMemory);
+    window.addEventListener('storage', refreshCategoryMemory);
+    return () => {
+      window.removeEventListener(CATEGORY_MEMORY_EVENT, refreshCategoryMemory);
+      window.removeEventListener('storage', refreshCategoryMemory);
     };
   }, []);
 
@@ -323,6 +487,11 @@ export function Dashboard() {
     setSyncStatus('saving');
     applyOptimisticExpenses([optimisticExpense]);
 
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      queueOfflineExpenses([optimisticExpense], t('undo.addedExpense'));
+      return;
+    }
+
     try {
       await createExpense(user.id, {
         amount: optimisticExpense.amount,
@@ -337,8 +506,13 @@ export function Dashboard() {
           await deleteExpense(user.id, optimisticExpense.id);
         },
       });
+      recordMemoryForExpenses([optimisticExpense]);
       setSyncStatus('synced');
     } catch (error) {
+      if (isNetworkLikeError(error)) {
+        queueOfflineExpenses([optimisticExpense], t('undo.addedExpense'));
+        return;
+      }
       rollbackOptimisticExpenses([optimisticExpense.id]);
       setAmountStr((current) => current || previousAmountStr);
       setNote((current) => current || previousNote);
@@ -355,6 +529,60 @@ export function Dashboard() {
     setQueuedExpenses((current) => [...current, { ...draft, needsReview: !draft.note.trim() }]);
     setAmountStr('');
     setNote('');
+  };
+
+  const resolveQuickEntryCategoryId = useCallback((entryNote: string) => {
+    const scored = scoreCategories({
+      userId: user?.id,
+      categories: activeCategories,
+      note: entryNote,
+      selectedCategory,
+      recentExpenses: expenses,
+      currentMonthExpenses,
+      historicalExpenses,
+    });
+    const best = getBestCategoryScore(scored, 30);
+    return best?.category.id || selectedCategory || activeCategories[0]?.id || '';
+  }, [activeCategories, currentMonthExpenses, expenses, historicalExpenses, selectedCategory, user?.id]);
+
+  const appendQuickEntryLinesToBatch = useCallback((text: string) => {
+    if (!user || !looksLikeMultilineQuickEntry(text)) return false;
+    const parsed = parseQuickEntryLines(text, {
+      userId: user.id,
+      defaultDate: date,
+      defaultCategoryId: selectedCategory || activeCategories[0]?.id || '',
+      resolveCategoryId: resolveQuickEntryCategoryId,
+    });
+    if (parsed.length === 0) return false;
+
+    const now = new Date().toISOString();
+    setQueuedExpenses((current) => [
+      ...current,
+      ...parsed.map(item => ({
+        ...item,
+        userId: user.id,
+        createdAt: now,
+        updatedAt: now,
+        pending: true,
+      })),
+    ]);
+    setAmountStr('');
+    setNote('');
+    return true;
+  }, [activeCategories, date, resolveQuickEntryCategoryId, selectedCategory, user]);
+
+  const handleQuickEntryPaste = (event: React.ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const text = event.clipboardData.getData('text');
+    if (appendQuickEntryLinesToBatch(text)) {
+      event.preventDefault();
+    }
+  };
+
+  const handleNoteChange = (value: string) => {
+    if (value.includes('\n') && appendQuickEntryLinesToBatch(value)) {
+      return;
+    }
+    setNote(value);
   };
 
   const updateQueuedExpense = (id: string, updates: Record<string, any>) => {
@@ -417,6 +645,12 @@ export function Dashboard() {
     setSyncStatus('saving');
     applyOptimisticExpenses(itemsToSave);
 
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      queueOfflineExpenses(itemsToSave, t('undo.addedBatch', { count: itemsToSave.length }));
+      setBatchSaving(false);
+      return;
+    }
+
     try {
       await createExpenses(user.id, itemsToSave.map(item => ({
         id: item.id,
@@ -432,8 +666,13 @@ export function Dashboard() {
           await Promise.all(itemsToSave.map(item => deleteExpense(user.id, item.id)));
         },
       });
+      recordMemoryForExpenses(itemsToSave);
       setSyncStatus('synced');
     } catch (error) {
+      if (isNetworkLikeError(error)) {
+        queueOfflineExpenses(itemsToSave, t('undo.addedBatch', { count: itemsToSave.length }));
+        return;
+      }
       rollbackOptimisticExpenses(itemsToSave.map(item => item.id));
       setQueuedExpenses((current) => [...itemsToSave, ...current]);
       setSyncStatus('error');
@@ -547,7 +786,20 @@ export function Dashboard() {
     }
   };
 
-  const currentAmount = useMemo(() => parseAmount(amountStr), [amountStr]);
+  const currentAmount = useMemo(() => parseSmartAmount(amountStr), [amountStr]);
+  const clearQuickEntryDraft = useCallback(() => {
+    setAmountStr('');
+    setNote('');
+  }, []);
+  const quickEntryShortcutHandler = useQuickEntryShortcuts({
+    canSave: currentAmount > 0,
+    canAddToBatch: currentAmount > 0,
+    showQuickAdd,
+    onSave: () => quickEntryFormRef.current?.requestSubmit(),
+    onAddToBatch: handleAddToBatch,
+    onClearDraft: clearQuickEntryDraft,
+    onCloseQuickAdd: () => setShowQuickAdd(false),
+  });
   const monthDifference = monthlyTotal - previousMonthTotal;
   const monthDifferencePercent = previousMonthTotal > 0
     ? Math.round((Math.abs(monthDifference) / previousMonthTotal) * 100)
@@ -610,6 +862,20 @@ export function Dashboard() {
   }, [categoryAverages, categories, currentAmount, selectedCategory, t]);
 
   const noteCategorySuggestion = useMemo(() => {
+    const bestSmartCategory = getBestCategoryScore(
+      smartCategoryScores.filter(item =>
+        item.category.id !== selectedCategory &&
+        (item.reasons.includes('memory') || item.reasons.includes('history'))
+      ),
+      45
+    );
+    if (bestSmartCategory) {
+      return {
+        category: bestSmartCategory.category,
+        matches: bestSmartCategory.matchedTokens.slice(0, 3),
+      };
+    }
+
     const tokens = getNoteTokens(note);
     if (tokens.length === 0 || historicalExpenses.length === 0) return null;
 
@@ -646,7 +912,25 @@ export function Dashboard() {
       category,
       matches: Array.from(best[1].matches).slice(0, 3),
     };
-  }, [categories, historicalExpenses, note, selectedCategory]);
+  }, [categories, historicalExpenses, note, selectedCategory, smartCategoryScores]);
+
+  const personalInsights = useMemo(() => buildPersonalInsights({
+    currentMonthExpenses,
+    previousMonthExpenses,
+    historicalExpenses,
+    categories,
+    budget,
+    t,
+    formatCurrency: formatPrivateCurrency,
+    locale: currentLocale,
+  }), [budget, categories, currentLocale, currentMonthExpenses, formatPrivateCurrency, historicalExpenses, previousMonthExpenses, t]);
+
+  const getInsightToneClass = (severity: string) => {
+    if (severity === 'danger') return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300';
+    if (severity === 'warning') return 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300';
+    if (severity === 'positive') return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-300';
+    return 'border-primary/20 bg-primary/5 text-primary';
+  };
 
   const monthlyTotalLabel = formatPrivateCurrency(monthlyTotal);
   const monthlyLargestLabel = formatPrivateCurrency(monthlyLargest);
@@ -667,6 +951,7 @@ export function Dashboard() {
             "glass-card px-4 py-2 rounded-2xl flex items-center space-x-2 border",
             syncStatus === 'error' ? "border-rose-200 text-rose-600" :
             syncStatus === 'offline' ? "border-amber-200 text-amber-600" :
+            syncStatus === 'queued' || offlineDrafts.length > 0 ? "border-sky-200 text-sky-600" :
             "border-primary/10 text-gray-700 dark:text-gray-300"
           )}>
             <span className={cn(
@@ -674,12 +959,70 @@ export function Dashboard() {
               syncStatus === 'saving' ? "bg-amber-500 animate-pulse" :
               syncStatus === 'error' ? "bg-rose-500" :
               syncStatus === 'offline' ? "bg-amber-500" :
+              syncStatus === 'queued' || offlineDrafts.length > 0 ? "bg-sky-500 animate-pulse" :
               "bg-primary animate-pulse"
             )}></span>
             <span className="text-sm font-bold">{getSyncLabel()}</span>
           </div>
         </div>
       </div>
+
+      {offlineDrafts.length > 0 && (
+        <div className="rounded-3xl border border-sky-200 bg-sky-50/80 p-4 dark:border-sky-900/50 dark:bg-sky-950/20">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-sky-600 dark:bg-gray-950">
+                {getIcon('CloudOff', 18)}
+              </span>
+              <div>
+                <p className="text-sm font-black text-gray-900 dark:text-white">
+                  {t('dashboard.offlineDraftTitle', { count: offlineDrafts.length })}
+                </p>
+                <p className="mt-1 text-xs font-bold text-gray-600 dark:text-gray-300">
+                  {t('dashboard.offlineDraftSubtitle')}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleSyncOfflineDrafts()}
+              disabled={offlineSyncing || (typeof navigator !== 'undefined' && !navigator.onLine)}
+              className="rounded-2xl bg-primary px-5 py-3 text-xs font-black uppercase tracking-widest text-primary-foreground disabled:opacity-50"
+            >
+              {offlineSyncing ? t('dashboard.offlineSyncing') : t('dashboard.offlineSyncNow')}
+            </button>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
+            {offlineDrafts.slice(0, 4).map(draft => {
+              const cat = categories.find(category => category.id === draft.categoryId);
+              return (
+                <div key={draft.id} className="flex items-center justify-between gap-3 rounded-2xl border border-white/80 bg-white/80 px-3 py-2 dark:border-gray-800 dark:bg-gray-950/50">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gray-50 dark:bg-black" style={{ color: cat?.color }}>
+                      {cat ? getIcon(cat.icon, 15) : getIcon('HelpCircle', 15)}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-black text-gray-900 dark:text-white">{cat?.name || t('dashboard.unknownCategory')}</p>
+                      <p className="truncate text-[10px] font-bold text-gray-500 dark:text-gray-300">
+                        {draft.date} · {formatPrivateCurrency(draft.amount)}
+                        {draft.lastError ? ` · ${t('dashboard.offlineNeedsReview')}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveOfflineDraft(draft.id)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20"
+                  >
+                    {getIcon('Trash2', 15)}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8">
         <div className="lg:col-span-8 space-y-5 sm:space-y-8">
@@ -695,7 +1038,7 @@ export function Dashboard() {
               </h3>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4 relative z-10">
+            <form ref={quickEntryFormRef} onSubmit={handleSubmit} onKeyDown={quickEntryShortcutHandler} className="space-y-4 relative z-10">
             <div>
                <label className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.amountLabel')}</label>
                <input
@@ -704,6 +1047,7 @@ export function Dashboard() {
                  placeholder={t('dashboard.amountPlaceholder')}
                  value={amountStr}
                  onChange={(e) => setAmountStr(e.target.value)}
+                 onPaste={handleQuickEntryPaste}
                  className="block w-full px-5 py-3.5 text-2xl font-black border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-2xl focus:ring-2 focus:ring-primary focus:border-transparent placeholder-gray-300 dark:placeholder-gray-800 transition-all outline-none"
                />
                {amountStr && currentAmount > 0 && (
@@ -735,7 +1079,7 @@ export function Dashboard() {
             <div>
                <label className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-3 uppercase tracking-widest">{t('dashboard.categoryLabel')}</label>
                <div className="flex w-full gap-2 overflow-x-auto pb-1 hide-scrollbar sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 sm:overflow-visible sm:pb-0">
-                  {categories.map((cat) => (
+                  {smartSortedCategories.map((cat) => (
                     <motion.button
                       key={cat.id}
                       type="button"
@@ -766,6 +1110,7 @@ export function Dashboard() {
                         <input
                           type="text"
                           autoFocus
+                          data-quick-add-category="true"
                           placeholder={t('dashboard.categoryName')}
                           className="w-full text-sm px-3 py-3 rounded-2xl border border-primary/30 dark:border-primary/50 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-primary outline-none transition-all"
                           value={newCatName}
@@ -818,12 +1163,13 @@ export function Dashboard() {
                </div>
                <div>
                  <label className="block font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest text-[9px]">{t('dashboard.noteLabel')}</label>
-                 <input
-                   type="text"
+                 <textarea
+                   rows={1}
                    placeholder={t('dashboard.notePlaceholder')}
                    value={note}
-                   onChange={(e) => setNote(e.target.value)}
-                   className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none placeholder-gray-300 dark:placeholder-gray-700 transition-all text-sm"
+                   onChange={(e) => handleNoteChange(e.target.value)}
+                   onPaste={handleQuickEntryPaste}
+                   className="block w-full resize-none px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none placeholder-gray-300 dark:placeholder-gray-700 transition-all text-sm"
                    maxLength={100}
                  />
                  {noteCategorySuggestion && (
@@ -907,7 +1253,7 @@ export function Dashboard() {
                             type="text"
                             inputMode="numeric"
                             value={String(item.amount || '')}
-                            onChange={(e) => updateQueuedExpense(item.id, { amount: parseAmount(e.target.value) })}
+                            onChange={(e) => updateQueuedExpense(item.id, { amount: parseSmartAmount(e.target.value) })}
                             className="w-full rounded-xl border border-gray-200 bg-white px-3 py-3 text-right font-black text-rose-500 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900"
                           />
                           <select
@@ -915,7 +1261,7 @@ export function Dashboard() {
                             onChange={(e) => updateQueuedExpense(item.id, { categoryId: e.target.value })}
                             className="w-full rounded-xl border border-gray-200 bg-white px-3 py-3 font-black text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
                           >
-                            {categories.map(category => (
+                            {activeCategories.map(category => (
                               <option key={category.id} value={category.id}>{category.name}</option>
                             ))}
                           </select>
@@ -977,7 +1323,7 @@ export function Dashboard() {
                             type="text"
                             inputMode="numeric"
                             value={String(item.amount || '')}
-                            onChange={(e) => updateQueuedExpense(item.id, { amount: parseAmount(e.target.value) })}
+                            onChange={(e) => updateQueuedExpense(item.id, { amount: parseSmartAmount(e.target.value) })}
                             className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-right font-black text-rose-500 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900"
                           />
                         </td>
@@ -991,7 +1337,7 @@ export function Dashboard() {
                               onChange={(e) => updateQueuedExpense(item.id, { categoryId: e.target.value })}
                               className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2 font-black text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
                             >
-                              {categories.map(category => (
+                              {activeCategories.map(category => (
                                 <option key={category.id} value={category.id}>{category.name}</option>
                               ))}
                             </select>
@@ -1203,6 +1549,38 @@ export function Dashboard() {
               )}
             </div>
           )}
+
+          {insightsEnabled && (
+            <div className="glass-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    {getIcon('Sparkles', 17)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-black uppercase tracking-widest text-gray-500 dark:text-gray-300">{t('insights.title')}</p>
+                    <p className="mt-1 text-xs font-bold text-gray-500 dark:text-gray-300">{t('insights.subtitle')}</p>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {personalInsights.map(insight => (
+                  <div
+                    key={insight.id}
+                    className={cn("rounded-2xl border px-4 py-3", getInsightToneClass(insight.severity))}
+                  >
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 shrink-0">{getIcon(insight.icon, 17)}</span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-black leading-tight">{insight.title}</p>
+                        <p className="mt-1 text-xs font-bold leading-relaxed opacity-90">{insight.message}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
       <div className="lg:col-span-4 flex flex-col space-y-4">
@@ -1323,7 +1701,7 @@ export function Dashboard() {
                   onChange={(e) => setEditCategory(e.target.value)}
                   className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-sm font-bold"
                 >
-                  {categories.map(cat => (
+                  {editCategoryOptions.map(cat => (
                     <option key={cat.id} value={cat.id}>{cat.name}</option>
                   ))}
                 </select>

@@ -20,7 +20,7 @@ create table if not exists public.categories (
 create table if not exists public.expenses (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  category_id uuid references public.categories(id) on delete set null,
+  category_id uuid references public.categories(id) on delete restrict,
   amount numeric not null check (amount > 0),
   date date not null,
   timestamp bigint not null,
@@ -32,7 +32,32 @@ create table if not exists public.expenses (
 alter table public.expenses
   add column if not exists deleted_at timestamptz;
 
+alter table public.categories
+  add column if not exists hidden_at timestamptz,
+  add column if not exists archived_at timestamptz,
+  add column if not exists merged_into_category_id uuid references public.categories(id) on delete set null;
+
+do $$
+begin
+  if exists (
+    select 1
+    from information_schema.table_constraints
+    where constraint_schema = 'public'
+      and table_name = 'expenses'
+      and constraint_name = 'expenses_category_id_fkey'
+  ) then
+    alter table public.expenses drop constraint expenses_category_id_fkey;
+  end if;
+
+  alter table public.expenses
+    add constraint expenses_category_id_fkey
+    foreign key (category_id)
+    references public.categories(id)
+    on delete restrict;
+end $$;
+
 create index if not exists categories_user_id_created_at_idx on public.categories(user_id, created_at);
+create index if not exists categories_user_id_state_idx on public.categories(user_id, archived_at, hidden_at);
 create index if not exists expenses_user_id_timestamp_idx on public.expenses(user_id, timestamp desc);
 create index if not exists expenses_user_id_deleted_at_timestamp_idx on public.expenses(user_id, deleted_at, timestamp desc);
 

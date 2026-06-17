@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import {
@@ -7,7 +7,10 @@ import {
   deleteExpense,
   deleteCategory,
   fetchExpenses,
+  isCategoryInUseError,
+  isCategorySelectable,
   logSupabaseError,
+  mergeCategory,
   OperationType,
   permanentlyDeleteExpense,
   permanentlyDeleteExpenses,
@@ -17,16 +20,18 @@ import {
   subscribeToCategories,
   subscribeToDeletedExpenses,
   subscribeToProfile,
+  updateCategoryState,
   updateMonthlyBudget,
 } from '../lib/supabase';
 import { getIcon, AVAILABLE_ICONS } from '../lib/icons';
 import { cn, parseAmount, parseFlexibleDate, dateToTimestamp } from '../lib/utils';
-import { Check, Plus, Trash2, Download, Upload, Moon, Sun, Laptop, ShieldCheck, Palette, Wallet, Tags, Database, Archive } from 'lucide-react';
+import { Check, Plus, Trash2, Download, Upload, Moon, Sun, Laptop, ShieldCheck, Palette, Wallet, Tags, Database, Archive, Eye, EyeOff } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import Papa from 'papaparse';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useUndo } from '../contexts/UndoContext';
+import { areInsightsEnabled, setInsightsEnabledPreference } from '../lib/insights';
 
 const COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e', 
@@ -57,6 +62,10 @@ export function Settings() {
   const { theme, setTheme, accentColor, setAccentColor } = useTheme();
   const [categories, setCategories] = useState<any[]>([]);
   const [deletedExpenses, setDeletedExpenses] = useState<any[]>([]);
+  const [categoryUsage, setCategoryUsage] = useState<Record<string, number>>({});
+  const [categoryBusyId, setCategoryBusyId] = useState('');
+  const [mergeTargets, setMergeTargets] = useState<Record<string, string>>({});
+  const [insightsEnabled, setInsightsEnabledState] = useState(() => areInsightsEnabled());
   const [monthlyBudget, setMonthlyBudget] = useState('');
   const [savingBudget, setSavingBudget] = useState(false);
   const [showSavedToast, setShowSavedToast] = useState(false);
@@ -83,10 +92,36 @@ export function Settings() {
     { id: 'system' as SettingsSection, label: t('settings.systemCheck'), icon: ShieldCheck },
   ];
 
+  const activeCategories = useMemo(() => categories.filter(isCategorySelectable), [categories]);
+
   const formatNumber = (val: string) => {
     const numericValue = val.replace(/[^0-9]/g, '');
     if (!numericValue) return '';
     return parseInt(numericValue).toLocaleString('vi-VN');
+  };
+
+  const refreshCategoryUsage = useCallback(async () => {
+    if (!user) {
+      setCategoryUsage({});
+      return;
+    }
+    try {
+      const items = await fetchExpenses(user.id, { deleted: 'all' });
+      const counts: Record<string, number> = {};
+      items.forEach(item => {
+        if (!item.categoryId) return;
+        counts[item.categoryId] = (counts[item.categoryId] || 0) + 1;
+      });
+      setCategoryUsage(counts);
+    } catch (error) {
+      logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (category usage)`);
+    }
+  }, [user]);
+
+  const handleToggleInsights = () => {
+    const next = !insightsEnabled;
+    setInsightsEnabledState(next);
+    setInsightsEnabledPreference(next);
   };
 
   useEffect(() => {
@@ -112,6 +147,10 @@ export function Settings() {
       unsubTrash();
     };
   }, [user]);
+
+  useEffect(() => {
+    void refreshCategoryUsage();
+  }, [refreshCategoryUsage, categories.length]);
 
   const handleUpdateBudget = async () => {
     if (!user) return;
@@ -247,7 +286,7 @@ export function Settings() {
       const expensesToCreate = [];
 
       for (const row of importPreview.valid) {
-        let category = knownCategories.find(c => c.name.toLowerCase() === row.categoryName.toLowerCase());
+        let category = knownCategories.find(c => isCategorySelectable(c) && c.name.toLowerCase() === row.categoryName.toLowerCase());
         if (!category) {
           category = await createCategory(user.id, {
             name: row.categoryName,
@@ -318,14 +357,73 @@ export function Settings() {
     }
   };
 
-  const handleDeleteCategory = async (id: string) => {
+  const handleDeleteCategory = async (category: any) => {
     if (!user) return;
+    const usageCount = categoryUsage[category.id] || 0;
+    if (usageCount > 0) {
+      alert(t('settings.deleteCategoryBlocked', { count: usageCount }));
+      return;
+    }
+
     if (confirm(t('settings.deleteCategoryConfirm'))) {
+      setCategoryBusyId(category.id);
       try {
-        await deleteCategory(user.id, id);
+        await deleteCategory(user.id, category.id);
       } catch (error) {
-        logSupabaseError(error, OperationType.DELETE, `users/${user.id}/categories/${id}`);
+        if (isCategoryInUseError(error)) {
+          setCategoryUsage((current) => ({ ...current, [category.id]: error.count }));
+          alert(t('settings.deleteCategoryBlocked', { count: error.count }));
+        } else {
+          logSupabaseError(error, OperationType.DELETE, `users/${user.id}/categories/${category.id}`);
+        }
+      } finally {
+        setCategoryBusyId('');
       }
+    }
+  };
+
+  const handleToggleCategoryHidden = async (category: any) => {
+    if (!user) return;
+    setCategoryBusyId(category.id);
+    try {
+      await updateCategoryState(user.id, category.id, { hidden: !category.hiddenAt });
+    } catch (error) {
+      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}`);
+    } finally {
+      setCategoryBusyId('');
+    }
+  };
+
+  const handleToggleCategoryArchived = async (category: any) => {
+    if (!user) return;
+    setCategoryBusyId(category.id);
+    try {
+      await updateCategoryState(user.id, category.id, { archived: !category.archivedAt });
+    } catch (error) {
+      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}`);
+    } finally {
+      setCategoryBusyId('');
+    }
+  };
+
+  const handleMergeCategory = async (category: any) => {
+    if (!user) return;
+    const targetId = mergeTargets[category.id];
+    const target = categories.find(item => item.id === targetId);
+    if (!target || target.id === category.id) return;
+
+    const usageCount = categoryUsage[category.id] || 0;
+    if (!confirm(t('settings.mergeCategoryConfirm', { source: category.name, target: target.name, count: usageCount }))) return;
+
+    setCategoryBusyId(category.id);
+    try {
+      await mergeCategory(user.id, category.id, target.id);
+      setMergeTargets((current) => ({ ...current, [category.id]: '' }));
+      await refreshCategoryUsage();
+    } catch (error) {
+      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}/merge`);
+    } finally {
+      setCategoryBusyId('');
     }
   };
 
@@ -537,6 +635,29 @@ export function Settings() {
               )}
             </AnimatePresence>
           </div>
+
+          <div className="rounded-3xl border border-gray-200 bg-white/60 p-4 dark:border-gray-700 dark:bg-gray-900/50">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-black text-gray-900 dark:text-white">{t('settings.insightsToggle')}</p>
+                <p className="mt-1 text-xs font-bold text-gray-500 dark:text-gray-300">{t('settings.insightsToggleDesc')}</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleInsights}
+                className={cn(
+                  "relative h-8 w-14 rounded-full transition-colors",
+                  insightsEnabled ? "bg-primary" : "bg-gray-300 dark:bg-gray-700"
+                )}
+                aria-pressed={insightsEnabled}
+              >
+                <span className={cn(
+                  "absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all",
+                  insightsEnabled ? "left-7" : "left-1"
+                )} />
+              </button>
+            </div>
+          </div>
         </section>
       </div>
       )}
@@ -633,23 +754,103 @@ export function Settings() {
            </form>
          )}
 
-         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-           {categories.map(cat => (
-             <div key={cat.id} className="p-4 rounded-2xl bg-white/60 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 flex items-center justify-between group hover:shadow-md transition-all">
-               <div className="flex items-center space-x-4">
-                 <div className="w-12 h-12 rounded-xl flex items-center justify-center bg-gray-50 dark:bg-gray-950/50 shadow-inner" style={{ color: cat.color }}>
-                   {getIcon(cat.icon, 24)}
+         <div className="grid grid-cols-1 gap-4">
+           {categories.map(cat => {
+             const usageCount = categoryUsage[cat.id] || 0;
+             const targetCategory = categories.find(item => item.id === cat.mergedIntoCategoryId);
+             const mergeOptions = activeCategories.filter(item => item.id !== cat.id);
+             const isBusy = categoryBusyId === cat.id;
+             const statusLabel = cat.mergedIntoCategoryId
+               ? t('settings.categoryMerged', { target: targetCategory?.name || t('dashboard.unknownCategory') })
+               : cat.archivedAt
+                 ? t('settings.categoryArchived')
+                 : cat.hiddenAt
+                   ? t('settings.categoryHidden')
+                   : t('settings.categoryActive');
+
+             return (
+             <div key={cat.id} className="rounded-3xl border border-gray-200 bg-white/60 p-4 transition-all hover:shadow-md dark:border-gray-700 dark:bg-gray-900/50">
+               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                 <div className="flex min-w-0 items-start gap-4">
+                   <div className="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gray-50 dark:bg-gray-950/50 shadow-inner" style={{ color: cat.color }}>
+                     {getIcon(cat.icon, 24)}
+                   </div>
+                   <div className="min-w-0">
+                     <div className="flex flex-wrap items-center gap-2">
+                       <span className="font-extrabold text-gray-900 dark:text-gray-100">{cat.name}</span>
+                       <span className={cn(
+                         "rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider",
+                         cat.mergedIntoCategoryId || cat.archivedAt
+                           ? "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                           : cat.hiddenAt
+                             ? "bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-300"
+                             : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-300"
+                       )}>
+                         {statusLabel}
+                       </span>
+                     </div>
+                     <p className="mt-1 text-xs font-bold text-gray-500 dark:text-gray-300">
+                       {t('settings.categoryUsage', { count: usageCount })}
+                     </p>
+                   </div>
                  </div>
-                 <span className="font-extrabold text-gray-900 dark:text-gray-100">{cat.name}</span>
+
+                 <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
+                   <button
+                     type="button"
+                     onClick={() => handleToggleCategoryHidden(cat)}
+                     disabled={isBusy || Boolean(cat.archivedAt)}
+                     className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-3 py-2 text-xs font-black text-gray-700 transition-all hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                   >
+                     {cat.hiddenAt ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                     {cat.hiddenAt ? t('settings.showCategory') : t('settings.hideCategory')}
+                   </button>
+                   <button
+                     type="button"
+                     onClick={() => handleToggleCategoryArchived(cat)}
+                     disabled={isBusy || Boolean(cat.mergedIntoCategoryId)}
+                     className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-3 py-2 text-xs font-black text-gray-700 transition-all hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                   >
+                     {cat.archivedAt ? <Check className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+                     {cat.archivedAt ? t('settings.restoreCategory') : t('settings.archiveCategory')}
+                   </button>
+                   <button
+                     type="button"
+                     onClick={() => handleDeleteCategory(cat)}
+                     disabled={isBusy}
+                     className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 px-3 py-2 text-xs font-black text-rose-500 transition-all hover:bg-rose-50 disabled:opacity-50 dark:border-rose-900/60 dark:hover:bg-rose-950/20"
+                   >
+                     <Trash2 className="h-4 w-4" />
+                     {t('common.delete')}
+                   </button>
+                 </div>
                </div>
-               <button 
-                 onClick={() => handleDeleteCategory(cat.id)}
-                 className="w-10 h-10 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-red-500 dark:hover:text-red-400 rounded-xl hover:bg-red-50 dark:hover:bg-red-950/20 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all"
-               >
-                 <Trash2 className="w-5 h-5" />
-               </button>
+
+               {!cat.mergedIntoCategoryId && mergeOptions.length > 0 && (
+                 <div className="mt-4 grid grid-cols-1 gap-2 border-t border-gray-100 pt-4 dark:border-gray-800 sm:grid-cols-[minmax(0,1fr)_auto]">
+                   <select
+                     value={mergeTargets[cat.id] || ''}
+                     onChange={(event) => setMergeTargets((current) => ({ ...current, [cat.id]: event.target.value }))}
+                     className="w-full rounded-2xl border border-gray-200 bg-white px-3 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+                   >
+                     <option value="">{t('settings.mergeTargetPlaceholder')}</option>
+                     {mergeOptions.map(option => (
+                       <option key={option.id} value={option.id}>{option.name}</option>
+                     ))}
+                   </select>
+                   <button
+                     type="button"
+                     onClick={() => handleMergeCategory(cat)}
+                     disabled={isBusy || !mergeTargets[cat.id]}
+                     className="rounded-2xl bg-primary px-5 py-3 text-xs font-black uppercase tracking-widest text-primary-foreground disabled:opacity-50"
+                   >
+                     {t('settings.mergeCategory')}
+                   </button>
+                 </div>
+               )}
              </div>
-           ))}
+             );
+           })}
            {categories.length === 0 && (
              <div className="col-span-full py-12 text-center text-gray-400 dark:text-gray-600 font-bold italic border-2 border-dashed border-gray-50 dark:border-gray-900 rounded-3xl">{t('settings.noCategories')}</div>
            )}

@@ -1,0 +1,135 @@
+import { createExpense, type ExpenseInput } from './supabase';
+
+export type OfflineExpenseDraft = ExpenseInput & {
+  id: string;
+  userId: string;
+  createdAt: string;
+  updatedAt: string;
+  attempts: number;
+  lastError?: string;
+};
+
+export type OfflineSyncResult = {
+  synced: number;
+  failed: number;
+  remaining: OfflineExpenseDraft[];
+};
+
+const STORAGE_KEY = 'chi-tieu-ntk-offline-expenses-v1';
+export const OFFLINE_QUEUE_EVENT = 'chi-tieu-ntk-offline-queue-change';
+
+const canUseStorage = () => typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+
+const readAllDrafts = (): OfflineExpenseDraft[] => {
+  if (!canUseStorage()) return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeAllDrafts = (drafts: OfflineExpenseDraft[]) => {
+  if (!canUseStorage()) return;
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
+  window.dispatchEvent(new CustomEvent(OFFLINE_QUEUE_EVENT));
+};
+
+const normalizeDraft = (userId: string, draft: ExpenseInput & { id: string }): OfflineExpenseDraft => {
+  const now = new Date().toISOString();
+  return {
+    ...draft,
+    userId,
+    createdAt: now,
+    updatedAt: now,
+    attempts: 0,
+  };
+};
+
+export function getOfflineDrafts(userId: string) {
+  return readAllDrafts()
+    .filter(draft => draft.userId === userId)
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+}
+
+export function enqueueOfflineDrafts(userId: string, drafts: Array<ExpenseInput & { id: string }>) {
+  const current = readAllDrafts();
+  const byId = new Map(current.map(draft => [draft.id, draft]));
+  drafts.forEach(draft => {
+    const previous = byId.get(draft.id);
+    byId.set(draft.id, {
+      ...(previous || normalizeDraft(userId, draft)),
+      ...draft,
+      userId,
+      updatedAt: new Date().toISOString(),
+      lastError: previous?.lastError,
+      attempts: previous?.attempts || 0,
+    });
+  });
+  writeAllDrafts(Array.from(byId.values()));
+  return getOfflineDrafts(userId);
+}
+
+export function removeOfflineDrafts(userId: string, ids: string[]) {
+  const idSet = new Set(ids);
+  writeAllDrafts(readAllDrafts().filter(draft => draft.userId !== userId || !idSet.has(draft.id)));
+  return getOfflineDrafts(userId);
+}
+
+export function isNetworkLikeError(error: unknown) {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+  const message = error instanceof Error ? error.message : String(error);
+  return /failed to fetch|network|fetch|timeout|timed out|offline/i.test(message);
+}
+
+function isDuplicateIdError(error: unknown) {
+  const err = error as { code?: string; message?: string; details?: string };
+  const message = error instanceof Error ? error.message : `${err?.message || ''} ${err?.details || ''}`;
+  return err?.code === '23505' || /duplicate key|already exists/i.test(message);
+}
+
+export async function syncOfflineDrafts(userId: string): Promise<OfflineSyncResult> {
+  const drafts = getOfflineDrafts(userId);
+  let synced = 0;
+  let failed = 0;
+
+  for (const draft of drafts) {
+    try {
+      await createExpense(userId, {
+        amount: draft.amount,
+        categoryId: draft.categoryId,
+        date: draft.date,
+        timestamp: draft.timestamp,
+        note: draft.note,
+      }, draft.id);
+      synced += 1;
+      removeOfflineDrafts(userId, [draft.id]);
+    } catch (error) {
+      if (isDuplicateIdError(error)) {
+        synced += 1;
+        removeOfflineDrafts(userId, [draft.id]);
+        continue;
+      }
+
+      failed += 1;
+      const latest = readAllDrafts();
+      const message = error instanceof Error ? error.message : String(error);
+      writeAllDrafts(latest.map(item => item.id === draft.id ? {
+        ...item,
+        attempts: item.attempts + 1,
+        updatedAt: new Date().toISOString(),
+        lastError: message,
+      } : item));
+      if (isNetworkLikeError(error)) break;
+    }
+  }
+
+  return {
+    synced,
+    failed,
+    remaining: getOfflineDrafts(userId),
+  };
+}

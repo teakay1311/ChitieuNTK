@@ -77,6 +77,9 @@ export const mapCategory = (row: any) => ({
   name: row.name,
   icon: row.icon,
   color: row.color,
+  hiddenAt: row.hidden_at || null,
+  archivedAt: row.archived_at || null,
+  mergedIntoCategoryId: row.merged_into_category_id || null,
   createdAt: row.created_at,
 });
 
@@ -102,6 +105,25 @@ export type ExpenseInput = {
 };
 
 export type ExpenseRecord = ReturnType<typeof mapExpense>;
+export type CategoryRecord = ReturnType<typeof mapCategory>;
+
+export function isCategorySelectable(category: CategoryRecord) {
+  return !category.hiddenAt && !category.archivedAt && !category.mergedIntoCategoryId;
+}
+
+export class CategoryInUseError extends Error {
+  count: number;
+
+  constructor(count: number) {
+    super('CATEGORY_IN_USE');
+    this.name = 'CategoryInUseError';
+    this.count = count;
+  }
+}
+
+export function isCategoryInUseError(error: unknown): error is CategoryInUseError {
+  return error instanceof CategoryInUseError;
+}
 
 export type SystemCheckResult = {
   key: string;
@@ -192,7 +214,7 @@ export async function fetchCategories(userId: string) {
 export async function createCategory(
   userId: string,
   category: { name: string; icon: string; color: string },
-  id = crypto.randomUUID()
+  id: string = crypto.randomUUID()
 ) {
   const { data, error } = await supabase
     .from('categories')
@@ -211,7 +233,21 @@ export async function createCategory(
   return mapCategory(data);
 }
 
+export async function countExpensesForCategory(userId: string, id: string) {
+  const { count, error } = await supabase
+    .from('expenses')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('category_id', id);
+
+  if (error) throw error;
+  return count || 0;
+}
+
 export async function deleteCategory(userId: string, id: string) {
+  const usageCount = await countExpensesForCategory(userId, id);
+  if (usageCount > 0) throw new CategoryInUseError(usageCount);
+
   const { error } = await supabase
     .from('categories')
     .delete()
@@ -219,6 +255,77 @@ export async function deleteCategory(userId: string, id: string) {
     .eq('id', id);
 
   if (error) throw error;
+}
+
+export async function updateCategoryState(
+  userId: string,
+  id: string,
+  updates: { hidden?: boolean; archived?: boolean; mergedIntoCategoryId?: string | null }
+) {
+  const now = nowIso();
+  const payload: Record<string, string | null> = {};
+
+  if (typeof updates.hidden === 'boolean') {
+    payload.hidden_at = updates.hidden ? now : null;
+  }
+
+  if (typeof updates.archived === 'boolean') {
+    payload.archived_at = updates.archived ? now : null;
+    if (!updates.archived) payload.merged_into_category_id = null;
+  }
+
+  if ('mergedIntoCategoryId' in updates) {
+    payload.merged_into_category_id = updates.mergedIntoCategoryId || null;
+  }
+
+  const { data, error } = await supabase
+    .from('categories')
+    .update(payload)
+    .eq('user_id', userId)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return mapCategory(data);
+}
+
+export async function mergeCategory(userId: string, sourceId: string, targetId: string) {
+  if (sourceId === targetId) throw new Error('Cannot merge a category into itself.');
+
+  const now = nowIso();
+  const { data: target, error: targetError } = await supabase
+    .from('categories')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('id', targetId)
+    .maybeSingle();
+
+  if (targetError) throw targetError;
+  if (!target) throw new Error('Target category not found.');
+
+  const { error: expensesError } = await supabase
+    .from('expenses')
+    .update({ category_id: targetId, updated_at: now })
+    .eq('user_id', userId)
+    .eq('category_id', sourceId);
+
+  if (expensesError) throw expensesError;
+
+  const { data, error } = await supabase
+    .from('categories')
+    .update({
+      archived_at: now,
+      hidden_at: null,
+      merged_into_category_id: targetId,
+    })
+    .eq('user_id', userId)
+    .eq('id', sourceId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return mapCategory(data);
 }
 
 export async function fetchExpenses(
@@ -258,7 +365,7 @@ export async function fetchExpenses(
 export async function createExpense(
   userId: string,
   expense: ExpenseInput,
-  id = crypto.randomUUID()
+  id: string = crypto.randomUUID()
 ) {
   const { data, error } = await supabase
     .from('expenses')
