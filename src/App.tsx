@@ -14,6 +14,7 @@ import { ResetPassword } from './pages/ResetPassword';
 
 const Dashboard = React.lazy(() => import('./pages/Dashboard').then(module => ({ default: module.Dashboard })));
 const Reports = React.lazy(() => import('./pages/Reports').then(module => ({ default: module.Reports })));
+const Comparison = React.lazy(() => import('./pages/Comparison').then(module => ({ default: module.Comparison })));
 const Settings = React.lazy(() => import('./pages/Settings').then(module => ({ default: module.Settings })));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -65,6 +66,7 @@ function AppRoutes() {
       <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
         <Route index element={<Suspense fallback={pageFallback}><Dashboard /></Suspense>} />
         <Route path="reports" element={<Suspense fallback={pageFallback}><Reports /></Suspense>} />
+        <Route path="comparison" element={<Suspense fallback={pageFallback}><Comparison /></Suspense>} />
         <Route path="settings" element={<Suspense fallback={pageFallback}><Settings /></Suspense>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

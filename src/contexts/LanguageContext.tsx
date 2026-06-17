@@ -33,6 +33,7 @@ const translations: Record<Language, Translation> = {
     nav: {
       dashboard: 'Tổng quan',
       reports: 'Báo cáo',
+      comparison: 'So sánh',
       settings: 'Cài đặt',
       logout: 'Đăng xuất',
     },
@@ -195,6 +196,10 @@ const translations: Record<Language, Translation> = {
       previous: 'Trước đó',
       categoryComparison: 'So sánh theo danh mục',
       noReports: 'Không có dữ liệu trong khoảng thời gian này.',
+    },
+    comparison: {
+      title: 'So sánh',
+      subtitle: 'Đối chiếu chi tiêu hiện tại với các thời điểm trước đây.',
     },
     settings: {
       title: 'Cài đặt',
@@ -375,6 +380,7 @@ const translations: Record<Language, Translation> = {
     nav: {
       dashboard: 'Dashboard',
       reports: 'Reports',
+      comparison: 'Comparison',
       settings: 'Settings',
       logout: 'Logout',
     },
@@ -537,6 +543,10 @@ const translations: Record<Language, Translation> = {
       previous: 'Previous',
       categoryComparison: 'Category comparison',
       noReports: 'No data for this period.',
+    },
+    comparison: {
+      title: 'Comparison',
+      subtitle: 'Compare current spending with previous periods.',
     },
     settings: {
       title: 'Settings',

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Outlet, NavLink, useLocation, Link } from 'react-router-dom';
-import { LayoutDashboard, PieChart, Settings, Sun, Moon, LogOut, Wallet, ChevronLeft, ChevronRight, Languages, Eye, EyeOff } from 'lucide-react';
+import { BarChart3, LayoutDashboard, PieChart, Settings, Sun, Moon, LogOut, Wallet, ChevronLeft, ChevronRight, Languages, Eye, EyeOff } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { motion } from 'motion/react';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -20,6 +20,7 @@ export function AppLayout() {
   const navItems = [
     { path: '/', label: t('nav.dashboard'), icon: LayoutDashboard },
     { path: '/reports', label: t('nav.reports'), icon: PieChart },
+    { path: '/comparison', label: t('nav.comparison'), icon: BarChart3 },
     { path: '/settings', label: t('nav.settings'), icon: Settings },
   ];
 

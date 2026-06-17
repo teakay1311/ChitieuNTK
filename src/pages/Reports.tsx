@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { fetchExpenses, logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
+import { logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
 import { cn, parseAmount, getSingleLineCurrencyTextClass } from '../lib/utils';
 import { getIcon } from '../lib/icons';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, format, isValid, parseISO, subMonths } from 'date-fns';
@@ -11,16 +11,6 @@ import { ChevronDown, Calendar as CalendarIcon, TrendingUp, PieChart as PieChart
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useTheme } from '../contexts/ThemeContext';
-import {
-  compareCategoryTotals,
-  getComparisonRange,
-  getInclusiveDays,
-  largestExpense,
-  rangeToTimestamps,
-  sumByCategory,
-  sumExpenses,
-  type ComparisonMode,
-} from '../lib/analytics';
 
 type FilterType = 'month' | 'last_month' | 'year' | 'custom';
 type ChartType = 'area' | 'pie' | 'bar' | 'table';
@@ -80,12 +70,10 @@ export function Reports() {
   const tickColor = actualTheme === 'dark' ? '#e5e7eb' : '#111827';
   const [categories, setCategories] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
-  const [comparisonExpenses, setComparisonExpenses] = useState<any[]>([]);
 
   const [startDate, setStartDate] = useState(format(startOfMonth(new Date()), 'yyyy-MM-dd'));
   const [endDate, setEndDate] = useState(format(endOfMonth(new Date()), 'yyyy-MM-dd'));
   const [activeFilter, setActiveFilter] = useState<FilterType>('month');
-  const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('previous_period');
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
   const [activeChart, setActiveChart] = useState<ChartType>('table');
   const [chartOrder, setChartOrder] = useState<ChartType[]>(() => {
@@ -161,48 +149,9 @@ export function Reports() {
     return () => unsubscribe();
   }, [user, startDate, endDate]);
 
-  const currentRange = useMemo(() => ({ startDate, endDate }), [startDate, endDate]);
-  const comparisonRange = useMemo(
-    () => getComparisonRange(currentRange, comparisonMode),
-    [comparisonMode, currentRange]
-  );
-
-  useEffect(() => {
-    if (!user || !comparisonRange) {
-      setComparisonExpenses([]);
-      return;
-    }
-
-    const timestamps = rangeToTimestamps(comparisonRange);
-    if (!timestamps) {
-      setComparisonExpenses([]);
-      return;
-    }
-
-    let active = true;
-    fetchExpenses(user.id, timestamps)
-      .then(items => {
-        if (active) setComparisonExpenses(items);
-      })
-      .catch(error => {
-        if (active) {
-          setComparisonExpenses([]);
-          logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (comparison)`);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [comparisonRange, user]);
-
   const filteredExpenses = useMemo(() => {
     return filterReportExpenses(expenses, categories, searchTerm, categoryFilter, minAmount, maxAmount);
   }, [expenses, categories, searchTerm, categoryFilter, minAmount, maxAmount]);
-
-  const filteredComparisonExpenses = useMemo(() => {
-    return filterReportExpenses(comparisonExpenses, categories, searchTerm, categoryFilter, minAmount, maxAmount);
-  }, [comparisonExpenses, categories, searchTerm, categoryFilter, minAmount, maxAmount]);
 
   const sortedExpenses = useMemo(() => {
     const getCategoryName = (expense: any) => categories.find(c => c.id === expense.categoryId)?.name || t('dashboard.unknownCategory');
@@ -240,16 +189,6 @@ export function Reports() {
       .sort((a, b) => b.amount - a.amount);
   }, [filteredExpenses, categories, t]);
 
-  const comparisonCategoryTotals = useMemo(
-    () => sumByCategory(filteredComparisonExpenses, categories, t('dashboard.unknownCategory')),
-    [filteredComparisonExpenses, categories, t]
-  );
-
-  const categoryComparisonRows = useMemo(
-    () => compareCategoryTotals(categoryTotals, comparisonCategoryTotals),
-    [categoryTotals, comparisonCategoryTotals]
-  );
-
   const timeData = useMemo(() => {
     const grouped: Record<string, number> = {};
     filteredExpenses.forEach(exp => {
@@ -276,31 +215,11 @@ export function Reports() {
   }, [filteredExpenses, activeFilter, currentLocale]);
 
   const totalExpense = useMemo(() => filteredExpenses.reduce((sum, exp) => sum + exp.amount, 0), [filteredExpenses]);
-  const comparisonTotalExpense = useMemo(() => sumExpenses(filteredComparisonExpenses), [filteredComparisonExpenses]);
   const largestTransactionAmount = useMemo(
     () => filteredExpenses.reduce((max, expense) => Math.max(max, expense.amount), 0),
     [filteredExpenses]
   );
-  const comparisonLargestTransactionAmount = useMemo(
-    () => largestExpense(filteredComparisonExpenses),
-    [filteredComparisonExpenses]
-  );
   const averageExpense = useMemo(() => timeData.length > 0 ? totalExpense / timeData.length : 0, [timeData, totalExpense]);
-  const currentPeriodDays = getInclusiveDays(currentRange);
-  const comparisonPeriodDays = comparisonRange ? getInclusiveDays(comparisonRange) : 0;
-  const currentDailyAverage = currentPeriodDays > 0 ? totalExpense / currentPeriodDays : 0;
-  const comparisonDailyAverage = comparisonPeriodDays > 0 ? comparisonTotalExpense / comparisonPeriodDays : 0;
-  const comparisonDelta = totalExpense - comparisonTotalExpense;
-  const comparisonDeltaPercent = comparisonTotalExpense > 0 ? (comparisonDelta / comparisonTotalExpense) * 100 : null;
-  const comparisonChartData = useMemo(
-    () => categoryComparisonRows.slice(0, 8).map(row => ({
-      name: row.name,
-      current: row.amount,
-      previous: row.previousAmount,
-      color: row.color,
-    })),
-    [categoryComparisonRows]
-  );
   const trendData = useMemo(() => {
     if (timeData.length !== 1) return timeData;
     return [{ label: t('reports.startPoint'), amount: 0 }, ...timeData];
@@ -393,23 +312,6 @@ export function Reports() {
   const formatCustomDateLabel = (value: string) => {
     const parsed = parseISO(value);
     return isValid(parsed) ? format(parsed, 'dd/MM', { locale: currentLocale }) : '--/--';
-  };
-
-  const comparisonModeOptions = [
-    { id: 'previous_period' as ComparisonMode, label: t('reports.comparePreviousPeriod') },
-    { id: 'previous_month' as ComparisonMode, label: t('reports.comparePreviousMonth') },
-    { id: 'previous_year' as ComparisonMode, label: t('reports.comparePreviousYear') },
-  ];
-
-  const comparisonRangeLabel = comparisonRange
-    ? `${formatCustomDateLabel(comparisonRange.startDate)} - ${formatCustomDateLabel(comparisonRange.endDate)}`
-    : '--/--';
-
-  const formatComparisonPercent = (value: number | null) => {
-    if (privacyMode) return '•••';
-    if (value === null) return t('reports.noData');
-    const prefix = value > 0 ? '+' : '';
-    return `${prefix}${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(value)}%`;
   };
 
   const renderFilterControls = () => (
@@ -663,129 +565,6 @@ export function Reports() {
            )}
          </motion.div>
       </motion.div>
-
-      <div className="glass-card rounded-3xl border border-gray-200 p-5 shadow-sm dark:border-gray-700 sm:p-6">
-        <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h3 className="text-lg font-black text-gray-900 dark:text-white">{t('reports.advancedComparison')}</h3>
-            <p className="mt-1 text-sm font-bold text-gray-500 dark:text-gray-300">
-              {t('reports.comparingWith', { range: comparisonRangeLabel })}
-            </p>
-          </div>
-          <select
-            value={comparisonMode}
-            onChange={(event) => setComparisonMode(event.target.value as ComparisonMode)}
-            className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-black text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white lg:w-64"
-          >
-            {comparisonModeOptions.map(option => (
-              <option key={option.id} value={option.id}>{option.label}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className="rounded-2xl border border-gray-200 bg-white/70 p-4 dark:border-gray-700 dark:bg-gray-950/40">
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-300">{t('reports.currentPeriod')}</p>
-            <p className={cn("mt-2 whitespace-nowrap font-black text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(formatPrivateCurrency(totalExpense)))}>
-              {formatPrivateCurrency(totalExpense)}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-gray-200 bg-white/70 p-4 dark:border-gray-700 dark:bg-gray-950/40">
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-300">{t('reports.comparisonPeriod')}</p>
-            <p className={cn("mt-2 whitespace-nowrap font-black text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(formatPrivateCurrency(comparisonTotalExpense)))}>
-              {formatPrivateCurrency(comparisonTotalExpense)}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-gray-200 bg-white/70 p-4 dark:border-gray-700 dark:bg-gray-950/40">
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-300">{t('reports.delta')}</p>
-            <p className={cn(
-              "mt-2 whitespace-nowrap font-black",
-              comparisonDelta > 0 ? "text-rose-500" : comparisonDelta < 0 ? "text-primary" : "text-gray-900 dark:text-white"
-            )}>
-              {privacyMode ? '••••••' : `${comparisonDelta > 0 ? '+' : comparisonDelta < 0 ? '-' : ''}${formatPrivateCurrency(Math.abs(comparisonDelta))}`}
-            </p>
-            <p className="mt-1 text-xs font-black text-gray-500 dark:text-gray-300">{formatComparisonPercent(comparisonDeltaPercent)}</p>
-          </div>
-          <div className="rounded-2xl border border-gray-200 bg-white/70 p-4 dark:border-gray-700 dark:bg-gray-950/40">
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-300">{t('reports.dailyAverage')}</p>
-            <p className={cn("mt-2 whitespace-nowrap font-black text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(formatPrivateCurrency(currentDailyAverage)))}>
-              {formatPrivateCurrency(currentDailyAverage)}
-            </p>
-            <p className="mt-1 text-xs font-black text-gray-500 dark:text-gray-300">
-              {t('reports.previous')}: {formatPrivateCurrency(comparisonDailyAverage)}
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-6 grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]">
-          <div className="min-h-[280px] rounded-2xl border border-gray-200 bg-white/60 p-4 dark:border-gray-700 dark:bg-gray-950/30">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <p className="text-sm font-black text-gray-900 dark:text-white">{t('reports.categoryComparison')}</p>
-              <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-300">
-                {t('reports.largestTransaction')}: {formatPrivateCurrency(Math.max(largestTransactionAmount, comparisonLargestTransactionAmount))}
-              </p>
-            </div>
-            {comparisonChartData.length > 0 ? (
-              <div className="h-[260px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={comparisonChartData} margin={{ top: 10, right: 12, left: 0, bottom: 10 }}>
-                    <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#94A3B8" opacity={0.35} />
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: tickColor, fontWeight: 800 }} tickLine={false} axisLine={false} interval={0} />
-                    <YAxis tick={{ fontSize: 11, fill: tickColor, fontWeight: 800 }} tickLine={false} axisLine={false} tickFormatter={(value) => formatReportNumber(Number(value))} />
-                    <Tooltip
-                      cursor={{ fill: 'rgba(148, 163, 184, 0.12)' }}
-                      contentStyle={{ borderRadius: '16px', border: 'none', backgroundColor: 'rgba(255, 255, 255, 0.92)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)' }}
-                      formatter={(value: number, name: string) => [
-                        formatPrivateCurrency(value),
-                        name === 'current' ? t('reports.currentPeriod') : t('reports.comparisonPeriod')
-                      ]}
-                    />
-                    <Bar dataKey="previous" fill="#94a3b8" radius={[8, 8, 2, 2]} maxBarSize={42} />
-                    <Bar dataKey="current" fill="var(--accent-color)" radius={[8, 8, 2, 2]} maxBarSize={42} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            ) : (
-              <div className="flex h-[240px] items-center justify-center rounded-2xl border-2 border-dashed border-gray-100 text-sm font-bold italic text-gray-500 dark:border-gray-800 dark:text-gray-400">
-                {t('reports.noReports')}
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            {categoryComparisonRows.slice(0, 6).map(row => (
-              <div key={row.id} className="rounded-2xl border border-gray-200 bg-white/70 p-3 dark:border-gray-700 dark:bg-gray-950/40">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gray-50 dark:bg-gray-900" style={{ color: row.color }}>
-                      {getIcon(row.icon, 16)}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-black text-gray-900 dark:text-white">{row.name}</p>
-                      <p className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-300">
-                        {formatComparisonPercent(row.deltaPercent)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className={cn("text-sm font-black", row.delta > 0 ? "text-rose-500" : row.delta < 0 ? "text-primary" : "text-gray-900 dark:text-white")}>
-                      {privacyMode ? '••••••' : `${row.delta > 0 ? '+' : row.delta < 0 ? '-' : ''}${formatPrivateCurrency(Math.abs(row.delta))}`}
-                    </p>
-                    <p className="text-[10px] font-bold text-gray-500 dark:text-gray-300">
-                      {formatPrivateCurrency(row.amount)} / {formatPrivateCurrency(row.previousAmount)}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ))}
-            {categoryComparisonRows.length === 0 && (
-              <div className="rounded-2xl border-2 border-dashed border-gray-200 p-8 text-center text-sm font-bold italic text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                {t('reports.noReports')}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
 
       {/* Chart Section */}
       <motion.div
