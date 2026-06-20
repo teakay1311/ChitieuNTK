@@ -579,12 +579,14 @@ export function subscribeToProfile(
   onError: (error: unknown) => void
 ) {
   let active = true;
+  let loadVersion = 0;
   const load = async () => {
+    const version = ++loadVersion;
     try {
       const profile = await fetchProfile(userId);
-      if (active) onData(profile);
+      if (active && version === loadVersion) onData(profile);
     } catch (error) {
-      if (active) onError(error);
+      if (active && version === loadVersion) onError(error);
     }
   };
 
@@ -606,12 +608,14 @@ export function subscribeToCategories(
   onError: (error: unknown) => void
 ) {
   let active = true;
+  let loadVersion = 0;
   const load = async () => {
+    const version = ++loadVersion;
     try {
       const categories = await fetchCategories(userId);
-      if (active) onData(categories);
+      if (active && version === loadVersion) onData(categories);
     } catch (error) {
-      if (active) onError(error);
+      if (active && version === loadVersion) onError(error);
     }
   };
 
@@ -634,12 +638,14 @@ export function subscribeToExpenses(
   onError: (error: unknown) => void
 ) {
   let active = true;
+  let loadVersion = 0;
   const load = async () => {
+    const version = ++loadVersion;
     try {
       const expenses = await fetchExpenses(userId, options);
-      if (active) onData(expenses);
+      if (active && version === loadVersion) onData(expenses);
     } catch (error) {
-      if (active) onError(error);
+      if (active && version === loadVersion) onError(error);
     }
   };
 
