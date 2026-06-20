@@ -40,7 +40,7 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
               transition={{ type: "spring", damping: 12 }}
               className="inline-flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 bg-primary rounded-2xl shadow-xl shadow-primary/30 mb-4 sm:mb-6"
             >
-              <Wallet className="w-7 h-7 sm:w-8 sm:h-8 text-white" />
+              <Wallet className="w-7 h-7 sm:w-8 sm:h-8 text-primary-foreground" />
             </motion.div>
             
             <h2 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tighter mb-2">{title}</h2>

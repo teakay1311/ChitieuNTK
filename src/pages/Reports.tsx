@@ -48,6 +48,14 @@ const getSingleLineNameTextClass = (value: string) => {
   return 'text-lg sm:text-xl';
 };
 
+const getCompactTransactionAmountTextClass = (value: string) => {
+  const length = value.replace(/\s/g, '').length;
+  if (length >= 18) return 'text-[0.65rem]';
+  if (length >= 14) return 'text-[0.7rem]';
+  if (length >= 11) return 'text-xs';
+  return 'text-sm';
+};
+
 const filterReportExpenses = (
   items: any[],
   categories: any[],
@@ -965,57 +973,76 @@ export function Reports() {
 
                   {sortedExpenses.length > 0 ? (
                     <>
-                    <div className="space-y-3 md:hidden">
+                    <div className="space-y-2 md:hidden">
                       {sortedExpenses.map(expense => {
                         const category = getCategoryForExpense(expense);
                         const percent = totalExpense > 0 ? (expense.amount / totalExpense) * 100 : 0;
+                        const amountLabel = formatPrivateCurrency(expense.amount);
+                        const noteLabel = expense.note || t('reports.noNote');
                         return (
-                          <div key={expense.id} className="rounded-2xl border border-gray-200 bg-white/80 p-4 dark:border-gray-700 dark:bg-gray-950/50">
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex min-w-0 items-center gap-3">
-                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-50 dark:bg-gray-900" style={{ color: category?.color }}>
-                                  {category ? getIcon(category.icon, 17) : getIcon('HelpCircle', 17)}
-                                </span>
-                                <div className="min-w-0">
-                                  <p className="truncate font-black text-gray-900 dark:text-white">{category?.name || t('dashboard.unknownCategory')}</p>
-                                  <p className="text-xs font-bold text-gray-500 dark:text-gray-300">
-                                    {format(parseISO(expense.date), 'dd/MM/yyyy', { locale: currentLocale })}
-                                  </p>
-                                </div>
-                              </div>
-                              <div className="text-right">
-                                <p className="break-words font-black text-rose-500">-{formatPrivateCurrency(expense.amount)}</p>
-                                <p className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-300">
-                                  {privacyMode ? '•••' : `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(percent)}%`}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="mt-3 flex items-end justify-between gap-3 border-t border-gray-100 pt-3 dark:border-gray-800">
-                              <p className="min-w-0 flex-1 line-clamp-2 break-words text-sm font-bold text-gray-600 dark:text-gray-300">
-                                {expense.note || t('reports.noNote')}
+                          <div
+                            key={expense.id}
+                            className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-1 rounded-xl border border-gray-200 bg-white/80 p-3 dark:border-gray-700 dark:bg-gray-950/50"
+                          >
+                            <span
+                              className="row-span-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-50 dark:bg-gray-900"
+                              style={{ color: category?.color }}
+                            >
+                              {category ? getIcon(category.icon, 16) : getIcon('HelpCircle', 16)}
+                            </span>
+
+                            <div className="min-w-0 self-center">
+                              <p
+                                className="truncate text-sm font-black leading-tight text-gray-900 dark:text-white"
+                                title={category?.name || t('dashboard.unknownCategory')}
+                              >
+                                {category?.name || t('dashboard.unknownCategory')}
                               </p>
-                              <div className="flex shrink-0 items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => startEditingExpense(expense)}
-                                  disabled={Boolean(deletingExpenseId)}
-                                  aria-label={t('common.edit')}
-                                  title={t('common.edit')}
-                                  className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-40 dark:text-gray-300"
-                                >
-                                  {getIcon('Pencil', 16)}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteExpense(expense)}
-                                  disabled={Boolean(deletingExpenseId)}
-                                  aria-label={t('common.delete')}
-                                  title={t('common.delete')}
-                                  className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 transition-colors hover:bg-rose-50 hover:text-rose-500 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
-                                >
-                                  {getIcon('Trash2', 16)}
-                                </button>
-                              </div>
+                              <p className="mt-0.5 text-[11px] font-bold leading-tight text-gray-500 dark:text-gray-300">
+                                {format(parseISO(expense.date), 'dd/MM/yyyy', { locale: currentLocale })}
+                              </p>
+                            </div>
+
+                            <div className="min-w-0 self-center text-right">
+                              <p className={cn(
+                                "whitespace-nowrap tabular-nums font-black leading-tight text-rose-500",
+                                getCompactTransactionAmountTextClass(amountLabel)
+                              )}>
+                                -{amountLabel}
+                              </p>
+                              <p className="mt-0.5 text-[10px] font-black leading-tight text-gray-500 dark:text-gray-300">
+                                {privacyMode ? '•••' : `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(percent)}%`}
+                              </p>
+                            </div>
+
+                            <p
+                              className="col-start-2 row-start-2 min-w-0 self-center truncate text-xs font-bold leading-tight text-gray-600 dark:text-gray-300"
+                              title={noteLabel}
+                            >
+                              {noteLabel}
+                            </p>
+
+                            <div className="col-start-3 row-start-2 flex shrink-0 items-center justify-end gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => startEditingExpense(expense)}
+                                disabled={Boolean(deletingExpenseId)}
+                                aria-label={t('common.edit')}
+                                title={t('common.edit')}
+                                className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-40 dark:text-gray-300"
+                              >
+                                {getIcon('Pencil', 16)}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteExpense(expense)}
+                                disabled={Boolean(deletingExpenseId)}
+                                aria-label={t('common.delete')}
+                                title={t('common.delete')}
+                                className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-rose-50 hover:text-rose-500 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
+                              >
+                                {getIcon('Trash2', 16)}
+                              </button>
                             </div>
                           </div>
                         );

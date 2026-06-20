@@ -103,6 +103,7 @@ export function Dashboard() {
   const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'error' | 'offline' | 'queued'>('synced');
   const [offlineDrafts, setOfflineDrafts] = useState<OfflineExpenseDraft[]>([]);
   const [offlineSyncing, setOfflineSyncing] = useState(false);
+  const offlineSyncingRef = useRef(false);
   const [insightsEnabled, setInsightsEnabled] = useState(() => areInsightsEnabled());
   const [categoryMemoryVersion, setCategoryMemoryVersion] = useState(0);
   const [editingExpense, setEditingExpense] = useState<any | null>(null);
@@ -279,7 +280,7 @@ export function Dashboard() {
   }, [user]);
 
   const handleSyncOfflineDrafts = useCallback(async () => {
-    if (!user || offlineSyncing) return;
+    if (!user || offlineSyncingRef.current) return;
     const drafts = getOfflineDrafts(user.id);
     if (drafts.length === 0) {
       setOfflineDrafts([]);
@@ -292,6 +293,7 @@ export function Dashboard() {
       return;
     }
 
+    offlineSyncingRef.current = true;
     setOfflineSyncing(true);
     setSyncStatus('saving');
     try {
@@ -302,9 +304,10 @@ export function Dashboard() {
       setOfflineDrafts(getOfflineDrafts(user.id));
       setSyncStatus(isNetworkLikeError(error) ? 'offline' : 'error');
     } finally {
+      offlineSyncingRef.current = false;
       setOfflineSyncing(false);
     }
-  }, [offlineSyncing, user]);
+  }, [user]);
 
   const recordMemoryForExpenses = useCallback((items: Array<{ note?: string; categoryId?: string }>) => {
     if (!user) return;
