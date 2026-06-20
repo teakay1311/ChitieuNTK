@@ -23,7 +23,7 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
       
       {/* Subtle Animated Orbs */}
       <div className="absolute top-[-10%] left-[-10%] hidden w-[50%] h-[50%] bg-primary/20 blur-[120px] rounded-full animate-pulse pointer-events-none sm:block"></div>
-      <div className="absolute bottom-[-10%] right-[-10%] hidden w-[50%] h-[50%] bg-blue-600/10 blur-[120px] rounded-full animate-pulse delay-1000 pointer-events-none sm:block"></div>
+      <div className="absolute bottom-[-10%] right-[-10%] hidden w-[50%] h-[50%] bg-blue-600/10 blur-[120px] rounded-full animate-pulse [animation-delay:1s] pointer-events-none sm:block"></div>
 
       <div className="relative z-10 w-full max-w-md px-0 sm:px-6">
         <motion.div

@@ -332,34 +332,60 @@ export async function fetchExpenses(
   userId: string,
   options: { startTimestamp?: number; endTimestamp?: number; limit?: number; deleted?: 'active' | 'deleted' | 'all' } = {}
 ) {
-  let request = supabase
-    .from('expenses')
-    .select('*')
-    .eq('user_id', userId)
-    .order('timestamp', { ascending: false })
-    .order('created_at', { ascending: false });
+  const buildRequest = (includeCount = false) => {
+    let request = includeCount
+      ? supabase.from('expenses').select('*', { count: 'exact' })
+      : supabase.from('expenses').select('*');
 
-  if (options.deleted === 'deleted') {
-    request = request.not('deleted_at', 'is', null);
-  } else if (options.deleted !== 'all') {
-    request = request.is('deleted_at', null);
-  }
+    request = request
+      .eq('user_id', userId)
+      .order('timestamp', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false });
 
-  if (typeof options.startTimestamp === 'number') {
-    request = request.gte('timestamp', options.startTimestamp);
-  }
+    if (options.deleted === 'deleted') {
+      request = request.not('deleted_at', 'is', null);
+    } else if (options.deleted !== 'all') {
+      request = request.is('deleted_at', null);
+    }
 
-  if (typeof options.endTimestamp === 'number') {
-    request = request.lte('timestamp', options.endTimestamp);
-  }
+    if (typeof options.startTimestamp === 'number') {
+      request = request.gte('timestamp', options.startTimestamp);
+    }
+
+    if (typeof options.endTimestamp === 'number') {
+      request = request.lte('timestamp', options.endTimestamp);
+    }
+
+    return request;
+  };
 
   if (typeof options.limit === 'number') {
-    request = request.limit(options.limit);
+    const { data, error } = await buildRequest().limit(options.limit);
+    if (error) throw error;
+    return (data || []).map(mapExpense);
   }
 
-  const { data, error } = await request;
-  if (error) throw error;
-  return (data || []).map(mapExpense);
+  const pageSize = 1_000;
+  const rows: any[] = [];
+  let offset = 0;
+  let totalCount: number | null = null;
+
+  while (totalCount === null || rows.length < totalCount) {
+    const { data, error, count } = await buildRequest(offset === 0)
+      .range(offset, offset + pageSize - 1);
+
+    if (error) throw error;
+
+    const page = data || [];
+    if (offset === 0) totalCount = count;
+    rows.push(...page);
+
+    if (page.length === 0 || (totalCount === null && page.length < pageSize)) break;
+    offset += page.length;
+  }
+
+  return rows.map(mapExpense);
 }
 
 export async function createExpense(
