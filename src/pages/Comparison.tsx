@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { fetchExpenses, logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
+import { logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
 import { cn, getSingleLineCurrencyTextClass, parseAmount } from '../lib/utils';
 import { getIcon } from '../lib/icons';
 import { endOfMonth, endOfYear, format, isValid, parseISO, startOfMonth, startOfYear, subMonths } from 'date-fns';
@@ -120,21 +120,15 @@ export function Comparison() {
       return;
     }
 
-    let active = true;
-    fetchExpenses(user.id, timestamps)
-      .then(items => {
-        if (active) setComparisonExpenses(items);
-      })
-      .catch(error => {
-        if (active) {
-          setComparisonExpenses([]);
-          logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (comparison previous)`);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
+    return subscribeToExpenses(
+      user.id,
+      timestamps,
+      setComparisonExpenses,
+      (error) => {
+        setComparisonExpenses([]);
+        logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (comparison previous)`);
+      }
+    );
   }, [comparisonRange, user]);
 
   const filteredExpenses = useMemo(

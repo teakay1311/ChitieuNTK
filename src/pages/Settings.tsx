@@ -139,6 +139,7 @@ export function Settings() {
 
     const unsubTrash = subscribeToDeletedExpenses(user.id, (items) => {
       setDeletedExpenses(items);
+      void refreshCategoryUsage();
     }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses/trash`));
     
     return () => {
@@ -146,11 +147,7 @@ export function Settings() {
       unsubCats();
       unsubTrash();
     };
-  }, [user]);
-
-  useEffect(() => {
-    void refreshCategoryUsage();
-  }, [refreshCategoryUsage, categories.length]);
+  }, [refreshCategoryUsage, user]);
 
   const handleUpdateBudget = async () => {
     if (!user) return;

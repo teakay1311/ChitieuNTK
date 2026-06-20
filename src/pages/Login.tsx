@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { signInWithEmail, signUpWithEmail } from '../lib/supabase';
 import { AuthLayout } from '../components/layout/AuthLayout';
@@ -11,8 +11,13 @@ export function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { t } = useLanguage();
+  const routeState = location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null;
+  const returnPath = routeState?.from?.pathname
+    ? `${routeState.from.pathname}${routeState.from.search || ''}${routeState.from.hash || ''}`
+    : '/';
 
   const getLoginErrorMessage = (err: any) => {
     const message = String(err?.message || '').toLowerCase();
@@ -38,7 +43,7 @@ export function Login() {
     
     try {
       await signInWithEmail(testEmail, testPass);
-      navigate('/');
+      navigate(returnPath, { replace: true });
     } catch (err: any) {
       if (err.code === 'invalid_credentials' || err.message?.toLowerCase().includes('invalid')) {
         try {
@@ -49,7 +54,7 @@ export function Login() {
             return;
           }
           if (result.session) {
-            navigate('/');
+            navigate(returnPath, { replace: true });
           } else {
             setError(t('auth.demoConfirmationRequired'));
           }
@@ -72,7 +77,7 @@ export function Login() {
 
     try {
       await signInWithEmail(email, password);
-      navigate('/');
+      navigate(returnPath, { replace: true });
     } catch (err: any) {
       setError(getLoginErrorMessage(err));
     } finally {

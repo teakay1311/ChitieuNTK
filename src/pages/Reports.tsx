@@ -1,7 +1,16 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
-import { cn, parseAmount, getSingleLineCurrencyTextClass } from '../lib/utils';
+import {
+  deleteExpense,
+  isCategorySelectable,
+  logSupabaseError,
+  OperationType,
+  restoreExpense,
+  subscribeToCategories,
+  subscribeToExpenses,
+  updateExpense,
+} from '../lib/supabase';
+import { cn, dateToTimestamp, parseAmount, getSingleLineCurrencyTextClass } from '../lib/utils';
 import { getIcon } from '../lib/icons';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, format, isValid, parseISO, subMonths } from 'date-fns';
 import { vi, enUS } from 'date-fns/locale';
@@ -11,6 +20,7 @@ import { ChevronDown, Calendar as CalendarIcon, TrendingUp, PieChart as PieChart
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useTheme } from '../contexts/ThemeContext';
+import { useUndo } from '../contexts/UndoContext';
 
 type FilterType = 'month' | 'last_month' | 'year' | 'custom';
 type ChartType = 'area' | 'pie' | 'bar' | 'table';
@@ -67,6 +77,7 @@ export function Reports() {
   const { t, language } = useLanguage();
   const { privacyMode, formatPrivateCurrency } = usePrivacy();
   const { actualTheme } = useTheme();
+  const { registerUndo } = useUndo();
   const tickColor = actualTheme === 'dark' ? '#e5e7eb' : '#111827';
   const [categories, setCategories] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
@@ -93,9 +104,22 @@ export function Reports() {
   const [sortMode, setSortMode] = useState<SortMode>('newest');
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [draggingChart, setDraggingChart] = useState<ChartType | null>(null);
+  const [editingExpense, setEditingExpense] = useState<any | null>(null);
+  const [editAmountStr, setEditAmountStr] = useState('');
+  const [editDate, setEditDate] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editNote, setEditNote] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
 
   const currentLocale = language === 'vi' ? vi : enUS;
+  const activeCategories = useMemo(() => categories.filter(isCategorySelectable), [categories]);
+  const editCategoryOptions = useMemo(() => {
+    if (!editCategory || activeCategories.some(category => category.id === editCategory)) return activeCategories;
+    const currentCategory = categories.find(category => category.id === editCategory);
+    return currentCategory ? [currentCategory, ...activeCategories] : activeCategories;
+  }, [activeCategories, categories, editCategory]);
 
   const chartTabs = useMemo(() => ({
     area: { id: 'area' as ChartType, label: t('reports.trend'), icon: TrendingUp },
@@ -238,6 +262,130 @@ export function Reports() {
   };
 
   const getCategoryForExpense = (expense: any) => categories.find(cat => cat.id === expense.categoryId);
+
+  const isExpenseInReportRange = (expense: any) => {
+    const rangeStart = dateToTimestamp(startDate);
+    const rangeEnd = dateToTimestamp(endDate, '23:59:59.999');
+    return Number.isFinite(rangeStart)
+      && Number.isFinite(rangeEnd)
+      && expense.timestamp >= rangeStart
+      && expense.timestamp <= rangeEnd;
+  };
+
+  const upsertLocalExpense = (expense: any) => {
+    setExpenses((current) => {
+      const withoutExpense = current.filter(item => item.id !== expense.id);
+      return isExpenseInReportRange(expense) ? [expense, ...withoutExpense] : withoutExpense;
+    });
+  };
+
+  const startEditingExpense = (expense: any) => {
+    setEditingExpense(expense);
+    setEditAmountStr(new Intl.NumberFormat('vi-VN').format(expense.amount));
+    setEditDate(expense.date);
+    setEditCategory(categories.some(category => category.id === expense.categoryId) ? expense.categoryId : activeCategories[0]?.id || '');
+    setEditNote(expense.note || '');
+  };
+
+  const cancelEditingExpense = () => {
+    if (savingEdit || deletingExpenseId) return;
+    setEditingExpense(null);
+    setEditAmountStr('');
+    setEditDate('');
+    setEditCategory('');
+    setEditNote('');
+  };
+
+  const handleEditAmountChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const value = event.target.value;
+    const rawValue = value.replace(/\./g, '');
+    if (/^\d*$/.test(rawValue)) {
+      setEditAmountStr(rawValue ? new Intl.NumberFormat('vi-VN').format(Number(rawValue)) : '');
+    } else {
+      setEditAmountStr(value);
+    }
+  };
+
+  const handleUpdateExpense = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user || !editingExpense || !editCategory || !editDate) return;
+
+    const amount = parseAmount(editAmountStr);
+    if (amount <= 0) return;
+
+    const previousExpense = editingExpense;
+    const optimisticExpense = {
+      ...editingExpense,
+      amount,
+      categoryId: editCategory,
+      date: editDate,
+      timestamp: dateToTimestamp(editDate),
+      note: editNote.trim(),
+      pending: true,
+    };
+
+    setSavingEdit(true);
+    upsertLocalExpense(optimisticExpense);
+
+    try {
+      const updated = await updateExpense(user.id, editingExpense.id, {
+        amount: optimisticExpense.amount,
+        categoryId: optimisticExpense.categoryId,
+        date: optimisticExpense.date,
+        timestamp: optimisticExpense.timestamp,
+        note: optimisticExpense.note,
+      });
+      upsertLocalExpense(updated);
+      registerUndo({
+        label: t('undo.updatedExpense'),
+        undo: async () => {
+          await updateExpense(user.id, previousExpense.id, {
+            amount: previousExpense.amount,
+            categoryId: previousExpense.categoryId,
+            date: previousExpense.date,
+            timestamp: previousExpense.timestamp,
+            note: previousExpense.note || '',
+          });
+        },
+      });
+      setEditingExpense(null);
+      setEditAmountStr('');
+      setEditDate('');
+      setEditCategory('');
+      setEditNote('');
+    } catch (error) {
+      upsertLocalExpense(previousExpense);
+      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/expenses/${editingExpense.id}`);
+      alert(t('common.error'));
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteExpense = async (expense: any) => {
+    if (!user || deletingExpenseId || !confirm(t('dashboard.deleteConfirm'))) return false;
+
+    setDeletingExpenseId(expense.id);
+    setExpenses((current) => current.filter(item => item.id !== expense.id));
+
+    try {
+      await deleteExpense(user.id, expense.id);
+      registerUndo({
+        label: t('undo.deletedExpense'),
+        undo: async () => {
+          await restoreExpense(user.id, expense.id);
+        },
+      });
+      return true;
+    } catch (error) {
+      upsertLocalExpense(expense);
+      logSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
+      alert(t('common.error'));
+      return false;
+    } finally {
+      setDeletingExpenseId(null);
+    }
+  };
 
   const reorderChart = (from: ChartType, to: ChartType) => {
     if (from === to) return;
@@ -842,16 +990,40 @@ export function Reports() {
                                 </p>
                               </div>
                             </div>
-                            <p className="mt-3 line-clamp-2 break-words text-sm font-bold text-gray-600 dark:text-gray-300">
-                              {expense.note || t('reports.noNote')}
-                            </p>
+                            <div className="mt-3 flex items-end justify-between gap-3 border-t border-gray-100 pt-3 dark:border-gray-800">
+                              <p className="min-w-0 flex-1 line-clamp-2 break-words text-sm font-bold text-gray-600 dark:text-gray-300">
+                                {expense.note || t('reports.noNote')}
+                              </p>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => startEditingExpense(expense)}
+                                  disabled={Boolean(deletingExpenseId)}
+                                  aria-label={t('common.edit')}
+                                  title={t('common.edit')}
+                                  className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-40 dark:text-gray-300"
+                                >
+                                  {getIcon('Pencil', 16)}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteExpense(expense)}
+                                  disabled={Boolean(deletingExpenseId)}
+                                  aria-label={t('common.delete')}
+                                  title={t('common.delete')}
+                                  className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 transition-colors hover:bg-rose-50 hover:text-rose-500 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
+                                >
+                                  {getIcon('Trash2', 16)}
+                                </button>
+                              </div>
+                            </div>
                           </div>
                         );
                       })}
                     </div>
 
                     <div className="hidden overflow-x-auto rounded-2xl border border-gray-200 dark:border-gray-700 md:block">
-                      <table className="w-full min-w-[760px] table-fixed border-collapse bg-white/70 dark:bg-gray-950/40">
+                      <table className="w-full min-w-[860px] table-fixed border-collapse bg-white/70 dark:bg-gray-950/40">
                         <thead>
                           <tr className="border-b border-gray-200 bg-gray-50/90 text-left text-[10px] font-black uppercase tracking-widest text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
                             <th className="w-[120px] px-4 py-3">{t('reports.tableDate')}</th>
@@ -859,6 +1031,7 @@ export function Reports() {
                             <th className="px-4 py-3">{t('reports.tableNote')}</th>
                             <th className="w-[160px] px-4 py-3 text-right">{t('reports.tableAmount')}</th>
                             <th className="w-[110px] px-4 py-3 text-right">{t('reports.tableShare')}</th>
+                            <th className="w-[96px] px-3 py-3"><span className="sr-only">{t('common.edit')}</span></th>
                           </tr>
                         </thead>
                         <tbody>
@@ -866,7 +1039,7 @@ export function Reports() {
                             const category = getCategoryForExpense(expense);
                             const percent = totalExpense > 0 ? (expense.amount / totalExpense) * 100 : 0;
                             return (
-                              <tr key={expense.id} className="border-b border-gray-100 text-sm last:border-b-0 dark:border-gray-800">
+                              <tr key={expense.id} className="group border-b border-gray-100 text-sm last:border-b-0 dark:border-gray-800">
                                 <td className="px-4 py-3 align-middle font-black text-gray-900 dark:text-white">
                                   {format(parseISO(expense.date), 'dd/MM/yyyy', { locale: currentLocale })}
                                 </td>
@@ -889,6 +1062,30 @@ export function Reports() {
                                 <td className="px-4 py-3 align-middle text-right font-black text-gray-700 dark:text-gray-200">
                                   {privacyMode ? '•••' : `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(percent)}%`}
                                 </td>
+                                <td className="px-3 py-3 align-middle">
+                                  <div className="flex items-center justify-end gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => startEditingExpense(expense)}
+                                      disabled={Boolean(deletingExpenseId)}
+                                      aria-label={t('common.edit')}
+                                      title={t('common.edit')}
+                                      className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 opacity-100 transition-all hover:bg-primary/10 hover:text-primary focus:opacity-100 disabled:opacity-40 dark:text-gray-300 lg:opacity-0 lg:group-hover:opacity-100"
+                                    >
+                                      {getIcon('Pencil', 16)}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleDeleteExpense(expense)}
+                                      disabled={Boolean(deletingExpenseId)}
+                                      aria-label={t('common.delete')}
+                                      title={t('common.delete')}
+                                      className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 opacity-100 transition-all hover:bg-rose-50 hover:text-rose-500 focus:opacity-100 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400 lg:opacity-0 lg:group-hover:opacity-100"
+                                    >
+                                      {getIcon('Trash2', 16)}
+                                    </button>
+                                  </div>
+                                </td>
                               </tr>
                             );
                           })}
@@ -898,6 +1095,7 @@ export function Reports() {
                             <td className="px-4 py-3" colSpan={3}>{t('reports.total')}</td>
                             <td className="px-4 py-3 text-right text-rose-500">-{formatPrivateCurrency(totalExpense)}</td>
                             <td className="px-4 py-3 text-right">{privacyMode ? '•••' : '100%'}</td>
+                            <td className="px-3 py-3"></td>
                           </tr>
                         </tfoot>
                       </table>
@@ -962,6 +1160,147 @@ export function Reports() {
            )}
          </div>
       </motion.div>
+
+      <AnimatePresence>
+        {editingExpense && (
+          <motion.div
+            className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-edit-expense-title"
+          >
+            <button
+              type="button"
+              aria-label={t('common.cancel')}
+              className="absolute inset-0"
+              onClick={cancelEditingExpense}
+            />
+            <motion.form
+              onSubmit={handleUpdateExpense}
+              initial={{ opacity: 0, y: 20, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 20, scale: 0.98 }}
+              className="relative w-full max-w-lg max-h-[92vh] space-y-4 overflow-y-auto rounded-t-3xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-gray-700 dark:bg-gray-900 sm:rounded-3xl sm:p-6"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <h3 id="report-edit-expense-title" className="text-xl font-black text-gray-900 dark:text-white">
+                  {t('dashboard.editTransaction')}
+                </h3>
+                <button
+                  type="button"
+                  onClick={cancelEditingExpense}
+                  disabled={savingEdit || Boolean(deletingExpenseId)}
+                  aria-label={t('common.cancel')}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 transition-colors hover:bg-gray-100 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-gray-800"
+                >
+                  {getIcon('X', 18)}
+                </button>
+              </div>
+
+              <div>
+                <label htmlFor="report-edit-amount" className="mb-2 block text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-300">
+                  {t('dashboard.amountLabel')}
+                </label>
+                <input
+                  id="report-edit-amount"
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  value={editAmountStr}
+                  onChange={handleEditAmountChange}
+                  className="block w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="report-edit-date" className="mb-2 block text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-300">
+                    {t('dashboard.dateLabel')}
+                  </label>
+                  <input
+                    id="report-edit-date"
+                    type="date"
+                    required
+                    value={editDate}
+                    onChange={(event) => setEditDate(event.target.value)}
+                    className="block w-full min-w-0 max-w-full appearance-none rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="report-edit-category" className="mb-2 block text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-300">
+                    {t('dashboard.categoryLabel')}
+                  </label>
+                  <select
+                    id="report-edit-category"
+                    required
+                    value={editCategory}
+                    onChange={(event) => setEditCategory(event.target.value)}
+                    className="block w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                  >
+                    {editCategoryOptions.map(category => (
+                      <option key={category.id} value={category.id}>{category.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="report-edit-note" className="mb-2 block text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-300">
+                  {t('dashboard.noteLabel')}
+                </label>
+                <input
+                  id="report-edit-note"
+                  type="text"
+                  value={editNote}
+                  onChange={(event) => setEditNote(event.target.value)}
+                  maxLength={100}
+                  className="block w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                />
+              </div>
+
+              <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                <button
+                  type="button"
+                  disabled={savingEdit || Boolean(deletingExpenseId)}
+                  onClick={() => {
+                    void handleDeleteExpense(editingExpense).then((deleted) => {
+                      if (!deleted) return;
+                      setEditingExpense(null);
+                      setEditAmountStr('');
+                      setEditDate('');
+                      setEditCategory('');
+                      setEditNote('');
+                    });
+                  }}
+                  className="rounded-xl border border-rose-500 px-5 py-3 text-sm font-black text-rose-500 transition-colors hover:bg-rose-50 disabled:opacity-40 dark:hover:bg-rose-950/20"
+                >
+                  {t('dashboard.deleteAction')}
+                </button>
+                <div className="flex justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={cancelEditingExpense}
+                    disabled={savingEdit || Boolean(deletingExpenseId)}
+                    className="rounded-xl px-5 py-3 text-sm font-black text-gray-500 transition-colors hover:bg-gray-100 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-gray-800"
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEdit || Boolean(deletingExpenseId) || parseAmount(editAmountStr) <= 0 || !editDate || !editCategory}
+                    className="rounded-xl bg-primary px-6 py-3 text-sm font-black text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                  >
+                    {savingEdit ? t('dashboard.saving') : t('common.save')}
+                  </button>
+                </div>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
