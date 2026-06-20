@@ -478,6 +478,19 @@ export async function deleteExpense(userId: string, id: string) {
   return mapExpense(data);
 }
 
+export async function deleteExpenseIfExists(userId: string, id: string) {
+  const { data, error } = await supabase
+    .from('expenses')
+    .update({ deleted_at: nowIso(), updated_at: nowIso() })
+    .eq('user_id', userId)
+    .eq('id', id)
+    .select()
+    .maybeSingle();
+
+  if (error) throw error;
+  return data ? mapExpense(data) : null;
+}
+
 export async function restoreExpense(userId: string, id: string) {
   const { data, error } = await supabase
     .from('expenses')

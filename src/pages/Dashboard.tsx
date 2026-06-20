@@ -6,6 +6,7 @@ import {
   createExpense,
   createExpenses,
   deleteExpense,
+  deleteExpenseIfExists,
   isCategorySelectable,
   logSupabaseError,
   OperationType,
@@ -104,6 +105,7 @@ export function Dashboard() {
   const [offlineDrafts, setOfflineDrafts] = useState<OfflineExpenseDraft[]>([]);
   const [offlineSyncing, setOfflineSyncing] = useState(false);
   const offlineSyncingRef = useRef(false);
+  const offlineSyncPromiseRef = useRef<Promise<void> | null>(null);
   const [insightsEnabled, setInsightsEnabled] = useState(() => areInsightsEnabled());
   const [categoryMemoryVersion, setCategoryMemoryVersion] = useState(0);
   const [editingExpense, setEditingExpense] = useState<any | null>(null);
@@ -296,16 +298,23 @@ export function Dashboard() {
     offlineSyncingRef.current = true;
     setOfflineSyncing(true);
     setSyncStatus('saving');
-    try {
-      const result = await syncOfflineDrafts(user.id);
-      setOfflineDrafts(result.remaining);
-      setSyncStatus(result.remaining.length > 0 ? 'error' : 'synced');
-    } catch (error) {
-      setOfflineDrafts(getOfflineDrafts(user.id));
-      setSyncStatus(isNetworkLikeError(error) ? 'offline' : 'error');
-    } finally {
-      offlineSyncingRef.current = false;
-      setOfflineSyncing(false);
+    const syncPromise = (async () => {
+      try {
+        const result = await syncOfflineDrafts(user.id);
+        setOfflineDrafts(result.remaining);
+        setSyncStatus(result.remaining.length > 0 ? 'error' : 'synced');
+      } catch (error) {
+        setOfflineDrafts(getOfflineDrafts(user.id));
+        setSyncStatus(isNetworkLikeError(error) ? 'offline' : 'error');
+      } finally {
+        offlineSyncingRef.current = false;
+        setOfflineSyncing(false);
+      }
+    })();
+    offlineSyncPromiseRef.current = syncPromise;
+    await syncPromise;
+    if (offlineSyncPromiseRef.current === syncPromise) {
+      offlineSyncPromiseRef.current = null;
     }
   }, [user]);
 
@@ -334,9 +343,15 @@ export function Dashboard() {
     registerUndo({
       label,
       undo: async () => {
-        removeOfflineDrafts(user.id, items.map(item => item.id));
-        rollbackOptimisticExpenses(items.map(item => item.id));
+        const itemIds = items.map(item => item.id);
+        removeOfflineDrafts(user.id, itemIds);
+        rollbackOptimisticExpenses(itemIds);
         refreshOfflineDrafts();
+        const activeSync = offlineSyncPromiseRef.current;
+        if (activeSync) await activeSync;
+        if (typeof navigator !== 'undefined' && navigator.onLine) {
+          await Promise.all(itemIds.map(id => deleteExpenseIfExists(user.id, id)));
+        }
       },
     });
     setSyncStatus(typeof navigator !== 'undefined' && navigator.onLine ? 'queued' : 'offline');

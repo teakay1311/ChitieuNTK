@@ -32,6 +32,11 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useUndo } from '../contexts/UndoContext';
 import { areInsightsEnabled, setInsightsEnabledPreference } from '../lib/insights';
+import {
+  getOfflineDrafts,
+  OFFLINE_QUEUE_EVENT,
+  replaceOfflineDraftCategory,
+} from '../lib/offlineQueue';
 
 const COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e', 
@@ -108,7 +113,14 @@ export function Settings() {
     try {
       const items = await fetchExpenses(user.id, { deleted: 'all' });
       const counts: Record<string, number> = {};
+      const knownExpenseIds = new Set<string>();
       items.forEach(item => {
+        knownExpenseIds.add(item.id);
+        if (!item.categoryId) return;
+        counts[item.categoryId] = (counts[item.categoryId] || 0) + 1;
+      });
+      getOfflineDrafts(user.id).forEach(item => {
+        if (knownExpenseIds.has(item.id)) return;
         if (!item.categoryId) return;
         counts[item.categoryId] = (counts[item.categoryId] || 0) + 1;
       });
@@ -141,11 +153,18 @@ export function Settings() {
       setDeletedExpenses(items);
       void refreshCategoryUsage();
     }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses/trash`));
+    const refreshOfflineUsage = () => {
+      void refreshCategoryUsage();
+    };
+    window.addEventListener(OFFLINE_QUEUE_EVENT, refreshOfflineUsage);
+    window.addEventListener('storage', refreshOfflineUsage);
     
     return () => {
       userUnsub();
       unsubCats();
       unsubTrash();
+      window.removeEventListener(OFFLINE_QUEUE_EVENT, refreshOfflineUsage);
+      window.removeEventListener('storage', refreshOfflineUsage);
     };
   }, [refreshCategoryUsage, user]);
 
@@ -415,6 +434,7 @@ export function Settings() {
     setCategoryBusyId(category.id);
     try {
       await mergeCategory(user.id, category.id, target.id);
+      replaceOfflineDraftCategory(user.id, category.id, target.id);
       setMergeTargets((current) => ({ ...current, [category.id]: '' }));
       await refreshCategoryUsage();
     } catch (error) {

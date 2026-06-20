@@ -79,6 +79,24 @@ export function removeOfflineDrafts(userId: string, ids: string[]) {
   return getOfflineDrafts(userId);
 }
 
+export function replaceOfflineDraftCategory(userId: string, sourceCategoryId: string, targetCategoryId: string) {
+  const now = new Date().toISOString();
+  let changed = false;
+  const drafts = readAllDrafts().map(draft => {
+    if (draft.userId !== userId || draft.categoryId !== sourceCategoryId) return draft;
+    changed = true;
+    return {
+      ...draft,
+      categoryId: targetCategoryId,
+      updatedAt: now,
+      lastError: undefined,
+    };
+  });
+
+  if (changed) writeAllDrafts(drafts);
+  return getOfflineDrafts(userId);
+}
+
 export function isNetworkLikeError(error: unknown) {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
   const message = error instanceof Error ? error.message : String(error);
