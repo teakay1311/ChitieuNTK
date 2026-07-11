@@ -6,7 +6,6 @@ import {
   createExpense,
   createExpenses,
   deleteExpense,
-  deleteExpenseIfExists,
   isCategorySelectable,
   logSupabaseError,
   OperationType,
@@ -18,27 +17,22 @@ import {
 } from '../lib/supabase';
 import { parseAmount, cn, dateToTimestamp, getSingleLineCurrencyTextClass } from '../lib/utils';
 import { getIcon, AVAILABLE_ICONS } from '../lib/icons';
-import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns';
+import { format, parseISO, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import { vi, enUS } from 'date-fns/locale';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useUndo } from '../contexts/UndoContext';
+import { useOfflineSync } from '../contexts/OfflineSyncContext';
+import { useFeedback } from '../contexts/FeedbackContext';
 import { motion, AnimatePresence } from 'motion/react';
-import {
-  enqueueOfflineDrafts,
-  getOfflineDrafts,
-  isNetworkLikeError,
-  OFFLINE_QUEUE_EVENT,
-  removeOfflineDrafts,
-  syncOfflineDrafts,
-  type OfflineExpenseDraft,
-} from '../lib/offlineQueue';
+import { isNetworkLikeError } from '../lib/offlineQueue';
 import { areInsightsEnabled, buildPersonalInsights, INSIGHTS_PREFERENCE_EVENT } from '../lib/insights';
 import { parseSmartAmount } from '../lib/amountParser';
 import { CATEGORY_MEMORY_EVENT, recordCategoryMemory } from '../lib/categoryMemory';
 import { getBestCategoryScore, scoreCategories } from '../lib/categoryScoring';
 import { looksLikeMultilineQuickEntry, parseQuickEntryLines } from '../lib/quickEntryParser';
 import { useQuickEntryShortcuts } from '../hooks/useQuickEntryShortcuts';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 const COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e',
@@ -88,6 +82,17 @@ export function Dashboard() {
   const { t, language } = useLanguage();
   const { formatPrivateCurrency } = usePrivacy();
   const { registerUndo } = useUndo();
+  const { notify } = useFeedback();
+  const {
+    status: syncStatus,
+    drafts: offlineDrafts,
+    isSyncing: offlineSyncing,
+    queueDrafts,
+    syncNow,
+    retryDraft,
+    discardDraft,
+    updateDraft,
+  } = useOfflineSync();
   const [categories, setCategories] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
   const [currentMonthExpenses, setCurrentMonthExpenses] = useState<any[]>([]);
@@ -101,11 +106,7 @@ export function Dashboard() {
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [queuedExpenses, setQueuedExpenses] = useState<any[]>([]);
   const [batchSaving, setBatchSaving] = useState(false);
-  const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'error' | 'offline' | 'queued'>('synced');
-  const [offlineDrafts, setOfflineDrafts] = useState<OfflineExpenseDraft[]>([]);
-  const [offlineSyncing, setOfflineSyncing] = useState(false);
-  const offlineSyncingRef = useRef(false);
-  const offlineSyncPromiseRef = useRef<Promise<void> | null>(null);
+  const [mutationStatus, setMutationStatus] = useState<'idle' | 'saving' | 'error'>('idle');
   const [insightsEnabled, setInsightsEnabled] = useState(() => areInsightsEnabled());
   const [categoryMemoryVersion, setCategoryMemoryVersion] = useState(0);
   const [editingExpense, setEditingExpense] = useState<any | null>(null);
@@ -149,15 +150,15 @@ export function Dashboard() {
     }, 60_000);
     return () => window.clearInterval(interval);
   }, []);
-  const { currentMonthStart, currentMonthEnd, previousMonthStart, previousMonthEnd, historyStart } = useMemo(() => {
+  const { currentMonthStartDate, currentMonthEndDate, previousMonthStartDate, previousMonthEndDate, historyStartDate } = useMemo(() => {
     const now = new Date();
     const previousMonth = subMonths(now, 1);
     return {
-      currentMonthStart: startOfMonth(now).getTime(),
-      currentMonthEnd: endOfMonth(now).getTime(),
-      previousMonthStart: startOfMonth(previousMonth).getTime(),
-      previousMonthEnd: endOfMonth(previousMonth).getTime(),
-      historyStart: startOfMonth(subMonths(now, 5)).getTime(),
+      currentMonthStartDate: format(startOfMonth(now), 'yyyy-MM-dd'),
+      currentMonthEndDate: format(endOfMonth(now), 'yyyy-MM-dd'),
+      previousMonthStartDate: format(startOfMonth(previousMonth), 'yyyy-MM-dd'),
+      previousMonthEndDate: format(endOfMonth(previousMonth), 'yyyy-MM-dd'),
+      historyStartDate: format(startOfMonth(subMonths(now, 5)), 'yyyy-MM-dd'),
     };
   }, [monthKey]);
   const monthlyTotal = useMemo(
@@ -180,6 +181,7 @@ export function Dashboard() {
     budgetRatio >= 0.9 ? 'danger' :
     budgetRatio >= 0.7 ? 'warning' :
     'normal';
+  const displaySyncStatus = mutationStatus === 'saving' ? 'saving' : mutationStatus === 'error' ? 'error' : syncStatus;
 
   const mergeRecentExpenses = (current: any[], additions: any[]) => {
     const byId = new Map<string, any>();
@@ -198,16 +200,29 @@ export function Dashboard() {
   const updateLocalExpense = (updatedExpense: any) => {
     setExpenses((current) => mergeRecentExpenses(current.filter(item => item.id !== updatedExpense.id), [updatedExpense]));
 
+    setHistoricalExpenses((current) => {
+      const withoutUpdated = current.filter(item => item.id !== updatedExpense.id);
+      const isInHistory = updatedExpense.date >= historyStartDate && updatedExpense.date <= currentMonthEndDate;
+      return isInHistory ? mergeMonthExpenses(withoutUpdated, [updatedExpense]) : withoutUpdated;
+    });
+
     setCurrentMonthExpenses((current) => {
       const withoutUpdated = current.filter(item => item.id !== updatedExpense.id);
-      const isCurrentMonth = updatedExpense.timestamp >= currentMonthStart && updatedExpense.timestamp <= currentMonthEnd;
+      const isCurrentMonth = updatedExpense.date >= currentMonthStartDate && updatedExpense.date <= currentMonthEndDate;
       return isCurrentMonth ? mergeMonthExpenses(withoutUpdated, [updatedExpense]) : withoutUpdated;
+    });
+    setPreviousMonthExpenses((current) => {
+      const withoutUpdated = current.filter(item => item.id !== updatedExpense.id);
+      const isPreviousMonth = updatedExpense.date >= previousMonthStartDate && updatedExpense.date <= previousMonthEndDate;
+      return isPreviousMonth ? mergeMonthExpenses(withoutUpdated, [updatedExpense]) : withoutUpdated;
     });
   };
 
   const removeLocalExpenses = (ids: string[]) => {
     setExpenses((current) => current.filter(item => !ids.includes(item.id)));
     setCurrentMonthExpenses((current) => current.filter(item => !ids.includes(item.id)));
+    setPreviousMonthExpenses((current) => current.filter(item => !ids.includes(item.id)));
+    setHistoricalExpenses((current) => current.filter(item => !ids.includes(item.id)));
   };
 
   const buildDraftExpense = (id = crypto.randomUUID()) => {
@@ -239,22 +254,28 @@ export function Dashboard() {
   const applyOptimisticExpenses = (items: any[]) => {
     setExpenses((current) => mergeRecentExpenses(current, items));
 
-    const currentMonthItems = items.filter(item => item.timestamp >= currentMonthStart && item.timestamp <= currentMonthEnd);
+    const currentMonthItems = items.filter(item => item.date >= currentMonthStartDate && item.date <= currentMonthEndDate);
     if (currentMonthItems.length > 0) {
       setCurrentMonthExpenses((current) => mergeMonthExpenses(current, currentMonthItems));
     }
+    const historyItems = items.filter(item => item.date >= historyStartDate && item.date <= currentMonthEndDate);
+    if (historyItems.length > 0) setHistoricalExpenses((current) => mergeMonthExpenses(current, historyItems));
+    const previousMonthItems = items.filter(item => item.date >= previousMonthStartDate && item.date <= previousMonthEndDate);
+    if (previousMonthItems.length > 0) setPreviousMonthExpenses((current) => mergeMonthExpenses(current, previousMonthItems));
   };
 
   const rollbackOptimisticExpenses = (ids: string[]) => {
     setExpenses((current) => current.filter(item => !ids.includes(item.id)));
     setCurrentMonthExpenses((current) => current.filter(item => !ids.includes(item.id)));
+    setPreviousMonthExpenses((current) => current.filter(item => !ids.includes(item.id)));
+    setHistoricalExpenses((current) => current.filter(item => !ids.includes(item.id)));
   };
 
   const getSyncLabel = () => {
-    if (syncStatus === 'saving') return t('dashboard.syncSaving');
-    if (syncStatus === 'error') return t('dashboard.syncError');
-    if (syncStatus === 'offline') return t('dashboard.syncOffline');
-    if (syncStatus === 'queued' || offlineDrafts.length > 0) return t('dashboard.syncQueued', { count: offlineDrafts.length });
+    if (displaySyncStatus === 'saving') return t('dashboard.syncSaving');
+    if (displaySyncStatus === 'error') return t('dashboard.syncError');
+    if (displaySyncStatus === 'offline') return t('dashboard.syncOffline');
+    if (displaySyncStatus === 'queued' || offlineDrafts.length > 0) return t('dashboard.syncQueued', { count: offlineDrafts.length });
     return t('dashboard.syncSynced');
   };
 
@@ -273,51 +294,6 @@ export function Dashboard() {
     return warnings.some(warning => warning !== t('dashboard.batchWarningNote') && warning !== t('dashboard.batchWarningReview'));
   });
 
-  const refreshOfflineDrafts = useCallback(() => {
-    if (!user) {
-      setOfflineDrafts([]);
-      return;
-    }
-    setOfflineDrafts(getOfflineDrafts(user.id));
-  }, [user]);
-
-  const handleSyncOfflineDrafts = useCallback(async () => {
-    if (!user || offlineSyncingRef.current) return;
-    const drafts = getOfflineDrafts(user.id);
-    if (drafts.length === 0) {
-      setOfflineDrafts([]);
-      setSyncStatus('synced');
-      return;
-    }
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setSyncStatus('offline');
-      setOfflineDrafts(drafts);
-      return;
-    }
-
-    offlineSyncingRef.current = true;
-    setOfflineSyncing(true);
-    setSyncStatus('saving');
-    const syncPromise = (async () => {
-      try {
-        const result = await syncOfflineDrafts(user.id);
-        setOfflineDrafts(result.remaining);
-        setSyncStatus(result.remaining.length > 0 ? 'error' : 'synced');
-      } catch (error) {
-        setOfflineDrafts(getOfflineDrafts(user.id));
-        setSyncStatus(isNetworkLikeError(error) ? 'offline' : 'error');
-      } finally {
-        offlineSyncingRef.current = false;
-        setOfflineSyncing(false);
-      }
-    })();
-    offlineSyncPromiseRef.current = syncPromise;
-    await syncPromise;
-    if (offlineSyncPromiseRef.current === syncPromise) {
-      offlineSyncPromiseRef.current = null;
-    }
-  }, [user]);
-
   const recordMemoryForExpenses = useCallback((items: Array<{ note?: string; categoryId?: string }>) => {
     if (!user) return;
     items.forEach(item => {
@@ -330,7 +306,7 @@ export function Dashboard() {
 
   const queueOfflineExpenses = useCallback((items: any[], label: string) => {
     if (!user) return;
-    enqueueOfflineDrafts(user.id, items.map(item => ({
+    queueDrafts(items.map(item => ({
       id: item.id,
       amount: item.amount,
       categoryId: item.categoryId,
@@ -339,30 +315,22 @@ export function Dashboard() {
       note: item.note || '',
     })));
     recordMemoryForExpenses(items);
-    refreshOfflineDrafts();
+    setMutationStatus('idle');
     registerUndo({
       label,
       undo: async () => {
         const itemIds = items.map(item => item.id);
-        removeOfflineDrafts(user.id, itemIds);
         rollbackOptimisticExpenses(itemIds);
-        refreshOfflineDrafts();
-        const activeSync = offlineSyncPromiseRef.current;
-        if (activeSync) await activeSync;
-        if (typeof navigator !== 'undefined' && navigator.onLine) {
-          await Promise.all(itemIds.map(id => deleteExpenseIfExists(user.id, id)));
-        }
+        await Promise.all(itemIds.map(id => discardDraft(id)));
       },
     });
-    setSyncStatus(typeof navigator !== 'undefined' && navigator.onLine ? 'queued' : 'offline');
-  }, [recordMemoryForExpenses, refreshOfflineDrafts, registerUndo, user]);
+  }, [discardDraft, queueDrafts, recordMemoryForExpenses, registerUndo, user]);
 
-  const handleRemoveOfflineDraft = (id: string) => {
+  const handleRemoveOfflineDraft = async (id: string) => {
     if (!user) return;
-    removeOfflineDrafts(user.id, [id]);
+    if (!confirm(t('dashboard.offlineDiscardConfirm'))) return;
     rollbackOptimisticExpenses([id]);
-    refreshOfflineDrafts();
-    setSyncStatus(getOfflineDrafts(user.id).length > 0 ? 'queued' : 'synced');
+    await discardDraft(id);
   };
 
   useEffect(() => {
@@ -381,20 +349,17 @@ export function Dashboard() {
       setBudget(profile?.monthlyBudget || 0);
     }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}`));
 
-    // Monthly total listener
-    const unsubMonthly = subscribeToExpenses(user.id, { startTimestamp: currentMonthStart, endTimestamp: currentMonthEnd }, (items) => {
-      setCurrentMonthExpenses((current) => {
+    const unsubHistorical = subscribeToExpenses(user.id, { startDate: historyStartDate, endDate: currentMonthEndDate }, (items) => {
+      setHistoricalExpenses((current) => {
         const pendingItems = current.filter(item => item.pending && !items.some(saved => saved.id === item.id));
         return mergeMonthExpenses(items, pendingItems);
       });
-    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`));
-
-    const unsubPreviousMonth = subscribeToExpenses(user.id, { startTimestamp: previousMonthStart, endTimestamp: previousMonthEnd }, (items) => {
-      setPreviousMonthExpenses(items);
-    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (previous month)`));
-
-    const unsubHistorical = subscribeToExpenses(user.id, { startTimestamp: historyStart, endTimestamp: currentMonthEnd }, (items) => {
-      setHistoricalExpenses(items);
+      setCurrentMonthExpenses((current) => {
+        const currentItems = items.filter(item => item.date >= currentMonthStartDate && item.date <= currentMonthEndDate);
+        const pendingItems = current.filter(item => item.pending && !currentItems.some(saved => saved.id === item.id));
+        return mergeMonthExpenses(currentItems, pendingItems);
+      });
+      setPreviousMonthExpenses(items.filter(item => item.date >= previousMonthStartDate && item.date <= previousMonthEndDate));
     }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (history)`));
 
     const unsubExp = subscribeToExpenses(user.id, { limit: 10 }, (items) => {
@@ -407,48 +372,10 @@ export function Dashboard() {
     return () => {
       unsubCats();
       unsubBudget();
-      unsubMonthly();
-      unsubPreviousMonth();
       unsubHistorical();
       unsubExp();
     };
-  }, [user, currentMonthStart, currentMonthEnd, previousMonthStart, previousMonthEnd, historyStart]);
-
-  useEffect(() => {
-    const updateOnlineState = () => {
-      const queuedCount = user ? getOfflineDrafts(user.id).length : offlineDrafts.length;
-      setSyncStatus(navigator.onLine ? (queuedCount > 0 ? 'queued' : 'synced') : 'offline');
-    };
-    updateOnlineState();
-    window.addEventListener('online', updateOnlineState);
-    window.addEventListener('offline', updateOnlineState);
-    return () => {
-      window.removeEventListener('online', updateOnlineState);
-      window.removeEventListener('offline', updateOnlineState);
-    };
-  }, [offlineDrafts.length, user]);
-
-  useEffect(() => {
-    refreshOfflineDrafts();
-    window.addEventListener(OFFLINE_QUEUE_EVENT, refreshOfflineDrafts);
-    window.addEventListener('storage', refreshOfflineDrafts);
-    return () => {
-      window.removeEventListener(OFFLINE_QUEUE_EVENT, refreshOfflineDrafts);
-      window.removeEventListener('storage', refreshOfflineDrafts);
-    };
-  }, [refreshOfflineDrafts]);
-
-  useEffect(() => {
-    if (!user) return;
-    const syncWhenOnline = () => {
-      void handleSyncOfflineDrafts();
-    };
-    window.addEventListener('online', syncWhenOnline);
-    if (navigator.onLine && getOfflineDrafts(user.id).length > 0) {
-      void handleSyncOfflineDrafts();
-    }
-    return () => window.removeEventListener('online', syncWhenOnline);
-  }, [handleSyncOfflineDrafts, user]);
+  }, [user, currentMonthEndDate, currentMonthStartDate, historyStartDate, previousMonthEndDate, previousMonthStartDate]);
 
   useEffect(() => {
     const updatePreference = () => setInsightsEnabled(areInsightsEnabled());
@@ -502,7 +429,7 @@ export function Dashboard() {
 
     setAmountStr('');
     setNote('');
-    setSyncStatus('saving');
+    setMutationStatus('saving');
     applyOptimisticExpenses([optimisticExpense]);
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -525,7 +452,7 @@ export function Dashboard() {
         },
       });
       recordMemoryForExpenses([optimisticExpense]);
-      setSyncStatus('synced');
+      setMutationStatus('idle');
     } catch (error) {
       if (isNetworkLikeError(error)) {
         queueOfflineExpenses([optimisticExpense], t('undo.addedExpense'));
@@ -534,9 +461,9 @@ export function Dashboard() {
       rollbackOptimisticExpenses([optimisticExpense.id]);
       setAmountStr((current) => current || previousAmountStr);
       setNote((current) => current || previousNote);
-      setSyncStatus('error');
+      setMutationStatus('error');
       console.error('Failed to save expense:', error);
-      alert(t('common.error'));
+      notify(t('common.error'), 'error');
     }
   };
 
@@ -649,7 +576,7 @@ export function Dashboard() {
   const handleSaveBatch = async () => {
     if (!user || queuedExpenses.length === 0 || batchSaving) return;
     if (hasInvalidQueuedExpense) {
-      alert(t('dashboard.batchFixRequired'));
+      notify(t('dashboard.batchFixRequired'), 'error');
       return;
     }
 
@@ -660,7 +587,7 @@ export function Dashboard() {
     }));
     setBatchSaving(true);
     setQueuedExpenses([]);
-    setSyncStatus('saving');
+    setMutationStatus('saving');
     applyOptimisticExpenses(itemsToSave);
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -685,7 +612,7 @@ export function Dashboard() {
         },
       });
       recordMemoryForExpenses(itemsToSave);
-      setSyncStatus('synced');
+      setMutationStatus('idle');
     } catch (error) {
       if (isNetworkLikeError(error)) {
         queueOfflineExpenses(itemsToSave, t('undo.addedBatch', { count: itemsToSave.length }));
@@ -693,9 +620,9 @@ export function Dashboard() {
       }
       rollbackOptimisticExpenses(itemsToSave.map(item => item.id));
       setQueuedExpenses((current) => [...itemsToSave, ...current]);
-      setSyncStatus('error');
+      setMutationStatus('error');
       console.error('Failed to save batch expenses:', error);
-      alert(t('common.error'));
+      notify(t('common.error'), 'error');
     } finally {
       setBatchSaving(false);
     }
@@ -712,6 +639,7 @@ export function Dashboard() {
   };
 
   const startEditingExpense = (expense: any) => {
+    captureEditTrigger();
     setEditingExpense(expense);
     setEditAmountStr(new Intl.NumberFormat('vi-VN').format(expense.amount));
     setEditDate(expense.date);
@@ -726,6 +654,7 @@ export function Dashboard() {
     setEditCategory('');
     setEditNote('');
   };
+  const { dialogRef: editDialogRef, captureTrigger: captureEditTrigger } = useDialogFocus(Boolean(editingExpense), cancelEditingExpense);
 
   const handleUpdateExpense = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -746,7 +675,7 @@ export function Dashboard() {
     };
 
     setSavingEdit(true);
-    setSyncStatus('saving');
+    setMutationStatus('saving');
     updateLocalExpense(optimisticExpense);
 
     try {
@@ -770,13 +699,13 @@ export function Dashboard() {
           });
         },
       });
-      setSyncStatus('synced');
+      setMutationStatus('idle');
       cancelEditingExpense();
     } catch (error) {
       updateLocalExpense(previousExpense);
-      setSyncStatus('error');
+      setMutationStatus('error');
       console.error('Failed to update expense:', error);
-      alert(t('common.error'));
+      notify(t('common.error'), 'error');
     } finally {
       setSavingEdit(false);
     }
@@ -786,7 +715,7 @@ export function Dashboard() {
     if (!user) return;
     if (confirm(t('dashboard.deleteConfirm'))) {
       try {
-         setSyncStatus('saving');
+         setMutationStatus('saving');
          removeLocalExpenses([expense.id]);
          await deleteExpense(user.id, expense.id);
          registerUndo({
@@ -795,10 +724,10 @@ export function Dashboard() {
              await restoreExpense(user.id, expense.id);
            },
          });
-         setSyncStatus('synced');
+         setMutationStatus('idle');
       } catch (error) {
          updateLocalExpense(expense);
-         setSyncStatus('error');
+         setMutationStatus('error');
          logSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
       }
     }
@@ -967,17 +896,17 @@ export function Dashboard() {
         <div className="flex items-center space-x-3">
           <div className={cn(
             "glass-card px-4 py-2 rounded-2xl flex items-center space-x-2 border",
-            syncStatus === 'error' ? "border-rose-200 text-rose-600" :
-            syncStatus === 'offline' ? "border-amber-200 text-amber-600" :
-            syncStatus === 'queued' || offlineDrafts.length > 0 ? "border-sky-200 text-sky-600" :
+            displaySyncStatus === 'error' ? "border-rose-200 text-rose-600" :
+            displaySyncStatus === 'offline' ? "border-amber-200 text-amber-600" :
+            displaySyncStatus === 'queued' || offlineDrafts.length > 0 ? "border-sky-200 text-sky-600" :
             "border-primary/10 text-gray-700 dark:text-gray-300"
           )}>
             <span className={cn(
               "w-2 h-2 rounded-full",
-              syncStatus === 'saving' ? "bg-amber-500 animate-pulse" :
-              syncStatus === 'error' ? "bg-rose-500" :
-              syncStatus === 'offline' ? "bg-amber-500" :
-              syncStatus === 'queued' || offlineDrafts.length > 0 ? "bg-sky-500 animate-pulse" :
+              displaySyncStatus === 'saving' ? "bg-amber-500 animate-pulse" :
+              displaySyncStatus === 'error' ? "bg-rose-500" :
+              displaySyncStatus === 'offline' ? "bg-amber-500" :
+              displaySyncStatus === 'queued' || offlineDrafts.length > 0 ? "bg-sky-500 animate-pulse" :
               "bg-primary animate-pulse"
             )}></span>
             <span className="text-sm font-bold">{getSyncLabel()}</span>
@@ -1003,7 +932,7 @@ export function Dashboard() {
             </div>
             <button
               type="button"
-              onClick={() => void handleSyncOfflineDrafts()}
+              onClick={() => void syncNow()}
               disabled={offlineSyncing || (typeof navigator !== 'undefined' && !navigator.onLine)}
               className="rounded-2xl bg-primary px-5 py-3 text-xs font-black uppercase tracking-widest text-primary-foreground disabled:opacity-50"
             >
@@ -1028,13 +957,38 @@ export function Dashboard() {
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveOfflineDraft(draft.id)}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20"
-                  >
-                    {getIcon('Trash2', 15)}
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {draft.lastError && (
+                      <>
+                        <select
+                          aria-label={t('dashboard.offlineChooseCategory')}
+                          value={activeCategories.some(category => category.id === draft.categoryId) ? draft.categoryId : ''}
+                          onChange={(event) => updateDraft(draft.id, { categoryId: event.target.value })}
+                          className="max-w-28 rounded-lg border border-gray-200 bg-white px-2 py-1 text-[10px] font-bold text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+                        >
+                          <option value="">{t('dashboard.offlineChooseCategory')}</option>
+                          {activeCategories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
+                        </select>
+                        <button
+                          type="button"
+                          aria-label={t('dashboard.offlineRetry')}
+                          onClick={() => void retryDraft(draft.id)}
+                          disabled={offlineSyncing || !activeCategories.some(category => category.id === draft.categoryId)}
+                          className="flex h-8 items-center justify-center rounded-xl px-2 text-[10px] font-black text-primary hover:bg-primary/10 disabled:opacity-50"
+                        >
+                          {t('dashboard.offlineRetry')}
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={t('common.delete')}
+                      onClick={() => void handleRemoveOfflineDraft(draft.id)}
+                      className="flex h-8 w-8 items-center justify-center rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20"
+                    >
+                      {getIcon('Trash2', 15)}
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -1320,6 +1274,7 @@ export function Dashboard() {
 
                 <div className="hidden overflow-x-auto rounded-2xl border border-gray-200 bg-white/80 dark:border-gray-700 dark:bg-gray-950/50 md:block">
                   <table className="w-full min-w-[860px] table-fixed border-collapse">
+                    <caption className="sr-only">{t('dashboard.batchQueueTitle')}</caption>
                     <thead>
                       <tr className="border-b border-gray-200 bg-gray-50/90 text-left text-[10px] font-black uppercase tracking-widest text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
                         <th className="w-[150px] px-3 py-3">{t('dashboard.batchAmount')}</th>
@@ -1636,7 +1591,7 @@ export function Dashboard() {
                       <div className="min-w-0 flex-1">
                         <p className="font-bold text-gray-900 dark:text-white truncate">{cat?.name || t('dashboard.unknownCategory')}</p>
                         <div className="flex items-center text-[10px] uppercase tracking-wider font-bold text-gray-400 dark:text-gray-200 gap-2 overflow-hidden">
-                          <span className="shrink-0">{format(expense.timestamp, 'dd MMM yyyy', { locale: currentLocale })}</span>
+                          <span className="shrink-0">{format(parseISO(expense.date), 'dd MMM yyyy', { locale: currentLocale })}</span>
                           {expense.note && (
                             <>
                               <span className="shrink-0">•</span>
@@ -1648,12 +1603,14 @@ export function Dashboard() {
                       <div className="row-span-2 col-start-3 row-start-1 flex shrink-0 items-center gap-0.5">
                       <button
                         onClick={() => startEditingExpense(expense)}
+                        aria-label={t('common.edit')}
                         className="w-9 h-9 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-primary p-1.5 rounded-xl hover:bg-primary/10 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all focus:opacity-100"
                       >
                         {getIcon('Pencil')}
                       </button>
                       <button
                         onClick={() => handleDelete(expense)}
+                        aria-label={t('common.delete')}
                         className="w-9 h-9 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-red-500 dark:hover:text-red-400 p-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/30 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all focus:opacity-100"
                       >
                         {getIcon('Trash2')}
@@ -1676,15 +1633,19 @@ export function Dashboard() {
           exit={{ opacity: 0 }}
         >
           <motion.form
+            ref={editDialogRef}
             onSubmit={handleUpdateExpense}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dashboard-edit-expense-title"
             initial={{ opacity: 0, y: 20, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.98 }}
             className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-gray-900 p-5 sm:p-6 shadow-2xl border border-gray-200 dark:border-gray-700 space-y-4"
           >
             <div className="flex items-center justify-between gap-4">
-              <h3 className="text-xl font-black text-gray-900 dark:text-white">{t('dashboard.editTransaction')}</h3>
-              <button type="button" onClick={cancelEditingExpense} className="w-9 h-9 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center">
+              <h3 id="dashboard-edit-expense-title" className="text-xl font-black text-gray-900 dark:text-white">{t('dashboard.editTransaction')}</h3>
+              <button type="button" aria-label={t('common.cancel')} onClick={cancelEditingExpense} className="w-9 h-9 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center">
                 {getIcon('X')}
               </button>
             </div>
@@ -1694,6 +1655,7 @@ export function Dashboard() {
               <input
                 type="text"
                 required
+                autoFocus
                 value={editAmountStr}
                 onChange={(e) => handleAmountChange(e, setEditAmountStr)}
                 className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-base sm:text-sm font-bold"

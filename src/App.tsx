@@ -1,10 +1,13 @@
 import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { PrivacyProvider } from './contexts/PrivacyContext';
 import { UndoProvider } from './contexts/UndoContext';
+import { OfflineSyncProvider } from './contexts/OfflineSyncContext';
+import { FeedbackProvider } from './contexts/FeedbackContext';
 import { AppLayout } from './components/layout/AppLayout';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
@@ -80,11 +83,17 @@ export default function App() {
       <LanguageProvider>
         <PrivacyProvider>
           <AuthProvider>
-            <UndoProvider>
-              <BrowserRouter>
-                <AppRoutes />
-              </BrowserRouter>
-            </UndoProvider>
+            <OfflineSyncProvider>
+              <FeedbackProvider>
+                <UndoProvider>
+                  <MotionConfig reducedMotion="user">
+                    <BrowserRouter>
+                      <AppRoutes />
+                    </BrowserRouter>
+                  </MotionConfig>
+                </UndoProvider>
+              </FeedbackProvider>
+            </OfflineSyncProvider>
           </AuthProvider>
         </PrivacyProvider>
       </LanguageProvider>

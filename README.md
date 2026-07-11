@@ -15,9 +15,25 @@ This contains everything you need to run your app locally.
    `npm install`
 2. Copy `.env.example` to `.env.local`.
 3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_APP_URL` in `.env.local`.
-4. Run `supabase-schema.sql` once in the Supabase SQL editor to create the app tables and RLS policies.
+4. Run `supabase-schema.sql` in the Supabase SQL editor to create or safely upgrade the app tables, indexes, RLS policies, and transactional RPCs.
 5. Run the app:
    `npm run dev`
+
+## Database upgrade safety
+
+`supabase-schema.sql` is idempotent. For an existing project, export a backup first, then run the complete file once in the Supabase SQL Editor before deploying the frontend. The upgrade only adds schema, indexes, import metadata, and RPCs; it does not modify or delete existing expenses or categories.
+
+The app uses these RPCs for atomic operations: account bootstrap, category merge, CSV preview/commit, and category usage aggregation. A frontend deployed before the SQL upgrade cannot use those new flows safely.
+
+## Checks
+
+Run these before deployment:
+
+```bash
+npm run lint
+npm run test
+npm run build
+```
 
 ## Supabase Auth Redirects
 

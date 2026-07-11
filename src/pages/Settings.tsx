@@ -3,9 +3,10 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import {
   createCategory,
-  createExpenses,
+  commitExpenseImport,
   deleteExpense,
   deleteCategory,
+  fetchCategoryUsage,
   fetchExpenses,
   isCategoryInUseError,
   isCategorySelectable,
@@ -15,13 +16,16 @@ import {
   permanentlyDeleteExpense,
   permanentlyDeleteExpenses,
   restoreExpense,
+  restoreStarterCategories,
   runSystemChecks,
   type SystemCheckResult,
+  type ExpenseImportPreview as ExpenseImportConflictPreview,
   subscribeToCategories,
   subscribeToDeletedExpenses,
   subscribeToProfile,
   updateCategoryState,
   updateMonthlyBudget,
+  previewExpenseImport,
 } from '../lib/supabase';
 import { getIcon, AVAILABLE_ICONS } from '../lib/icons';
 import { cn, parseAmount, parseFlexibleDate, dateToTimestamp } from '../lib/utils';
@@ -31,6 +35,7 @@ import Papa from 'papaparse';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useUndo } from '../contexts/UndoContext';
+import { useFeedback } from '../contexts/FeedbackContext';
 import { areInsightsEnabled, setInsightsEnabledPreference } from '../lib/insights';
 import {
   getOfflineDrafts,
@@ -43,6 +48,7 @@ const COLORS = [
   '#10b981', '#06b6d4', '#0ea5e9', '#3b82f6', '#6366f1', '#8b5cf6', 
   '#a855f7', '#d946ef', '#ec4899', '#f43f5e', '#64748b'
 ];
+const STARTER_CATEGORY_NAMES = ['Ăn uống', 'Di chuyển', 'Mua sắm', 'Hóa đơn', 'Giải trí', 'Khác'];
 
 type ParsedImportRow = {
   rowNumber: number;
@@ -55,6 +61,25 @@ type ParsedImportRow = {
 type ImportPreview = {
   valid: ParsedImportRow[];
   invalid: Array<{ rowNumber: number; reason: string }>;
+  fileName: string;
+  contentHash: string;
+  operationId: string;
+  rows: Array<ParsedImportRow & { timestamp: number; rowFingerprint: string }>;
+  conflicts: ExpenseImportConflictPreview | null;
+};
+
+const normalizeImportText = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+
+const createImportRowFingerprint = (row: ParsedImportRow) => [
+  row.date,
+  row.amount,
+  normalizeImportText(row.categoryName),
+  normalizeImportText(row.note),
+].join('\u001f');
+
+const hashCsvFile = async (file: File) => {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 };
 
 type SettingsSection = 'appearance' | 'finance' | 'categories' | 'data' | 'trash' | 'system';
@@ -64,6 +89,7 @@ export function Settings() {
   const { t } = useLanguage();
   const { formatPrivateCurrency } = usePrivacy();
   const { registerUndo } = useUndo();
+  const { notify } = useFeedback();
   const { theme, setTheme, accentColor, setAccentColor } = useTheme();
   const [categories, setCategories] = useState<any[]>([]);
   const [deletedExpenses, setDeletedExpenses] = useState<any[]>([]);
@@ -82,8 +108,12 @@ export function Settings() {
   const [submitting, setSubmitting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
+  const [showImportConflict, setShowImportConflict] = useState(false);
+  const [importMessage, setImportMessage] = useState('');
   const [systemChecks, setSystemChecks] = useState<SystemCheckResult[]>([]);
   const [checkingSystem, setCheckingSystem] = useState(false);
+  const [restoringStarterCategories, setRestoringStarterCategories] = useState(false);
+  const [starterRestoreMessage, setStarterRestoreMessage] = useState('');
   const [trashBusy, setTrashBusy] = useState(false);
   const [activeSection, setActiveSection] = useState<SettingsSection>('appearance');
   
@@ -111,16 +141,11 @@ export function Settings() {
       return;
     }
     try {
-      const items = await fetchExpenses(user.id, { deleted: 'all' });
-      const counts: Record<string, number> = {};
-      const knownExpenseIds = new Set<string>();
-      items.forEach(item => {
-        knownExpenseIds.add(item.id);
-        if (!item.categoryId) return;
-        counts[item.categoryId] = (counts[item.categoryId] || 0) + 1;
-      });
+      const counts = await fetchCategoryUsage(user.id);
+      const knownDraftIds = new Set<string>();
       getOfflineDrafts(user.id).forEach(item => {
-        if (knownExpenseIds.has(item.id)) return;
+        if (knownDraftIds.has(item.id)) return;
+        knownDraftIds.add(item.id);
         if (!item.categoryId) return;
         counts[item.categoryId] = (counts[item.categoryId] || 0) + 1;
       });
@@ -215,7 +240,7 @@ export function Settings() {
     }
   };
 
-  const parseCsvRows = (rows: any[]): ImportPreview => {
+  const parseCsvRows = (rows: any[]) => {
     const valid: ParsedImportRow[] = [];
     const invalid: Array<{ rowNumber: number; reason: string }> = [];
     const headers = {
@@ -279,56 +304,72 @@ export function Settings() {
     
     setImporting(true);
     setImportPreview(null);
+    setShowImportConflict(false);
+    setImportMessage('');
     Papa.parse(file, {
       header: true,
       skipEmptyLines: true,
       complete: (results) => {
-        setImportPreview(parseCsvRows(results.data as any[]));
-        setImporting(false);
+        void (async () => {
+          try {
+            const parsed = parseCsvRows(results.data as any[]);
+            const rows = parsed.valid.map(row => ({
+              ...row,
+              timestamp: dateToTimestamp(row.date, '12:00:00'),
+              rowFingerprint: createImportRowFingerprint(row),
+            }));
+            const contentHash = await hashCsvFile(file);
+            const conflicts = rows.length > 0 ? await previewExpenseImport(contentHash, rows) : null;
+            setImportPreview({
+              ...parsed,
+              fileName: file.name,
+              contentHash,
+              operationId: crypto.randomUUID(),
+              rows,
+              conflicts,
+            });
+          } catch (error) {
+            console.error('Failed to preview CSV import:', error);
+            setImportMessage(t('settings.importError'));
+          } finally {
+            setImporting(false);
+          }
+        })();
       },
       error: (error) => {
-        alert(t('settings.importReadError') + ': ' + error.message);
+        setImportMessage(`${t('settings.importReadError')}: ${error.message}`);
         setImporting(false);
       }
     });
   };
 
-  const handleConfirmImport = async () => {
+  const handleConfirmImport = async (resolution?: 'import_all' | 'skip_duplicates') => {
     if (!user || !importPreview || importPreview.valid.length === 0) return;
+
+    if (importPreview.conflicts?.requiresConfirmation && !resolution) {
+      setShowImportConflict(true);
+      return;
+    }
 
     setImporting(true);
     try {
-      const knownCategories = [...categories];
-      const expensesToCreate = [];
-
-      for (const row of importPreview.valid) {
-        let category = knownCategories.find(c => isCategorySelectable(c) && c.name.toLowerCase() === row.categoryName.toLowerCase());
-        if (!category) {
-          category = await createCategory(user.id, {
-            name: row.categoryName,
-            icon: AVAILABLE_ICONS[0],
-            color: COLORS[0],
-          });
-          knownCategories.push(category);
-        }
-
-        expensesToCreate.push({
-          id: crypto.randomUUID(),
-          amount: row.amount,
-          categoryId: category.id,
-          date: row.date,
-          timestamp: dateToTimestamp(row.date, '12:00:00'),
-          note: row.note,
-        });
-      }
-
-      await createExpenses(user.id, expensesToCreate);
-      alert(t('settings.importResult', { count: importPreview.valid.length, skipped: importPreview.invalid.length }));
+      const result = await commitExpenseImport(
+        importPreview.operationId,
+        importPreview.contentHash,
+        importPreview.fileName,
+        importPreview.rows,
+        resolution || 'import_all'
+      );
+      setImportMessage(t('settings.importResult', {
+        count: result.insertedCount,
+        skipped: importPreview.invalid.length + result.skippedCount,
+      }));
       setImportPreview(null);
+      setShowImportConflict(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (error) {
       console.error(error);
-      alert(t('settings.importError'));
+      setImportMessage(t('settings.importError'));
     } finally {
       setImporting(false);
     }
@@ -336,6 +377,7 @@ export function Settings() {
 
   const handleCancelImport = () => {
     setImportPreview(null);
+    setShowImportConflict(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -348,6 +390,28 @@ export function Settings() {
       setSystemChecks(results);
     } finally {
       setCheckingSystem(false);
+    }
+  };
+
+  const handleRestoreStarterCategories = async () => {
+    if (!user) return;
+    const existingNames = new Set(categories.map(category => normalizeImportText(String(category.name || ''))));
+    const missing = STARTER_CATEGORY_NAMES.filter(name => !existingNames.has(normalizeImportText(name)));
+    if (missing.length === 0) {
+      setStarterRestoreMessage(t('settings.starterCategoriesComplete'));
+      return;
+    }
+    if (!confirm(t('settings.restoreStarterCategoriesConfirm', { categories: missing.join(', ') }))) return;
+
+    setRestoringStarterCategories(true);
+    try {
+      const inserted = await restoreStarterCategories();
+      setStarterRestoreMessage(t('settings.restoreStarterCategoriesResult', { count: inserted }));
+    } catch (error) {
+      logSupabaseError(error, OperationType.CREATE, `users/${user.id}/categories/starter`);
+      setStarterRestoreMessage(t('common.error'));
+    } finally {
+      setRestoringStarterCategories(false);
     }
   };
 
@@ -377,7 +441,7 @@ export function Settings() {
     if (!user) return;
     const usageCount = categoryUsage[category.id] || 0;
     if (usageCount > 0) {
-      alert(t('settings.deleteCategoryBlocked', { count: usageCount }));
+      notify(t('settings.deleteCategoryBlocked', { count: usageCount }), 'error');
       return;
     }
 
@@ -388,7 +452,7 @@ export function Settings() {
       } catch (error) {
         if (isCategoryInUseError(error)) {
           setCategoryUsage((current) => ({ ...current, [category.id]: error.count }));
-          alert(t('settings.deleteCategoryBlocked', { count: error.count }));
+          notify(t('settings.deleteCategoryBlocked', { count: error.count }), 'error');
         } else {
           logSupabaseError(error, OperationType.DELETE, `users/${user.id}/categories/${category.id}`);
         }
@@ -905,6 +969,12 @@ export function Settings() {
           </label>
         </div>
 
+        {importMessage && (
+          <p role="status" className="rounded-2xl border border-gray-200 bg-white/70 px-4 py-3 text-sm font-bold text-gray-700 dark:border-gray-700 dark:bg-gray-950/50 dark:text-gray-200">
+            {importMessage}
+          </p>
+        )}
+
         {importPreview && (
           <div className="rounded-3xl border border-primary/20 bg-primary/5 p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -932,6 +1002,45 @@ export function Settings() {
                 </button>
               </div>
             </div>
+
+            {showImportConflict && importPreview.conflicts && (
+              <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
+                <p className="text-sm font-black text-amber-900 dark:text-amber-200">{t('settings.importDuplicateTitle')}</p>
+                <p className="mt-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+                  {t('settings.importDuplicateSummary', {
+                    sameFile: importPreview.conflicts.sameFile ? '✓' : '—',
+                    existing: importPreview.conflicts.existingDuplicateCount,
+                    withinFile: importPreview.conflicts.fileDuplicateCount,
+                  })}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmImport('import_all')}
+                    disabled={importing}
+                    className="rounded-xl bg-primary px-4 py-2 text-xs font-black text-primary-foreground disabled:opacity-50"
+                  >
+                    {t('settings.importAll')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmImport('skip_duplicates')}
+                    disabled={importing}
+                    className="rounded-xl border border-amber-300 bg-white px-4 py-2 text-xs font-black text-amber-900 disabled:opacity-50 dark:border-amber-800 dark:bg-gray-950 dark:text-amber-200"
+                  >
+                    {t('settings.importSkipDuplicates')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCancelImport}
+                    disabled={importing}
+                    className="rounded-xl px-4 py-2 text-xs font-black text-gray-600 disabled:opacity-50 dark:text-gray-300"
+                  >
+                    {t('common.cancel')}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {importPreview.invalid.length > 0 && (
               <div className="rounded-2xl bg-white/70 dark:bg-gray-950/50 border border-gray-200 dark:border-gray-700 p-3">
@@ -1045,6 +1154,22 @@ export function Settings() {
           </button>
         </div>
         <p className="text-gray-500 dark:text-gray-300 font-medium">{t('settings.systemCheckSubtitle')}</p>
+
+        <div className="rounded-2xl border border-gray-200 bg-white/70 p-4 dark:border-gray-700 dark:bg-gray-950/40">
+          <p className="text-sm font-black text-gray-900 dark:text-white">{t('settings.restoreStarterCategories')}</p>
+          <p className="mt-1 text-xs font-bold text-gray-500 dark:text-gray-300">{t('settings.restoreStarterCategoriesDesc')}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void handleRestoreStarterCategories()}
+              disabled={restoringStarterCategories}
+              className="rounded-xl border border-primary/30 px-4 py-2 text-xs font-black text-primary hover:bg-primary/5 disabled:opacity-50"
+            >
+              {restoringStarterCategories ? t('settings.saving') : t('settings.restoreStarterCategories')}
+            </button>
+            {starterRestoreMessage && <span role="status" className="text-xs font-bold text-gray-600 dark:text-gray-300">{starterRestoreMessage}</span>}
+          </div>
+        </div>
 
         {systemChecks.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

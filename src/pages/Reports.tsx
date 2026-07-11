@@ -21,6 +21,9 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useUndo } from '../contexts/UndoContext';
+import { useFeedback } from '../contexts/FeedbackContext';
+import { isValidDateRange } from '../lib/analytics';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 type FilterType = 'month' | 'last_month' | 'year' | 'custom';
 type ChartType = 'area' | 'pie' | 'bar' | 'table';
@@ -86,7 +89,11 @@ export function Reports() {
   const { privacyMode, formatPrivateCurrency } = usePrivacy();
   const { actualTheme } = useTheme();
   const { registerUndo } = useUndo();
+  const { notify } = useFeedback();
   const tickColor = actualTheme === 'dark' ? '#e5e7eb' : '#111827';
+  const chartTooltipStyle = actualTheme === 'dark'
+    ? { borderRadius: '16px', border: '1px solid #374151', backgroundColor: 'rgba(17, 24, 39, 0.96)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.35)', color: '#f9fafb' }
+    : { borderRadius: '16px', border: 'none', backgroundColor: 'rgba(255, 255, 255, 0.94)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)', color: '#1e293b' };
   const [categories, setCategories] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
 
@@ -120,6 +127,7 @@ export function Reports() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
+  const dateRangeIsValid = useMemo(() => isValidDateRange({ startDate, endDate }), [endDate, startDate]);
 
   const currentLocale = language === 'vi' ? vi : enUS;
   const activeCategories = useMemo(() => categories.filter(isCategorySelectable), [categories]);
@@ -159,27 +167,17 @@ export function Reports() {
 
   useEffect(() => {
     if (!user) return;
-    if (!startDate || !endDate) {
-      setExpenses([]);
-      return;
-    }
-
-    const startTimestamp = new Date(`${startDate}T00:00:00`).getTime();
-    const endTimestamp = new Date(`${endDate}T23:59:59.999`).getTime();
-    if (Number.isNaN(startTimestamp) || Number.isNaN(endTimestamp)) {
-      setExpenses([]);
-      return;
-    }
+    if (!dateRangeIsValid) return;
 
     const unsubscribe = subscribeToExpenses(
       user.id,
-      { startTimestamp, endTimestamp },
+      { startDate, endDate },
       setExpenses,
       (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (filter)`)
     );
 
     return () => unsubscribe();
-  }, [user, startDate, endDate]);
+  }, [dateRangeIsValid, user, startDate, endDate]);
 
   const filteredExpenses = useMemo(() => {
     return filterReportExpenses(expenses, categories, searchTerm, categoryFilter, minAmount, maxAmount);
@@ -288,6 +286,7 @@ export function Reports() {
   };
 
   const startEditingExpense = (expense: any) => {
+    captureEditTrigger();
     setEditingExpense(expense);
     setEditAmountStr(new Intl.NumberFormat('vi-VN').format(expense.amount));
     setEditDate(expense.date);
@@ -303,6 +302,7 @@ export function Reports() {
     setEditCategory('');
     setEditNote('');
   };
+  const { dialogRef: editDialogRef, captureTrigger: captureEditTrigger } = useDialogFocus(Boolean(editingExpense), cancelEditingExpense);
 
   const handleEditAmountChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value;
@@ -364,7 +364,7 @@ export function Reports() {
     } catch (error) {
       upsertLocalExpense(previousExpense);
       logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/expenses/${editingExpense.id}`);
-      alert(t('common.error'));
+      notify(t('common.error'), 'error');
     } finally {
       setSavingEdit(false);
     }
@@ -388,7 +388,7 @@ export function Reports() {
     } catch (error) {
       upsertLocalExpense(expense);
       logSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
-      alert(t('common.error'));
+      notify(t('common.error'), 'error');
       return false;
     } finally {
       setDeletingExpenseId(null);
@@ -544,7 +544,7 @@ export function Reports() {
           <AnimatePresence>
             {showFilterDropdown && (
               <>
-                 <div className="fixed inset-0 z-40 bg-black/5 md:bg-transparent" onClick={() => setShowFilterDropdown(false)} />
+                 <button type="button" aria-label={t('common.cancel')} className="fixed inset-0 z-40 bg-black/5 md:bg-transparent" onClick={() => setShowFilterDropdown(false)} />
                  <motion.div
                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
                    animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -592,6 +592,7 @@ export function Reports() {
                                  type="date"
                                  value={startDate}
                                  onChange={(e) => setStartDate(e.target.value)}
+                                 aria-invalid={!dateRangeIsValid}
                                  className="block w-full max-w-full appearance-none min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-base sm:text-sm focus:ring-blue-500 focus:border-blue-500"
                                />
                             </div>
@@ -601,9 +602,11 @@ export function Reports() {
                                  type="date"
                                  value={endDate}
                                  onChange={(e) => setEndDate(e.target.value)}
+                                 aria-invalid={!dateRangeIsValid}
                                  className="block w-full max-w-full appearance-none min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-base sm:text-sm focus:ring-blue-500 focus:border-blue-500"
                                />
                             </div>
+                            {!dateRangeIsValid && <p role="alert" className="text-xs font-bold text-rose-500">{t('reports.invalidDateRange')}</p>}
                           </div>
                         )}
                       </div>
@@ -786,7 +789,13 @@ export function Reports() {
               transition={{ duration: 0.3 }}
               className="w-full flex-col flex min-h-[320px] sm:min-h-[400px]"
             >
-              {activeChart === 'area' && (
+              {privacyMode && activeChart !== 'table' && (
+                <div className="flex min-h-[280px] w-full items-center justify-center rounded-3xl border-2 border-dashed border-gray-200 p-8 text-center text-sm font-bold text-gray-500 dark:border-gray-700 dark:text-gray-300">
+                  {t('privacy.chartsHidden')}
+                </div>
+              )}
+
+              {!privacyMode && activeChart === 'area' && (
                  <>
                    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
                      <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.trendTitle')}</h3>
@@ -834,7 +843,7 @@ export function Reports() {
                            />
                            <Tooltip
                              cursor={{ stroke: '#64748b', strokeWidth: 1.5, strokeDasharray: '4 4' }}
-                             contentStyle={{ borderRadius: '16px', border: 'none', backgroundColor: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)' }}
+                             contentStyle={chartTooltipStyle}
                              formatter={(value: number) => [formatPrivateCurrency(value), t('reports.expense')]}
                              labelStyle={{ fontWeight: 800, marginBottom: '6px', color: '#1e293b' }}
                            />
@@ -859,7 +868,7 @@ export function Reports() {
                  </>
               )}
 
-              {activeChart === 'pie' && (
+              {!privacyMode && activeChart === 'pie' && (
                  <>
                    <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-8 w-full text-left">{t('reports.distributionTitle')}</h3>
                    {categoryTotals.length > 0 ? (
@@ -883,7 +892,7 @@ export function Reports() {
                            </Pie>
                            <Tooltip
                              formatter={(value: number) => formatPrivateCurrency(value)}
-                             contentStyle={{ borderRadius: '16px', border: 'none', backgroundColor: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)' }}
+                             contentStyle={chartTooltipStyle}
                            />
                          </PieChart>
                        </ResponsiveContainer>
@@ -905,7 +914,7 @@ export function Reports() {
                  </>
               )}
 
-              {activeChart === 'bar' && (
+              {!privacyMode && activeChart === 'bar' && (
                  <>
                    <div className="mb-8">
                      <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.barChartTitle')}</h3>
@@ -937,7 +946,7 @@ export function Reports() {
                            />
                            <Tooltip
                              cursor={{ stroke: '#64748b', strokeWidth: 1.5, strokeDasharray: '4 4' }}
-                             contentStyle={{ borderRadius: '16px', border: 'none', backgroundColor: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)' }}
+                             contentStyle={chartTooltipStyle}
                              formatter={(value: number) => [formatPrivateCurrency(value), t('reports.expense')]}
                            />
                            <Bar
@@ -1051,6 +1060,7 @@ export function Reports() {
 
                     <div className="hidden overflow-x-auto rounded-2xl border border-gray-200 dark:border-gray-700 md:block">
                       <table className="w-full min-w-[860px] table-fixed border-collapse bg-white/70 dark:bg-gray-950/40">
+                        <caption className="sr-only">{t('reports.tableTitle')}</caption>
                         <thead>
                           <tr className="border-b border-gray-200 bg-gray-50/90 text-left text-[10px] font-black uppercase tracking-widest text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
                             <th className="w-[120px] px-4 py-3">{t('reports.tableDate')}</th>
@@ -1206,6 +1216,7 @@ export function Reports() {
               onClick={cancelEditingExpense}
             />
             <motion.form
+              ref={editDialogRef}
               onSubmit={handleUpdateExpense}
               initial={{ opacity: 0, y: 20, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -1236,6 +1247,7 @@ export function Reports() {
                   type="text"
                   inputMode="numeric"
                   required
+                  autoFocus
                   value={editAmountStr}
                   onChange={handleEditAmountChange}
                   className="block w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base sm:text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"

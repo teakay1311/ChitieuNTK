@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { createExpense } = vi.hoisted(() => ({ createExpense: vi.fn() }));
+
+vi.mock('./supabase', () => ({ createExpense }));
+
+import {
+  enqueueOfflineDrafts,
+  getOfflineDrafts,
+  removeOfflineDrafts,
+  syncOfflineDrafts,
+  updateOfflineDraft,
+} from './offlineQueue';
+
+const USER_ID = 'user-1';
+const DRAFT = {
+  id: 'expense-1',
+  amount: 50_000,
+  categoryId: 'category-1',
+  date: '2026-07-11',
+  timestamp: 1_783_702_800_000,
+  note: 'cà phê',
+};
+
+describe('offline expense queue', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    createExpense.mockReset();
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+  });
+
+  it('keeps one draft per expense id and clears it after sync', async () => {
+    enqueueOfflineDrafts(USER_ID, [DRAFT, { ...DRAFT, note: 'cà phê sáng' }]);
+    expect(getOfflineDrafts(USER_ID)).toHaveLength(1);
+    expect(getOfflineDrafts(USER_ID)[0]?.note).toBe('cà phê sáng');
+
+    createExpense.mockResolvedValue({ id: DRAFT.id });
+    await expect(syncOfflineDrafts(USER_ID)).resolves.toMatchObject({ synced: 1, failed: 0, remaining: [] });
+    expect(createExpense).toHaveBeenCalledWith(USER_ID, expect.objectContaining({ note: 'cà phê sáng' }), DRAFT.id);
+  });
+
+  it('treats an already-created UUID as a successful cross-tab sync', async () => {
+    enqueueOfflineDrafts(USER_ID, [DRAFT]);
+    createExpense.mockRejectedValue({ code: '23505', message: 'duplicate key value' });
+
+    await expect(syncOfflineDrafts(USER_ID)).resolves.toMatchObject({ synced: 1, failed: 0, remaining: [] });
+  });
+
+  it('retains a draft that needs a category review and permits editing it', async () => {
+    enqueueOfflineDrafts(USER_ID, [DRAFT]);
+    await expect(syncOfflineDrafts(USER_ID, { validateDraft: () => 'CATEGORY_NEEDS_REVIEW' }))
+      .resolves.toMatchObject({ synced: 0, failed: 1 });
+    expect(getOfflineDrafts(USER_ID)[0]?.lastError).toBe('CATEGORY_NEEDS_REVIEW');
+
+    updateOfflineDraft(USER_ID, DRAFT.id, { categoryId: 'category-2' });
+    expect(getOfflineDrafts(USER_ID)[0]?.categoryId).toBe('category-2');
+    expect(getOfflineDrafts(USER_ID)[0]?.lastError).toBeUndefined();
+    removeOfflineDrafts(USER_ID, [DRAFT.id]);
+    expect(getOfflineDrafts(USER_ID)).toEqual([]);
+  });
+
+  it('does not create a draft discarded before its sync request starts', async () => {
+    enqueueOfflineDrafts(USER_ID, [DRAFT]);
+    await syncOfflineDrafts(USER_ID, {
+      validateDraft: () => {
+        removeOfflineDrafts(USER_ID, [DRAFT.id]);
+        return null;
+      },
+    });
+    expect(createExpense).not.toHaveBeenCalled();
+    expect(getOfflineDrafts(USER_ID)).toEqual([]);
+  });
+});

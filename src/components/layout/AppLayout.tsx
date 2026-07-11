@@ -107,12 +107,14 @@ export function AppLayout() {
           </button>
           <button 
             onClick={toggleLanguage}
+            aria-label={t('nav.switchLanguage')}
             className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-gray-100 dark:bg-gray-900 px-2 text-[10px] font-black uppercase text-gray-500 transition-all border border-gray-200 dark:border-white/5"
           >
             {language === 'vi' ? 'VI' : 'EN'}
           </button>
           <button 
             onClick={toggleTheme}
+            aria-label={t('nav.switchTheme')}
             className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 dark:bg-gray-900 text-gray-500 transition-all border border-gray-200 dark:border-white/5"
           >
             {actualTheme === 'dark' ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-primary" />}
@@ -143,6 +145,7 @@ export function AppLayout() {
           
           <button 
             onClick={toggleSidebar}
+            aria-label={isCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
             className="absolute -right-3 top-10 w-6 h-6 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 flex items-center justify-center shadow-sm text-gray-500 hover:text-primary transition-colors z-10"
           >
             {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}

@@ -2,9 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   type AppUser,
   PASSWORD_RECOVERY_STORAGE_KEY,
-  createCategory,
-  ensureProfile,
-  fetchCategories,
+  bootstrapUserData,
   signOut as supabaseSignOut,
   supabase,
 } from '../lib/supabase';
@@ -21,15 +19,6 @@ const AuthContext = createContext<AuthContextType>({
   logout: async () => {},
 });
 
-const DEFAULT_CATEGORIES = [
-  { name: 'Ăn uống', icon: 'Utensils', color: '#ef4444' },     // red-500
-  { name: 'Di chuyển', icon: 'Car', color: '#3b82f6' },        // blue-500
-  { name: 'Mua sắm', icon: 'ShoppingBag', color: '#ec4899' },  // pink-500
-  { name: 'Hóa đơn', icon: 'Receipt', color: '#eab308' },      // yellow-500
-  { name: 'Giải trí', icon: 'Clapperboard', color: '#a855f7' },// purple-500
-  { name: 'Khác', icon: 'Wallet', color: '#64748b' },          // slate-500
-];
-
 const pendingUserInitializations = new Map<string, Promise<void>>();
 
 async function initializeUserData(userAuth: AppUser) {
@@ -40,13 +29,7 @@ async function initializeUserData(userAuth: AppUser) {
   }
 
   const initialization = (async () => {
-    await ensureProfile(userAuth);
-    const categories = await fetchCategories(userAuth.id);
-    if (categories.length === 0) {
-      for (const cat of DEFAULT_CATEGORIES) {
-        await createCategory(userAuth.id, cat);
-      }
-    }
+    await bootstrapUserData();
   })();
 
   pendingUserInitializations.set(userAuth.id, initialization);

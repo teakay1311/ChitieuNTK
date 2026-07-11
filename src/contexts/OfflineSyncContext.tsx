@@ -1,0 +1,186 @@
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useAuth } from './AuthContext';
+import { deleteExpenseIfExists, fetchCategories, isCategorySelectable } from '../lib/supabase';
+import {
+  enqueueOfflineDrafts,
+  getOfflineDrafts,
+  isNetworkLikeError,
+  OFFLINE_QUEUE_EVENT,
+  removeOfflineDrafts,
+  syncOfflineDrafts,
+  updateOfflineDraft,
+  type OfflineExpenseDraft,
+} from '../lib/offlineQueue';
+import type { ExpenseInput } from '../lib/supabase';
+
+export type SyncStatus = 'synced' | 'saving' | 'error' | 'offline' | 'queued';
+
+type OfflineSyncContextValue = {
+  status: SyncStatus;
+  drafts: OfflineExpenseDraft[];
+  isSyncing: boolean;
+  queueDrafts: (drafts: Array<ExpenseInput & { id: string }>) => void;
+  syncNow: (ids?: string[]) => Promise<void>;
+  retryDraft: (id: string) => Promise<void>;
+  discardDraft: (id: string) => Promise<void>;
+  updateDraft: (id: string, updates: Partial<ExpenseInput>) => void;
+  refreshDrafts: () => void;
+  waitForIdle: () => Promise<void>;
+};
+
+const OfflineSyncContext = createContext<OfflineSyncContextValue | undefined>(undefined);
+
+const getInitialStatus = (draftCount: number): SyncStatus => {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
+  return draftCount > 0 ? 'queued' : 'synced';
+};
+
+export function OfflineSyncProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const [drafts, setDrafts] = useState<OfflineExpenseDraft[]>([]);
+  const [status, setStatus] = useState<SyncStatus>('synced');
+  const [isSyncing, setIsSyncing] = useState(false);
+  const syncingRef = useRef(false);
+
+  const refreshDrafts = useCallback(() => {
+    const next = user ? getOfflineDrafts(user.id) : [];
+    setDrafts(next);
+    if (!syncingRef.current) {
+      setStatus(current => {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
+        if (next.length === 0) return 'synced';
+        return next.some(draft => draft.lastError) && current === 'error' ? 'error' : 'queued';
+      });
+    }
+  }, [user]);
+
+  const syncNow = useCallback(async (ids?: string[]) => {
+    if (!user || syncingRef.current) return;
+    const currentDrafts = getOfflineDrafts(user.id);
+    const requested = ids ? currentDrafts.filter(draft => ids.includes(draft.id)) : currentDrafts;
+    if (requested.length === 0) {
+      refreshDrafts();
+      return;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setStatus('offline');
+      refreshDrafts();
+      return;
+    }
+
+    syncingRef.current = true;
+    setIsSyncing(true);
+    setStatus('saving');
+    try {
+      const categories = await fetchCategories(user.id);
+      const categoryById = new Map(categories.map(category => [category.id, category]));
+      const result = await syncOfflineDrafts(user.id, {
+        ids,
+        validateDraft: (draft) => {
+          const category = categoryById.get(draft.categoryId);
+          return category && isCategorySelectable(category) ? null : 'CATEGORY_NEEDS_REVIEW';
+        },
+      });
+      setDrafts(result.remaining);
+      setStatus(result.remaining.length === 0 ? 'synced' : result.failed > 0 ? 'error' : 'queued');
+    } catch (error) {
+      setDrafts(getOfflineDrafts(user.id));
+      setStatus(isNetworkLikeError(error) ? 'offline' : 'error');
+    } finally {
+      syncingRef.current = false;
+      setIsSyncing(false);
+    }
+  }, [refreshDrafts, user]);
+
+  const queueDrafts = useCallback((newDrafts: Array<ExpenseInput & { id: string }>) => {
+    if (!user || newDrafts.length === 0) return;
+    const next = enqueueOfflineDrafts(user.id, newDrafts);
+    setDrafts(next);
+    setStatus(getInitialStatus(next.length));
+    if (typeof navigator === 'undefined' || navigator.onLine) {
+      void syncNow(newDrafts.map(draft => draft.id));
+    }
+  }, [syncNow, user]);
+
+  const waitForIdle = useCallback(async () => {
+    while (syncingRef.current) {
+      await new Promise(resolve => window.setTimeout(resolve, 25));
+    }
+  }, []);
+
+  const discardDraft = useCallback(async (id: string) => {
+    if (!user) return;
+    const next = removeOfflineDrafts(user.id, [id]);
+    setDrafts(next);
+    setStatus(getInitialStatus(next.length));
+    await waitForIdle();
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      try {
+        await deleteExpenseIfExists(user.id, id);
+      } catch (error) {
+        console.error('Failed to discard synced offline draft:', error);
+      }
+    }
+  }, [user, waitForIdle]);
+
+  const updateDraft = useCallback((id: string, updates: Partial<ExpenseInput>) => {
+    if (!user) return;
+    const next = updateOfflineDraft(user.id, id, updates);
+    setDrafts(next);
+    setStatus(getInitialStatus(next.length));
+  }, [user]);
+
+  const retryDraft = useCallback(async (id: string) => {
+    await syncNow([id]);
+  }, [syncNow]);
+
+  useEffect(() => {
+    refreshDrafts();
+    window.addEventListener(OFFLINE_QUEUE_EVENT, refreshDrafts);
+    window.addEventListener('storage', refreshDrafts);
+    return () => {
+      window.removeEventListener(OFFLINE_QUEUE_EVENT, refreshDrafts);
+      window.removeEventListener('storage', refreshDrafts);
+    };
+  }, [refreshDrafts]);
+
+  useEffect(() => {
+    const handleOnline = () => void syncNow();
+    const handleOffline = () => setStatus('offline');
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [syncNow]);
+
+  useEffect(() => {
+    if (!user || typeof navigator === 'undefined' || !navigator.onLine || syncingRef.current) return;
+    const readyDraftIds = drafts.filter(draft => !draft.lastError).map(draft => draft.id);
+    if (readyDraftIds.length > 0) void syncNow(readyDraftIds);
+  }, [drafts, syncNow, user]);
+
+  return (
+    <OfflineSyncContext.Provider value={{
+      status,
+      drafts,
+      isSyncing,
+      queueDrafts,
+      syncNow,
+      retryDraft,
+      discardDraft,
+      updateDraft,
+      refreshDrafts,
+      waitForIdle,
+    }}>
+      {children}
+    </OfflineSyncContext.Provider>
+  );
+}
+
+export function useOfflineSync() {
+  const context = useContext(OfflineSyncContext);
+  if (!context) throw new Error('useOfflineSync must be used within an OfflineSyncProvider');
+  return context;
+}

@@ -15,8 +15,9 @@ import {
   compareCategoryTotals,
   getComparisonRange,
   getInclusiveDays,
+  isValidDateRange,
   largestExpense,
-  rangeToTimestamps,
+  rangeToDateQuery,
   sumByCategory,
   sumExpenses,
   type ComparisonMode,
@@ -54,6 +55,9 @@ export function Comparison() {
   const { privacyMode, formatPrivateCurrency } = usePrivacy();
   const { actualTheme } = useTheme();
   const tickColor = actualTheme === 'dark' ? '#e5e7eb' : '#111827';
+  const chartTooltipStyle = actualTheme === 'dark'
+    ? { borderRadius: '16px', border: '1px solid #374151', backgroundColor: 'rgba(17, 24, 39, 0.96)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.35)', color: '#f9fafb' }
+    : { borderRadius: '16px', border: 'none', backgroundColor: 'rgba(255, 255, 255, 0.94)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)', color: '#1e293b' };
   const currentLocale = language === 'vi' ? vi : enUS;
 
   const [categories, setCategories] = useState<any[]>([]);
@@ -69,6 +73,7 @@ export function Comparison() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [minAmount, setMinAmount] = useState('');
   const [maxAmount, setMaxAmount] = useState('');
+  const dateRangeIsValid = useMemo(() => isValidDateRange({ startDate, endDate }), [endDate, startDate]);
 
   useEffect(() => {
     if (!user) return;
@@ -80,27 +85,17 @@ export function Comparison() {
 
   useEffect(() => {
     if (!user) return;
-    if (!startDate || !endDate) {
-      setExpenses([]);
-      return;
-    }
-
-    const startTimestamp = new Date(`${startDate}T00:00:00`).getTime();
-    const endTimestamp = new Date(`${endDate}T23:59:59.999`).getTime();
-    if (Number.isNaN(startTimestamp) || Number.isNaN(endTimestamp)) {
-      setExpenses([]);
-      return;
-    }
+    if (!dateRangeIsValid) return;
 
     const unsubscribe = subscribeToExpenses(
       user.id,
-      { startTimestamp, endTimestamp },
+      { startDate, endDate },
       setExpenses,
       (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (comparison current)`)
     );
 
     return () => unsubscribe();
-  }, [user, startDate, endDate]);
+  }, [dateRangeIsValid, user, startDate, endDate]);
 
   const currentRange = useMemo(() => ({ startDate, endDate }), [startDate, endDate]);
   const comparisonRange = useMemo(
@@ -109,23 +104,16 @@ export function Comparison() {
   );
 
   useEffect(() => {
-    if (!user || !comparisonRange) {
-      setComparisonExpenses([]);
-      return;
-    }
+    if (!user || !comparisonRange) return;
 
-    const timestamps = rangeToTimestamps(comparisonRange);
-    if (!timestamps) {
-      setComparisonExpenses([]);
-      return;
-    }
+    const dateQuery = rangeToDateQuery(comparisonRange);
+    if (!dateQuery) return;
 
     return subscribeToExpenses(
       user.id,
-      timestamps,
+      dateQuery,
       setComparisonExpenses,
       (error) => {
-        setComparisonExpenses([]);
         logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (comparison previous)`);
       }
     );
@@ -297,7 +285,7 @@ export function Comparison() {
           <AnimatePresence>
             {showFilterDropdown && (
               <>
-                <div className="fixed inset-0 z-40 bg-black/5 md:bg-transparent" onClick={() => setShowFilterDropdown(false)} />
+                <button type="button" aria-label={t('common.cancel')} className="fixed inset-0 z-40 bg-black/5 md:bg-transparent" onClick={() => setShowFilterDropdown(false)} />
                 <motion.div
                   initial={{ opacity: 0, y: 10, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -347,6 +335,7 @@ export function Comparison() {
                               type="date"
                               value={startDate}
                               onChange={(event) => setStartDate(event.target.value)}
+                              aria-invalid={!dateRangeIsValid}
                               className="block w-full max-w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
                             />
                           </div>
@@ -356,9 +345,11 @@ export function Comparison() {
                               type="date"
                               value={endDate}
                               onChange={(event) => setEndDate(event.target.value)}
+                              aria-invalid={!dateRangeIsValid}
                               className="block w-full max-w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
                             />
                           </div>
+                          {!dateRangeIsValid && <p role="alert" className="text-xs font-bold text-rose-500">{t('reports.invalidDateRange')}</p>}
                         </div>
                       )}
                     </div>
@@ -489,7 +480,11 @@ export function Comparison() {
                 {t('reports.largestTransaction')}: {formatPrivateCurrency(Math.max(largestTransactionAmount, comparisonLargestTransactionAmount))}
               </p>
             </div>
-            {comparisonChartData.length > 0 ? (
+            {privacyMode ? (
+              <div className="flex h-[240px] items-center justify-center rounded-2xl border-2 border-dashed border-gray-100 px-6 text-center text-sm font-bold text-gray-500 dark:border-gray-800 dark:text-gray-300">
+                {t('privacy.chartsHidden')}
+              </div>
+            ) : comparisonChartData.length > 0 ? (
               <div className="h-[260px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={comparisonChartData} margin={{ top: 10, right: 12, left: 0, bottom: 10 }}>
@@ -498,7 +493,7 @@ export function Comparison() {
                     <YAxis tick={{ fontSize: 11, fill: tickColor, fontWeight: 800 }} tickLine={false} axisLine={false} tickFormatter={(value) => formatReportNumber(Number(value))} />
                     <Tooltip
                       cursor={{ fill: 'rgba(148, 163, 184, 0.12)' }}
-                      contentStyle={{ borderRadius: '16px', border: 'none', backgroundColor: 'rgba(255, 255, 255, 0.92)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)' }}
+                      contentStyle={chartTooltipStyle}
                       formatter={(value: number, name: string) => [
                         formatPrivateCurrency(value),
                         name === 'current' ? t('reports.currentPeriod') : t('reports.comparisonPeriod')

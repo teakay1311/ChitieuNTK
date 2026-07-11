@@ -104,6 +104,41 @@ export type ExpenseInput = {
   note: string;
 };
 
+export type ExpenseQueryOptions = {
+  startDate?: string;
+  endDate?: string;
+  startTimestamp?: number;
+  endTimestamp?: number;
+  limit?: number;
+  deleted?: 'active' | 'deleted' | 'all';
+};
+
+export type ExpenseImportRow = {
+  rowNumber: number;
+  amount: number;
+  date: string;
+  timestamp: number;
+  categoryName: string;
+  note: string;
+  rowFingerprint: string;
+};
+
+export type ExpenseImportPreview = {
+  sameFile: boolean;
+  existingDuplicateCount: number;
+  fileDuplicateCount: number;
+  requiresConfirmation: boolean;
+};
+
+export type ExpenseImportResolution = 'import_all' | 'skip_duplicates';
+
+export type ExpenseImportResult = {
+  operationId: string;
+  insertedCount: number;
+  skippedCount: number;
+  alreadyCompleted: boolean;
+};
+
 export type ExpenseRecord = ReturnType<typeof mapExpense>;
 export type CategoryRecord = ReturnType<typeof mapCategory>;
 
@@ -200,6 +235,18 @@ export async function ensureProfile(user: User) {
   return mapProfile(data);
 }
 
+export async function bootstrapUserData() {
+  const { data, error } = await supabase.rpc('bootstrap_user_data').single();
+  if (error) throw error;
+  return mapProfile(data);
+}
+
+export async function restoreStarterCategories() {
+  const { data, error } = await supabase.rpc('restore_starter_categories');
+  if (error) throw error;
+  return Number(data || 0);
+}
+
 export async function fetchCategories(userId: string) {
   const { data, error } = await supabase
     .from('categories')
@@ -291,46 +338,18 @@ export async function updateCategoryState(
 }
 
 export async function mergeCategory(userId: string, sourceId: string, targetId: string) {
-  if (sourceId === targetId) throw new Error('Cannot merge a category into itself.');
-
-  const now = nowIso();
-  const { data: target, error: targetError } = await supabase
-    .from('categories')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('id', targetId)
-    .maybeSingle();
-
-  if (targetError) throw targetError;
-  if (!target) throw new Error('Target category not found.');
-
-  const { error: expensesError } = await supabase
-    .from('expenses')
-    .update({ category_id: targetId, updated_at: now })
-    .eq('user_id', userId)
-    .eq('category_id', sourceId);
-
-  if (expensesError) throw expensesError;
-
-  const { data, error } = await supabase
-    .from('categories')
-    .update({
-      archived_at: now,
-      hidden_at: null,
-      merged_into_category_id: targetId,
-    })
-    .eq('user_id', userId)
-    .eq('id', sourceId)
-    .select()
-    .single();
-
+  void userId;
+  const { data, error } = await supabase.rpc('merge_category', {
+    p_source_id: sourceId,
+    p_target_id: targetId,
+  }).single();
   if (error) throw error;
   return mapCategory(data);
 }
 
 export async function fetchExpenses(
   userId: string,
-  options: { startTimestamp?: number; endTimestamp?: number; limit?: number; deleted?: 'active' | 'deleted' | 'all' } = {}
+  options: ExpenseQueryOptions = {}
 ) {
   const buildRequest = (includeCount = false) => {
     let request = includeCount
@@ -349,11 +368,15 @@ export async function fetchExpenses(
       request = request.is('deleted_at', null);
     }
 
-    if (typeof options.startTimestamp === 'number') {
+    if (options.startDate) {
+      request = request.gte('date', options.startDate);
+    } else if (typeof options.startTimestamp === 'number') {
       request = request.gte('timestamp', options.startTimestamp);
     }
 
-    if (typeof options.endTimestamp === 'number') {
+    if (options.endDate) {
+      request = request.lte('date', options.endDate);
+    } else if (typeof options.endTimestamp === 'number') {
       request = request.lte('timestamp', options.endTimestamp);
     }
 
@@ -535,6 +558,53 @@ export async function updateMonthlyBudget(userId: string, monthlyBudget: number)
   if (error) throw error;
 }
 
+export async function fetchCategoryUsage(userId: string) {
+  void userId;
+  const { data, error } = await supabase.rpc('get_category_usage');
+  if (error) throw error;
+  return ((data || []) as Array<{ category_id: string | null; expense_count: number | string }>).reduce<Record<string, number>>((counts, item) => {
+    if (item.category_id) counts[item.category_id] = Number(item.expense_count || 0);
+    return counts;
+  }, {});
+}
+
+export async function previewExpenseImport(contentHash: string, rows: ExpenseImportRow[]): Promise<ExpenseImportPreview> {
+  const { data, error } = await supabase.rpc('preview_expense_import', {
+    p_content_hash: contentHash,
+    p_rows: rows,
+  });
+  if (error) throw error;
+  return {
+    sameFile: Boolean(data?.sameFile),
+    existingDuplicateCount: Number(data?.existingDuplicateCount || 0),
+    fileDuplicateCount: Number(data?.fileDuplicateCount || 0),
+    requiresConfirmation: Boolean(data?.requiresConfirmation),
+  };
+}
+
+export async function commitExpenseImport(
+  operationId: string,
+  contentHash: string,
+  fileName: string,
+  rows: ExpenseImportRow[],
+  resolution: ExpenseImportResolution
+): Promise<ExpenseImportResult> {
+  const { data, error } = await supabase.rpc('commit_expense_import', {
+    p_operation_id: operationId,
+    p_content_hash: contentHash,
+    p_file_name: fileName,
+    p_rows: rows,
+    p_resolution: resolution,
+  });
+  if (error) throw error;
+  return {
+    operationId: String(data?.operationId || operationId),
+    insertedCount: Number(data?.insertedCount || 0),
+    skippedCount: Number(data?.skippedCount || 0),
+    alreadyCompleted: Boolean(data?.alreadyCompleted),
+  };
+}
+
 async function runSystemCheck(key: string, label: string, action: () => Promise<void>): Promise<SystemCheckResult> {
   try {
     await action();
@@ -672,7 +742,7 @@ export function subscribeToCategories(
 
 export function subscribeToExpenses(
   userId: string,
-  options: { startTimestamp?: number; endTimestamp?: number; limit?: number; deleted?: 'active' | 'deleted' | 'all' },
+  options: ExpenseQueryOptions,
   onData: (expenses: ReturnType<typeof mapExpense>[]) => void,
   onError: (error: unknown) => void
 ) {

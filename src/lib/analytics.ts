@@ -53,6 +53,18 @@ export function getInclusiveDays(range: DateRange) {
   return Math.max(1, differenceInCalendarDays(end, start) + 1);
 }
 
+export function isValidDateRange(range: DateRange) {
+  const start = toDate(range.startDate);
+  const end = toDate(range.endDate);
+  return Boolean(start && end && end >= start);
+}
+
+export function rangeToDateQuery(range: DateRange) {
+  return isValidDateRange(range)
+    ? { startDate: range.startDate, endDate: range.endDate }
+    : null;
+}
+
 export function getComparisonRange(range: DateRange, mode: ComparisonMode): DateRange | null {
   const start = toDate(range.startDate);
   const end = toDate(range.endDate);

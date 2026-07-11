@@ -15,6 +15,11 @@ export type OfflineSyncResult = {
   remaining: OfflineExpenseDraft[];
 };
 
+export type OfflineSyncOptions = {
+  ids?: string[];
+  validateDraft?: (draft: OfflineExpenseDraft) => string | null | Promise<string | null>;
+};
+
 const STORAGE_KEY = 'chi-tieu-ntk-offline-expenses-v1';
 export const OFFLINE_QUEUE_EVENT = 'chi-tieu-ntk-offline-queue-change';
 
@@ -79,6 +84,23 @@ export function removeOfflineDrafts(userId: string, ids: string[]) {
   return getOfflineDrafts(userId);
 }
 
+export function updateOfflineDraft(userId: string, id: string, updates: Partial<ExpenseInput>) {
+  const now = new Date().toISOString();
+  let changed = false;
+  const drafts = readAllDrafts().map(draft => {
+    if (draft.userId !== userId || draft.id !== id) return draft;
+    changed = true;
+    return {
+      ...draft,
+      ...updates,
+      updatedAt: now,
+      lastError: undefined,
+    };
+  });
+  if (changed) writeAllDrafts(drafts);
+  return getOfflineDrafts(userId);
+}
+
 export function replaceOfflineDraftCategory(userId: string, sourceCategoryId: string, targetCategoryId: string) {
   const now = new Date().toISOString();
   let changed = false;
@@ -109,13 +131,29 @@ function isDuplicateIdError(error: unknown) {
   return err?.code === '23505' || /duplicate key|already exists/i.test(message);
 }
 
-export async function syncOfflineDrafts(userId: string): Promise<OfflineSyncResult> {
-  const drafts = getOfflineDrafts(userId);
+export async function syncOfflineDrafts(userId: string, options: OfflineSyncOptions = {}): Promise<OfflineSyncResult> {
+  const requestedIds = options.ids ? new Set(options.ids) : null;
+  const drafts = getOfflineDrafts(userId).filter(draft => !requestedIds || requestedIds.has(draft.id));
   let synced = 0;
   let failed = 0;
 
   for (const draft of drafts) {
     try {
+      const validationError = await options.validateDraft?.(draft);
+      if (validationError) {
+        failed += 1;
+        const latest = readAllDrafts();
+        writeAllDrafts(latest.map(item => item.id === draft.id ? {
+          ...item,
+          attempts: item.attempts + 1,
+          updatedAt: new Date().toISOString(),
+          lastError: validationError,
+        } : item));
+        continue;
+      }
+      if (!getOfflineDrafts(userId).some(item => item.id === draft.id)) {
+        continue;
+      }
       await createExpense(userId, {
         amount: draft.amount,
         categoryId: draft.categoryId,
