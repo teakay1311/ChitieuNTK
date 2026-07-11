@@ -446,6 +446,7 @@ export function Comparison() {
             </p>
           </div>
           <select
+            aria-label={t('reports.advancedComparison')}
             value={comparisonMode}
             onChange={(event) => setComparisonMode(event.target.value as ComparisonMode)}
             className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-base sm:text-sm font-black text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white lg:w-64"

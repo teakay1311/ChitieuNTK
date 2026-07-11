@@ -475,12 +475,17 @@ begin
   )
   select count(distinct rows.row_number)::integer into v_existing_duplicates
   from rows
-  join public.categories category
-    on category.user_id = v_user_id
-   and category.hidden_at is null
-   and category.archived_at is null
-   and category.merged_into_category_id is null
-   and lower(regexp_replace(btrim(category.name), '[[:space:]]+', ' ', 'g')) = rows.category_name
+  join lateral (
+    select category.*
+    from public.categories category
+    where category.user_id = v_user_id
+      and category.hidden_at is null
+      and category.archived_at is null
+      and category.merged_into_category_id is null
+      and lower(regexp_replace(btrim(category.name), '[[:space:]]+', ' ', 'g')) = rows.category_name
+    order by category.created_at, category.id
+    limit 1
+  ) category on true
   join public.expenses expense
     on expense.user_id = v_user_id
    and expense.deleted_at is null
@@ -619,12 +624,17 @@ begin
         and lower(regexp_replace(btrim(expense.note), '[[:space:]]+', ' ', 'g')) = lower(regexp_replace(btrim(rows.note), '[[:space:]]+', ' ', 'g'))
       ) as duplicate_existing
     from import_rows rows
-    join public.categories category
-      on category.user_id = v_user_id
-     and category.hidden_at is null
-     and category.archived_at is null
-     and category.merged_into_category_id is null
-     and lower(regexp_replace(btrim(category.name), '[[:space:]]+', ' ', 'g')) = lower(rows.category_name)
+    join lateral (
+      select category.*
+      from public.categories category
+      where category.user_id = v_user_id
+        and category.hidden_at is null
+        and category.archived_at is null
+        and category.merged_into_category_id is null
+        and lower(regexp_replace(btrim(category.name), '[[:space:]]+', ' ', 'g')) = lower(rows.category_name)
+      order by category.created_at, category.id
+      limit 1
+    ) category on true
   ) resolved;
 
   insert into public.expense_imports (id, user_id, content_hash, file_name, resolution, inserted_count, skipped_count)

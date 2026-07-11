@@ -924,6 +924,7 @@ export function Settings() {
                {!cat.mergedIntoCategoryId && mergeOptions.length > 0 && (
                  <div className="mt-4 grid grid-cols-1 gap-2 border-t border-gray-100 pt-4 dark:border-gray-800 sm:grid-cols-[minmax(0,1fr)_auto]">
                    <select
+                     aria-label={`${t('settings.mergeTargetPlaceholder')} ${cat.name}`}
                      value={mergeTargets[cat.id] || ''}
                      onChange={(event) => setMergeTargets((current) => ({ ...current, [cat.id]: event.target.value }))}
                      className="w-full rounded-2xl border border-gray-200 bg-white px-3 py-3 text-base sm:text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
