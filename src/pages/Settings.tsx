@@ -848,7 +848,7 @@ export function Settings() {
                    <select
                      value={mergeTargets[cat.id] || ''}
                      onChange={(event) => setMergeTargets((current) => ({ ...current, [cat.id]: event.target.value }))}
-                     className="w-full rounded-2xl border border-gray-200 bg-white px-3 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+                     className="w-full rounded-2xl border border-gray-200 bg-white px-3 py-3 text-base sm:text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-white"
                    >
                      <option value="">{t('settings.mergeTargetPlaceholder')}</option>
                      {mergeOptions.map(option => (

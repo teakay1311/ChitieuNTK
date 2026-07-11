@@ -478,13 +478,13 @@ export function Reports() {
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           placeholder={t('reports.searchPlaceholder')}
-          className="w-full pl-10 pr-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
+          className="w-full pl-10 pr-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-base sm:text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
         />
       </div>
       <select
         value={categoryFilter}
         onChange={(e) => setCategoryFilter(e.target.value)}
-        className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
+        className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-base sm:text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
       >
         <option value="all">{t('reports.allCategories')}</option>
         {categories.map(cat => (
@@ -496,19 +496,19 @@ export function Reports() {
         onChange={(e) => setMinAmount(e.target.value)}
         inputMode="numeric"
         placeholder={t('reports.minAmount')}
-        className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
+        className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-base sm:text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
       />
       <input
         value={maxAmount}
         onChange={(e) => setMaxAmount(e.target.value)}
         inputMode="numeric"
         placeholder={t('reports.maxAmount')}
-        className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
+        className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-base sm:text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
       />
       <select
         value={sortMode}
         onChange={(e) => setSortMode(e.target.value as SortMode)}
-        className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
+        className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-base sm:text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
       >
         {sortOptions.map(option => (
           <option key={option.id} value={option.id}>{option.label}</option>
@@ -592,7 +592,7 @@ export function Reports() {
                                  type="date"
                                  value={startDate}
                                  onChange={(e) => setStartDate(e.target.value)}
-                                 className="block w-full max-w-full appearance-none min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-sm focus:ring-blue-500 focus:border-blue-500"
+                                 className="block w-full max-w-full appearance-none min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-base sm:text-sm focus:ring-blue-500 focus:border-blue-500"
                                />
                             </div>
                             <div>
@@ -601,7 +601,7 @@ export function Reports() {
                                  type="date"
                                  value={endDate}
                                  onChange={(e) => setEndDate(e.target.value)}
-                                 className="block w-full max-w-full appearance-none min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-sm focus:ring-blue-500 focus:border-blue-500"
+                                 className="block w-full max-w-full appearance-none min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-base sm:text-sm focus:ring-blue-500 focus:border-blue-500"
                                />
                             </div>
                           </div>
@@ -1238,7 +1238,7 @@ export function Reports() {
                   required
                   value={editAmountStr}
                   onChange={handleEditAmountChange}
-                  className="block w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                  className="block w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base sm:text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
                 />
               </div>
 
@@ -1253,7 +1253,7 @@ export function Reports() {
                     required
                     value={editDate}
                     onChange={(event) => setEditDate(event.target.value)}
-                    className="block w-full min-w-0 max-w-full appearance-none rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                    className="block w-full min-w-0 max-w-full appearance-none rounded-xl border border-gray-200 bg-white px-4 py-3 text-base sm:text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
                   />
                 </div>
                 <div>
@@ -1265,7 +1265,7 @@ export function Reports() {
                     required
                     value={editCategory}
                     onChange={(event) => setEditCategory(event.target.value)}
-                    className="block w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                    className="block w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base sm:text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
                   >
                     {editCategoryOptions.map(category => (
                       <option key={category.id} value={category.id}>{category.name}</option>
@@ -1284,7 +1284,7 @@ export function Reports() {
                   value={editNote}
                   onChange={(event) => setEditNote(event.target.value)}
                   maxLength={100}
-                  className="block w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                  className="block w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base sm:text-sm text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
                 />
               </div>
 

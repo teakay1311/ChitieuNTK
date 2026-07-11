@@ -1130,7 +1130,7 @@ export function Dashboard() {
                           autoFocus
                           data-quick-add-category="true"
                           placeholder={t('dashboard.categoryName')}
-                          className="w-full text-sm px-3 py-3 rounded-2xl border border-primary/30 dark:border-primary/50 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-primary outline-none transition-all"
+                          className="w-full text-base sm:text-sm px-3 py-3 rounded-2xl border border-primary/30 dark:border-primary/50 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-primary outline-none transition-all"
                           value={newCatName}
                           onChange={e => setNewCatName(e.target.value)}
                           onKeyDown={e => {
@@ -1176,7 +1176,7 @@ export function Dashboard() {
                    required
                    value={date}
                    onChange={(e) => setDate(e.target.value)}
-                   className="block w-full max-w-full appearance-none min-w-0 px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none transition-all text-sm"
+                   className="block w-full max-w-full appearance-none min-w-0 px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none transition-all text-base sm:text-sm"
                  />
                </div>
                <div>
@@ -1187,7 +1187,7 @@ export function Dashboard() {
                    value={note}
                    onChange={(e) => handleNoteChange(e.target.value)}
                    onPaste={handleQuickEntryPaste}
-                   className="block w-full resize-none px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none placeholder-gray-300 dark:placeholder-gray-700 transition-all text-sm"
+                   className="block w-full resize-none px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none placeholder-gray-300 dark:placeholder-gray-700 transition-all text-base sm:text-sm"
                    maxLength={100}
                  />
                  {noteCategorySuggestion && (
@@ -1696,7 +1696,7 @@ export function Dashboard() {
                 required
                 value={editAmountStr}
                 onChange={(e) => handleAmountChange(e, setEditAmountStr)}
-                className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-sm font-bold"
+                className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-base sm:text-sm font-bold"
               />
             </div>
 
@@ -1708,7 +1708,7 @@ export function Dashboard() {
                   required
                   value={editDate}
                   onChange={(e) => setEditDate(e.target.value)}
-                  className="block w-full max-w-full appearance-none min-w-0 px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-sm font-bold"
+                  className="block w-full max-w-full appearance-none min-w-0 px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-base sm:text-sm font-bold"
                 />
               </div>
               <div>
@@ -1717,7 +1717,7 @@ export function Dashboard() {
                   required
                   value={editCategory}
                   onChange={(e) => setEditCategory(e.target.value)}
-                  className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-sm font-bold"
+                  className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-base sm:text-sm font-bold"
                 >
                   {editCategoryOptions.map(cat => (
                     <option key={cat.id} value={cat.id}>{cat.name}</option>
@@ -1732,7 +1732,7 @@ export function Dashboard() {
                 type="text"
                 value={editNote}
                 onChange={(e) => setEditNote(e.target.value)}
-                className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-sm"
+                className="block w-full px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none text-base sm:text-sm"
                 maxLength={100}
               />
             </div>

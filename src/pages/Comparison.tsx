@@ -240,13 +240,13 @@ export function Comparison() {
           value={searchTerm}
           onChange={(event) => setSearchTerm(event.target.value)}
           placeholder={t('reports.searchPlaceholder')}
-          className="w-full rounded-2xl border border-gray-100 bg-white py-3 pl-10 pr-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-white/5 dark:bg-gray-900 dark:text-gray-100"
+          className="w-full rounded-2xl border border-gray-100 bg-white py-3 pl-10 pr-3 text-base sm:text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-white/5 dark:bg-gray-900 dark:text-gray-100"
         />
       </div>
       <select
         value={categoryFilter}
         onChange={(event) => setCategoryFilter(event.target.value)}
-        className="w-full rounded-2xl border border-gray-100 bg-white px-3 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-white/5 dark:bg-gray-900 dark:text-gray-100"
+        className="w-full rounded-2xl border border-gray-100 bg-white px-3 py-3 text-base sm:text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-white/5 dark:bg-gray-900 dark:text-gray-100"
       >
         <option value="all">{t('reports.allCategories')}</option>
         {categories.map(category => (
@@ -258,14 +258,14 @@ export function Comparison() {
         onChange={(event) => setMinAmount(event.target.value)}
         inputMode="numeric"
         placeholder={t('reports.minAmount')}
-        className="w-full rounded-2xl border border-gray-100 bg-white px-3 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-white/5 dark:bg-gray-900 dark:text-gray-100"
+        className="w-full rounded-2xl border border-gray-100 bg-white px-3 py-3 text-base sm:text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-white/5 dark:bg-gray-900 dark:text-gray-100"
       />
       <input
         value={maxAmount}
         onChange={(event) => setMaxAmount(event.target.value)}
         inputMode="numeric"
         placeholder={t('reports.maxAmount')}
-        className="w-full rounded-2xl border border-gray-100 bg-white px-3 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-white/5 dark:bg-gray-900 dark:text-gray-100"
+        className="w-full rounded-2xl border border-gray-100 bg-white px-3 py-3 text-base sm:text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-white/5 dark:bg-gray-900 dark:text-gray-100"
       />
     </>
   );
@@ -347,7 +347,7 @@ export function Comparison() {
                               type="date"
                               value={startDate}
                               onChange={(event) => setStartDate(event.target.value)}
-                              className="block w-full max-w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+                              className="block w-full max-w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
                             />
                           </div>
                           <div>
@@ -356,7 +356,7 @@ export function Comparison() {
                               type="date"
                               value={endDate}
                               onChange={(event) => setEndDate(event.target.value)}
-                              className="block w-full max-w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+                              className="block w-full max-w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
                             />
                           </div>
                         </div>
@@ -439,7 +439,7 @@ export function Comparison() {
           <select
             value={comparisonMode}
             onChange={(event) => setComparisonMode(event.target.value as ComparisonMode)}
-            className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-black text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white lg:w-64"
+            className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-base sm:text-sm font-black text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white lg:w-64"
           >
             {comparisonModeOptions.map(option => (
               <option key={option.id} value={option.id}>{option.label}</option>
