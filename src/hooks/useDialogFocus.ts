@@ -9,14 +9,14 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
-export function useDialogFocus(isOpen: boolean, onDismiss: () => void) {
-  const dialogRef = useRef<HTMLFormElement | null>(null);
+export function useDialogFocus<T extends HTMLElement>(isOpen: boolean, onDismiss: () => void) {
+  const dialogRef = useRef<T | null>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
 
-  const captureTrigger = useCallback(() => {
-    triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const captureTrigger = useCallback((trigger?: HTMLElement | null) => {
+    triggerRef.current = trigger || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   }, []);
 
   useEffect(() => {

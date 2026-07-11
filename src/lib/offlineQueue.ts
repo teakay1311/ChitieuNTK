@@ -1,4 +1,4 @@
-import { createExpense, type ExpenseInput } from './supabase';
+import { syncOfflineExpenseDraft, type ExpenseInput } from './supabase';
 
 export type OfflineExpenseDraft = ExpenseInput & {
   id: string;
@@ -21,7 +21,14 @@ export type OfflineSyncOptions = {
 };
 
 const STORAGE_KEY = 'chi-tieu-ntk-offline-expenses-v1';
+const DISCARD_STORAGE_KEY = 'chi-tieu-ntk-offline-expense-discards-v1';
 export const OFFLINE_QUEUE_EVENT = 'chi-tieu-ntk-offline-queue-change';
+
+type OfflineExpenseDiscard = {
+  id: string;
+  userId: string;
+  createdAt: string;
+};
 
 const canUseStorage = () => typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
 
@@ -43,6 +50,23 @@ const writeAllDrafts = (drafts: OfflineExpenseDraft[]) => {
   window.dispatchEvent(new CustomEvent(OFFLINE_QUEUE_EVENT));
 };
 
+const readAllDiscards = (): OfflineExpenseDiscard[] => {
+  if (!canUseStorage()) return [];
+  try {
+    const raw = window.localStorage.getItem(DISCARD_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeAllDiscards = (discards: OfflineExpenseDiscard[]) => {
+  if (!canUseStorage()) return;
+  window.localStorage.setItem(DISCARD_STORAGE_KEY, JSON.stringify(discards));
+  window.dispatchEvent(new CustomEvent(OFFLINE_QUEUE_EVENT));
+};
+
 const normalizeDraft = (userId: string, draft: ExpenseInput & { id: string }): OfflineExpenseDraft => {
   const now = new Date().toISOString();
   return {
@@ -58,6 +82,25 @@ export function getOfflineDrafts(userId: string) {
   return readAllDrafts()
     .filter(draft => draft.userId === userId)
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+}
+
+export function getOfflineExpenseDiscards(userId: string) {
+  return readAllDiscards().filter(discard => discard.userId === userId);
+}
+
+export function addOfflineExpenseDiscard(userId: string, id: string) {
+  const discards = readAllDiscards();
+  if (!discards.some(discard => discard.userId === userId && discard.id === id)) {
+    discards.push({ id, userId, createdAt: new Date().toISOString() });
+    writeAllDiscards(discards);
+  }
+  return getOfflineExpenseDiscards(userId);
+}
+
+export function removeOfflineExpenseDiscards(userId: string, ids: string[]) {
+  const idSet = new Set(ids);
+  writeAllDiscards(readAllDiscards().filter(discard => discard.userId !== userId || !idSet.has(discard.id)));
+  return getOfflineExpenseDiscards(userId);
 }
 
 export function enqueueOfflineDrafts(userId: string, drafts: Array<ExpenseInput & { id: string }>) {
@@ -139,6 +182,10 @@ export async function syncOfflineDrafts(userId: string, options: OfflineSyncOpti
 
   for (const draft of drafts) {
     try {
+      if (getOfflineExpenseDiscards(userId).some(discard => discard.id === draft.id)) {
+        removeOfflineDrafts(userId, [draft.id]);
+        continue;
+      }
       const validationError = await options.validateDraft?.(draft);
       if (validationError) {
         failed += 1;
@@ -151,17 +198,19 @@ export async function syncOfflineDrafts(userId: string, options: OfflineSyncOpti
         } : item));
         continue;
       }
-      if (!getOfflineDrafts(userId).some(item => item.id === draft.id)) {
+      if (!getOfflineDrafts(userId).some(item => item.id === draft.id)
+        || getOfflineExpenseDiscards(userId).some(discard => discard.id === draft.id)) {
         continue;
       }
-      await createExpense(userId, {
+      const status = await syncOfflineExpenseDraft(userId, {
+        id: draft.id,
         amount: draft.amount,
         categoryId: draft.categoryId,
         date: draft.date,
         timestamp: draft.timestamp,
         note: draft.note,
-      }, draft.id);
-      synced += 1;
+      });
+      if (status === 'saved') synced += 1;
       removeOfflineDrafts(userId, [draft.id]);
     } catch (error) {
       if (isDuplicateIdError(error)) {

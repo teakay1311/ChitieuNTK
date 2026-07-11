@@ -40,6 +40,7 @@ export function ForgotPassword() {
       <form className="space-y-5" onSubmit={handleSubmit}>
         {error && (
           <motion.div 
+            role="alert"
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             className="bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 p-4 rounded-2xl text-sm text-center font-bold border border-rose-100 dark:border-rose-900/30"
@@ -49,6 +50,7 @@ export function ForgotPassword() {
         )}
         {message && (
           <motion.div 
+            role="status"
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             className="bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 p-4 rounded-2xl text-sm text-center font-bold border border-emerald-100 dark:border-emerald-900/30"
@@ -58,12 +60,14 @@ export function ForgotPassword() {
         )}
         
         <div>
-          <label className="block text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-2 ml-1">
+          <label htmlFor="forgot-password-email" className="block text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-2 ml-1">
             {t('forgotPassword.emailLabel')}
           </label>
           <div className="relative group">
             <input
+              id="forgot-password-email"
               type="email"
+              autoComplete="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}

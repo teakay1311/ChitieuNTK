@@ -20,4 +20,10 @@ describe('amount parsing compatibility', () => {
     expect(parseAmount('không hợp lệ')).toBe(0);
     expect(parseAmount('10k - 10k')).toBe(0);
   });
+
+  it('preserves a decimal-unit amount while it is typed character by character', () => {
+    let value = '';
+    for (const character of '1.5tr') value += character;
+    expect(parseSmartAmount(value)).toBe(1_500_000);
+  });
 });

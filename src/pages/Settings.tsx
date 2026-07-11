@@ -563,13 +563,13 @@ export function Settings() {
     <div className="space-y-5 sm:space-y-8 max-w-4xl mx-auto pb-12">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl sm:text-3xl font-black tracking-tighter text-gray-900 dark:text-white">{t('settings.title')}</h2>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tighter text-gray-900 dark:text-white">{t('settings.title')}</h1>
           <p className="text-sm sm:text-base text-gray-500 dark:text-gray-300 font-medium mt-1">{t('settings.subtitle')}</p>
         </div>
       </div>
 
       <div className="sticky top-[65px] z-30 -mx-4 border-y border-gray-200 bg-gray-50/95 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:rounded-3xl lg:border lg:bg-white/70 lg:dark:bg-gray-900/50 dark:border-gray-700 dark:bg-gray-950/95">
-        <div className="flex gap-2 overflow-x-auto hide-scrollbar">
+        <div role="group" aria-label={t('settings.title')} className="flex gap-2 overflow-x-auto hide-scrollbar">
           {settingsSections.map(section => {
             const Icon = section.icon;
             const isActive = activeSection === section.id;
@@ -578,6 +578,7 @@ export function Settings() {
                 key={section.id}
                 type="button"
                 onClick={() => setActiveSection(section.id)}
+                aria-pressed={isActive}
                 className={cn(
                   "flex shrink-0 items-center gap-2 rounded-2xl px-4 py-3 text-sm font-black transition-all",
                   isActive
@@ -603,9 +604,10 @@ export function Settings() {
           
           <div className="space-y-4">
             <p className="text-sm font-bold uppercase tracking-wider text-gray-400 dark:text-gray-200">{t('settings.themeLabel')}</p>
-            <div className="grid grid-cols-1 min-[420px]:grid-cols-3 bg-gray-100 dark:bg-gray-900/50 p-1.5 rounded-2xl w-full sm:w-fit border border-gray-200 dark:border-gray-700">
+            <div role="group" aria-label={t('settings.themeLabel')} className="grid grid-cols-1 min-[420px]:grid-cols-3 bg-gray-100 dark:bg-gray-900/50 p-1.5 rounded-2xl w-full sm:w-fit border border-gray-200 dark:border-gray-700">
               <button
                 onClick={() => setTheme('light')}
+                aria-pressed={theme === 'light'}
                 className={cn(
                    "flex items-center justify-center space-x-2 px-4 sm:px-6 py-2.5 text-sm font-bold rounded-xl transition-all",
                    theme === 'light' ? "bg-white dark:bg-gray-800 text-primary shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200"
@@ -616,6 +618,7 @@ export function Settings() {
               </button>
               <button
                 onClick={() => setTheme('dark')}
+                aria-pressed={theme === 'dark'}
                 className={cn(
                    "flex items-center justify-center space-x-2 px-4 sm:px-6 py-2.5 text-sm font-bold rounded-xl transition-all",
                    theme === 'dark' ? "bg-white dark:bg-gray-800 text-primary shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200"
@@ -626,6 +629,7 @@ export function Settings() {
               </button>
               <button
                 onClick={() => setTheme('system')}
+                aria-pressed={theme === 'system'}
                 className={cn(
                    "flex items-center justify-center space-x-2 px-4 sm:px-6 py-2.5 text-sm font-bold rounded-xl transition-all",
                    theme === 'system' ? "bg-white dark:bg-gray-800 text-primary shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200"
@@ -645,6 +649,8 @@ export function Settings() {
                    key={color}
                    type="button"
                    onClick={() => setAccentColor(color)}
+                   aria-label={`${t('settings.accentColor')}: ${color}`}
+                   aria-pressed={accentColor === color}
                    className={cn(
                      "w-10 h-10 rounded-xl flex justify-center items-center transition-all hover:scale-110 shadow-sm",
                      accentColor === color ? "ring-4 ring-primary/20 scale-110" : "opacity-80 hover:opacity-100"
@@ -657,6 +663,7 @@ export function Settings() {
                <div className="relative w-10 h-10 rounded-xl overflow-hidden border-2 border-dashed border-gray-200 dark:border-gray-700 group">
                   <input 
                     type="color" 
+                    aria-label={t('settings.accentColor')}
                     value={accentColor}
                     onChange={(e) => setAccentColor(e.target.value)}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
@@ -682,9 +689,10 @@ export function Settings() {
           </div>
           
           <div className="space-y-4 relative">
-            <label className="block text-sm font-bold uppercase tracking-wider text-gray-400 dark:text-gray-200">{t('settings.monthlyBudgetLabel')}</label>
+            <label htmlFor="settings-monthly-budget" className="block text-sm font-bold uppercase tracking-wider text-gray-400 dark:text-gray-200">{t('settings.monthlyBudgetLabel')}</label>
             <div className="flex flex-col sm:flex-row gap-3 min-w-0">
               <input
+                id="settings-monthly-budget"
                 type="text"
                 inputMode="numeric"
                 value={monthlyBudget}
@@ -726,6 +734,7 @@ export function Settings() {
               <button
                 type="button"
                 onClick={handleToggleInsights}
+                aria-label={t('settings.insightsToggle')}
                 className={cn(
                   "relative h-8 w-14 rounded-full transition-colors",
                   insightsEnabled ? "bg-primary" : "bg-gray-300 dark:bg-gray-700"
@@ -765,8 +774,9 @@ export function Settings() {
            <form onSubmit={handleAddCategory} className="bg-white/50 dark:bg-gray-900/50 p-5 sm:p-6 rounded-3xl border-2 border-dashed border-primary/30 mb-8 animate-in fade-in zoom-in duration-300">
              <div className="space-y-6">
                 <div>
-                  <label className="block text-sm font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-wider">{t('settings.categoryName')}</label>
+                  <label htmlFor="settings-category-name" className="block text-sm font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-wider">{t('settings.categoryName')}</label>
                   <input
+                    id="settings-category-name"
                     type="text"
                     required
                     value={newName}
@@ -777,13 +787,15 @@ export function Settings() {
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-bold text-gray-400 dark:text-gray-200 mb-3 uppercase tracking-wider">{t('settings.icon')}</label>
-                  <div className="grid grid-cols-5 xs:grid-cols-7 gap-2">
+                  <p className="block text-sm font-bold text-gray-400 dark:text-gray-200 mb-3 uppercase tracking-wider">{t('settings.icon')}</p>
+                  <div role="group" aria-label={t('settings.icon')} className="grid grid-cols-5 xs:grid-cols-7 gap-2">
                      {AVAILABLE_ICONS.map(iconName => (
                        <button
                          key={iconName}
                          type="button"
                          onClick={() => setNewIcon(iconName)}
+                         aria-label={`${t('settings.icon')}: ${iconName}`}
+                         aria-pressed={newIcon === iconName}
                          className={cn(
                            "p-3 rounded-xl flex justify-center items-center transition-all",
                            newIcon === iconName ? "bg-primary text-primary-foreground scale-110 shadow-lg shadow-primary/20" : "bg-white dark:bg-gray-800 text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700"
@@ -796,13 +808,15 @@ export function Settings() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-bold text-gray-400 dark:text-gray-200 mb-3 uppercase tracking-wider">{t('settings.color')}</label>
-                  <div className="grid grid-cols-6 sm:grid-cols-9 gap-2">
+                  <p className="block text-sm font-bold text-gray-400 dark:text-gray-200 mb-3 uppercase tracking-wider">{t('settings.color')}</p>
+                  <div role="group" aria-label={t('settings.color')} className="grid grid-cols-6 sm:grid-cols-9 gap-2">
                      {COLORS.map(color => (
                        <button
                          key={color}
                          type="button"
                          onClick={() => setNewColor(color)}
+                         aria-label={`${t('settings.color')}: ${color}`}
+                         aria-pressed={newColor === color}
                          className={cn(
                            "w-8 h-8 rounded-full flex justify-center items-center transition-all hover:scale-110",
                            newColor === color ? "ring-4 ring-offset-2 ring-gray-200 dark:ring-offset-gray-900 scale-110" : "opacity-80"

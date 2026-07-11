@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { createExpense } = vi.hoisted(() => ({ createExpense: vi.fn() }));
+const { syncOfflineExpenseDraft } = vi.hoisted(() => ({ syncOfflineExpenseDraft: vi.fn() }));
 
-vi.mock('./supabase', () => ({ createExpense }));
+vi.mock('./supabase', () => ({ syncOfflineExpenseDraft }));
 
 import {
+  addOfflineExpenseDiscard,
   enqueueOfflineDrafts,
+  getOfflineExpenseDiscards,
   getOfflineDrafts,
   removeOfflineDrafts,
   syncOfflineDrafts,
@@ -25,7 +27,7 @@ const DRAFT = {
 describe('offline expense queue', () => {
   beforeEach(() => {
     localStorage.clear();
-    createExpense.mockReset();
+    syncOfflineExpenseDraft.mockReset();
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   });
 
@@ -34,14 +36,14 @@ describe('offline expense queue', () => {
     expect(getOfflineDrafts(USER_ID)).toHaveLength(1);
     expect(getOfflineDrafts(USER_ID)[0]?.note).toBe('cà phê sáng');
 
-    createExpense.mockResolvedValue({ id: DRAFT.id });
+    syncOfflineExpenseDraft.mockResolvedValue('saved');
     await expect(syncOfflineDrafts(USER_ID)).resolves.toMatchObject({ synced: 1, failed: 0, remaining: [] });
-    expect(createExpense).toHaveBeenCalledWith(USER_ID, expect.objectContaining({ note: 'cà phê sáng' }), DRAFT.id);
+    expect(syncOfflineExpenseDraft).toHaveBeenCalledWith(USER_ID, expect.objectContaining({ id: DRAFT.id, note: 'cà phê sáng' }));
   });
 
   it('treats an already-created UUID as a successful cross-tab sync', async () => {
     enqueueOfflineDrafts(USER_ID, [DRAFT]);
-    createExpense.mockRejectedValue({ code: '23505', message: 'duplicate key value' });
+    syncOfflineExpenseDraft.mockResolvedValue('saved');
 
     await expect(syncOfflineDrafts(USER_ID)).resolves.toMatchObject({ synced: 1, failed: 0, remaining: [] });
   });
@@ -67,7 +69,23 @@ describe('offline expense queue', () => {
         return null;
       },
     });
-    expect(createExpense).not.toHaveBeenCalled();
+    expect(syncOfflineExpenseDraft).not.toHaveBeenCalled();
     expect(getOfflineDrafts(USER_ID)).toEqual([]);
+  });
+
+  it('removes a discarded draft locally without sending it to the sync RPC', async () => {
+    enqueueOfflineDrafts(USER_ID, [DRAFT]);
+    addOfflineExpenseDiscard(USER_ID, DRAFT.id);
+
+    await expect(syncOfflineDrafts(USER_ID)).resolves.toMatchObject({ synced: 0, failed: 0, remaining: [] });
+    expect(syncOfflineExpenseDraft).not.toHaveBeenCalled();
+    expect(getOfflineExpenseDiscards(USER_ID)).toHaveLength(1);
+  });
+
+  it('accepts a server-cancelled draft as complete', async () => {
+    enqueueOfflineDrafts(USER_ID, [DRAFT]);
+    syncOfflineExpenseDraft.mockResolvedValue('cancelled');
+
+    await expect(syncOfflineDrafts(USER_ID)).resolves.toMatchObject({ synced: 0, failed: 0, remaining: [] });
   });
 });

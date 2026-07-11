@@ -58,6 +58,13 @@ create table if not exists public.expense_imports (
   completed_at timestamptz not null default now()
 );
 
+create table if not exists public.offline_expense_discards (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  expense_id uuid not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, expense_id)
+);
+
 alter table public.expenses
   add column if not exists import_id uuid references public.expense_imports(id) on delete set null,
   add column if not exists import_row_index integer;
@@ -87,6 +94,7 @@ create index if not exists expenses_user_id_timestamp_idx on public.expenses(use
 create index if not exists expenses_user_id_deleted_at_timestamp_idx on public.expenses(user_id, deleted_at, timestamp desc);
 create index if not exists expenses_user_id_deleted_at_date_idx on public.expenses(user_id, deleted_at, date desc);
 create index if not exists expense_imports_user_id_content_hash_idx on public.expense_imports(user_id, content_hash, completed_at desc);
+create index if not exists offline_expense_discards_user_id_created_at_idx on public.offline_expense_discards(user_id, created_at desc);
 create unique index if not exists expenses_user_id_import_row_idx
   on public.expenses(user_id, import_id, import_row_index)
   where import_id is not null and import_row_index is not null;
@@ -95,6 +103,7 @@ alter table public.profiles enable row level security;
 alter table public.categories enable row level security;
 alter table public.expenses enable row level security;
 alter table public.expense_imports enable row level security;
+alter table public.offline_expense_discards enable row level security;
 
 drop policy if exists "profiles_select_own" on public.profiles;
 create policy "profiles_select_own"
@@ -187,6 +196,16 @@ drop policy if exists "expense_imports_update_own" on public.expense_imports;
 create policy "expense_imports_update_own"
   on public.expense_imports for update
   using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "offline_expense_discards_select_own" on public.offline_expense_discards;
+create policy "offline_expense_discards_select_own"
+  on public.offline_expense_discards for select
+  using (auth.uid() = user_id);
+
+drop policy if exists "offline_expense_discards_insert_own" on public.offline_expense_discards;
+create policy "offline_expense_discards_insert_own"
+  on public.offline_expense_discards for insert
   with check (auth.uid() = user_id);
 
 create or replace function public.bootstrap_user_data()
@@ -319,6 +338,96 @@ begin
   returning * into v_source;
 
   return v_source;
+end;
+$$;
+
+create or replace function public.sync_offline_expense_draft(
+  p_expense_id uuid,
+  p_amount numeric,
+  p_category_id uuid,
+  p_date date,
+  p_timestamp bigint,
+  p_note text
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_existing public.expenses;
+begin
+  if v_user_id is null then
+    raise exception 'AUTH_REQUIRED';
+  end if;
+  if p_amount is null or p_amount <= 0 or p_category_id is null or p_date is null or p_timestamp is null then
+    raise exception 'OFFLINE_DRAFT_INVALID';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text || ':' || p_expense_id::text, 0));
+
+  if exists (
+    select 1 from public.offline_expense_discards
+    where user_id = v_user_id and expense_id = p_expense_id
+  ) then
+    return jsonb_build_object('status', 'cancelled');
+  end if;
+
+  if not exists (
+    select 1 from public.categories
+    where id = p_category_id
+      and user_id = v_user_id
+      and hidden_at is null
+      and archived_at is null
+      and merged_into_category_id is null
+  ) then
+    raise exception 'CATEGORY_NEEDS_REVIEW';
+  end if;
+
+  select * into v_existing
+  from public.expenses
+  where id = p_expense_id and user_id = v_user_id;
+
+  if found then
+    return jsonb_build_object('status', case when v_existing.deleted_at is null then 'saved' else 'cancelled' end);
+  end if;
+
+  insert into public.expenses (
+    id, user_id, amount, category_id, date, timestamp, note, created_at, updated_at, deleted_at
+  ) values (
+    p_expense_id, v_user_id, p_amount, p_category_id, p_date, p_timestamp, coalesce(p_note, ''), now(), now(), null
+  );
+
+  return jsonb_build_object('status', 'saved');
+end;
+$$;
+
+create or replace function public.discard_offline_expense_draft(p_expense_id uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null then
+    raise exception 'AUTH_REQUIRED';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text || ':' || p_expense_id::text, 0));
+
+  insert into public.offline_expense_discards (user_id, expense_id)
+  values (v_user_id, p_expense_id)
+  on conflict (user_id, expense_id) do nothing;
+
+  update public.expenses
+  set deleted_at = coalesce(deleted_at, now()),
+      updated_at = now()
+  where user_id = v_user_id and id = p_expense_id;
+
+  return jsonb_build_object('status', 'cancelled');
 end;
 $$;
 
@@ -554,12 +663,16 @@ revoke all on function public.merge_category(uuid, uuid) from public;
 revoke all on function public.get_category_usage() from public;
 revoke all on function public.preview_expense_import(text, jsonb) from public;
 revoke all on function public.commit_expense_import(uuid, text, text, jsonb, text) from public;
+revoke all on function public.sync_offline_expense_draft(uuid, numeric, uuid, date, bigint, text) from public;
+revoke all on function public.discard_offline_expense_draft(uuid) from public;
 grant execute on function public.bootstrap_user_data() to authenticated;
 grant execute on function public.restore_starter_categories() to authenticated;
 grant execute on function public.merge_category(uuid, uuid) to authenticated;
 grant execute on function public.get_category_usage() to authenticated;
 grant execute on function public.preview_expense_import(text, jsonb) to authenticated;
 grant execute on function public.commit_expense_import(uuid, text, text, jsonb, text) to authenticated;
+grant execute on function public.sync_offline_expense_draft(uuid, numeric, uuid, date, bigint, text) to authenticated;
+grant execute on function public.discard_offline_expense_draft(uuid) to authenticated;
 
 do $$
 begin

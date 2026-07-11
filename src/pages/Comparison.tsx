@@ -22,6 +22,7 @@ import {
   sumExpenses,
   type ComparisonMode,
 } from '../lib/analytics';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 type FilterType = 'month' | 'last_month' | 'year' | 'custom';
 
@@ -74,6 +75,8 @@ export function Comparison() {
   const [minAmount, setMinAmount] = useState('');
   const [maxAmount, setMaxAmount] = useState('');
   const dateRangeIsValid = useMemo(() => isValidDateRange({ startDate, endDate }), [endDate, startDate]);
+  const closeMobileFilters = () => setShowMobileFilters(false);
+  const { dialogRef: mobileFiltersDialogRef, captureTrigger: captureMobileFiltersTrigger } = useDialogFocus<HTMLDivElement>(showMobileFilters, closeMobileFilters);
 
   useEffect(() => {
     if (!user) return;
@@ -225,6 +228,7 @@ export function Comparison() {
       <div className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
         <input
+          aria-label={t('common.search')}
           value={searchTerm}
           onChange={(event) => setSearchTerm(event.target.value)}
           placeholder={t('reports.searchPlaceholder')}
@@ -232,6 +236,7 @@ export function Comparison() {
         />
       </div>
       <select
+        aria-label={t('reports.allCategories')}
         value={categoryFilter}
         onChange={(event) => setCategoryFilter(event.target.value)}
         className="w-full rounded-2xl border border-gray-100 bg-white px-3 py-3 text-base sm:text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-white/5 dark:bg-gray-900 dark:text-gray-100"
@@ -242,6 +247,7 @@ export function Comparison() {
         ))}
       </select>
       <input
+        aria-label={t('reports.minAmount')}
         value={minAmount}
         onChange={(event) => setMinAmount(event.target.value)}
         inputMode="numeric"
@@ -249,6 +255,7 @@ export function Comparison() {
         className="w-full rounded-2xl border border-gray-100 bg-white px-3 py-3 text-base sm:text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-white/5 dark:bg-gray-900 dark:text-gray-100"
       />
       <input
+        aria-label={t('reports.maxAmount')}
         value={maxAmount}
         onChange={(event) => setMaxAmount(event.target.value)}
         inputMode="numeric"
@@ -262,7 +269,7 @@ export function Comparison() {
     <div className="space-y-8 w-full">
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">{t('comparison.title')}</h2>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">{t('comparison.title')}</h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-300">{t('comparison.subtitle')}</p>
         </div>
 
@@ -330,8 +337,9 @@ export function Comparison() {
                       {activeFilter === 'custom' && (
                         <div className="space-y-3 px-3 pb-3">
                           <div>
-                            <span className="mb-1 block text-xs text-gray-500 dark:text-gray-400">{t('reports.fromDate')}</span>
+                            <label htmlFor="comparison-date-from" className="mb-1 block text-xs text-gray-500 dark:text-gray-400">{t('reports.fromDate')}</label>
                             <input
+                              id="comparison-date-from"
                               type="date"
                               value={startDate}
                               onChange={(event) => setStartDate(event.target.value)}
@@ -340,8 +348,9 @@ export function Comparison() {
                             />
                           </div>
                           <div>
-                            <span className="mb-1 block text-xs text-gray-500 dark:text-gray-400">{t('reports.toDate')}</span>
+                            <label htmlFor="comparison-date-to" className="mb-1 block text-xs text-gray-500 dark:text-gray-400">{t('reports.toDate')}</label>
                             <input
+                              id="comparison-date-to"
                               type="date"
                               value={endDate}
                               onChange={(event) => setEndDate(event.target.value)}
@@ -364,7 +373,10 @@ export function Comparison() {
       <div className="md:hidden">
         <button
           type="button"
-          onClick={() => setShowMobileFilters(true)}
+          onClick={(event) => {
+            captureMobileFiltersTrigger(event.currentTarget);
+            setShowMobileFilters(true);
+          }}
           className="flex w-full items-center justify-between rounded-2xl border border-gray-200 bg-white/90 px-4 py-3 text-sm font-black text-gray-900 shadow-sm dark:border-gray-700 dark:bg-gray-900/80 dark:text-white"
         >
           <span className="flex items-center gap-2">
@@ -393,19 +405,25 @@ export function Comparison() {
               type="button"
               aria-label={t('common.cancel')}
               className="absolute inset-0"
-              onClick={() => setShowMobileFilters(false)}
+              onClick={closeMobileFilters}
             />
             <motion.div
+              ref={mobileFiltersDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="comparison-mobile-filters-title"
+              tabIndex={-1}
               initial={{ y: 40, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 40, opacity: 0 }}
               className="relative w-full rounded-t-3xl border border-gray-200 bg-gray-50 p-4 pb-6 shadow-2xl dark:border-gray-700 dark:bg-gray-950"
             >
               <div className="mb-4 flex items-center justify-between gap-3">
-                <h3 className="text-lg font-black text-gray-900 dark:text-white">{t('reports.filters')}</h3>
+                <h3 id="comparison-mobile-filters-title" className="text-lg font-black text-gray-900 dark:text-white">{t('reports.filters')}</h3>
                 <button
                   type="button"
-                  onClick={() => setShowMobileFilters(false)}
+                  aria-label={t('common.cancel')}
+                  onClick={closeMobileFilters}
                   className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-gray-500 dark:bg-gray-900 dark:text-gray-300"
                 >
                   <X className="h-5 w-5" />

@@ -102,6 +102,7 @@ export function ResetPassword() {
         <form className="space-y-5" onSubmit={handleSubmit}>
           {error && (
             <motion.div
+              role="alert"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               className="bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 p-4 rounded-2xl text-sm text-center font-bold border border-rose-100 dark:border-rose-900/30"
@@ -114,12 +115,14 @@ export function ResetPassword() {
             <>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-2 ml-1">
+                  <label htmlFor="reset-password-new" className="block text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-2 ml-1">
                     {t('resetPassword.newPasswordLabel')}
                   </label>
                   <div className="relative group">
                     <input
+                      id="reset-password-new"
                       type="password"
+                      autoComplete="new-password"
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -132,12 +135,14 @@ export function ResetPassword() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-2 ml-1">
+                  <label htmlFor="reset-password-confirm" className="block text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-2 ml-1">
                     {t('resetPassword.confirmPasswordLabel')}
                   </label>
                   <div className="relative group">
                     <input
+                      id="reset-password-confirm"
                       type="password"
+                      autoComplete="new-password"
                       required
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}

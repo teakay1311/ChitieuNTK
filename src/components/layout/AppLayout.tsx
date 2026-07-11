@@ -65,6 +65,9 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col lg:flex-row antialiased font-sans transition-colors duration-500">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[70] focus:rounded-xl focus:bg-primary focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-primary-foreground">
+        {t('nav.skipToContent')}
+      </a>
       {/* Mobile Nav - Bottom */}
       <nav className="lg:hidden fixed bottom-3 left-3 right-3 h-16 pb-safe bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200 dark:border-white/5 rounded-2xl shadow-2xl z-50 flex items-center justify-around px-2">
         {navItems.map((item) => {
@@ -93,9 +96,9 @@ export function AppLayout() {
           <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/30 shrink-0">
             <Wallet className="w-4 h-4 text-primary-foreground" />
           </div>
-          <h1 className="text-base font-black tracking-tighter bg-gradient-to-br from-gray-900 to-gray-600 dark:from-white dark:to-gray-400 bg-clip-text text-transparent">
+          <div className="text-base font-black tracking-tighter bg-gradient-to-br from-gray-900 to-gray-600 dark:from-white dark:to-gray-400 bg-clip-text text-transparent">
             Chi Tiêu NTK
-          </h1>
+          </div>
         </div>
         <div className="flex items-center space-x-2">
           <button
@@ -133,13 +136,13 @@ export function AppLayout() {
               <Wallet className="w-5 h-5 text-primary-foreground" />
             </div>
             {!isCollapsed && (
-              <motion.h1 
+              <motion.div
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: 1, x: 0 }}
                 className="text-xl font-black tracking-tighter bg-gradient-to-br from-gray-900 to-gray-600 dark:from-white dark:to-gray-400 bg-clip-text text-transparent whitespace-nowrap"
               >
                 Chi Tiêu NTK
-              </motion.h1>
+              </motion.div>
             )}
           </div>
           
@@ -162,6 +165,7 @@ export function AppLayout() {
             >
               <NavLink
                 to={item.path}
+                aria-label={item.label}
                 className={({ isActive }) =>
                   cn(
                     "flex items-center rounded-2xl transition-all duration-300 font-bold text-sm group relative overflow-hidden",
@@ -193,6 +197,7 @@ export function AppLayout() {
           <motion.button
             whileHover={{ x: isCollapsed ? 0 : 4 }}
             onClick={toggleLanguage}
+            aria-label={t('nav.switchLanguage')}
             className={cn(
               "flex items-center w-full rounded-2xl text-sm font-bold text-gray-500 dark:text-gray-200 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 transition-all",
               isCollapsed ? "justify-center p-3" : "px-4 py-3"
@@ -212,6 +217,7 @@ export function AppLayout() {
           <motion.button
             whileHover={{ x: isCollapsed ? 0 : 4 }}
             onClick={togglePrivacyMode}
+            aria-label={privacyMode ? t('privacy.show') : t('privacy.hide')}
             className={cn(
               "flex items-center w-full rounded-2xl text-sm font-bold text-gray-500 dark:text-gray-200 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 transition-all",
               isCollapsed ? "justify-center p-3" : "px-4 py-3"
@@ -226,6 +232,7 @@ export function AppLayout() {
           <motion.button
             whileHover={{ x: isCollapsed ? 0 : 4 }}
             onClick={toggleTheme}
+            aria-label={t('nav.switchTheme')}
             className={cn(
               "flex items-center w-full rounded-2xl text-sm font-bold text-gray-500 dark:text-gray-200 hover:bg-gray-100/50 dark:hover:bg-gray-800/50 transition-all",
               isCollapsed ? "justify-center p-3" : "px-4 py-3"
@@ -245,6 +252,7 @@ export function AppLayout() {
           <motion.button
             whileHover={{ x: isCollapsed ? 0 : 4 }}
             onClick={logout}
+            aria-label={t('nav.logout')}
             className={cn(
               "flex items-center w-full rounded-2xl text-sm font-bold text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-all",
               isCollapsed ? "justify-center p-3" : "px-4 py-3"
@@ -259,7 +267,7 @@ export function AppLayout() {
       </motion.nav>
 
       {/* Main Content */}
-      <main className="flex-1 pb-28 lg:pb-0 overflow-x-hidden relative">
+      <main id="main-content" className="flex-1 pb-28 lg:pb-0 overflow-x-hidden relative">
         <div className="max-w-7xl mx-auto w-full relative min-h-screen">
           <div className="p-4 sm:p-5 lg:p-8">
             <Outlet />

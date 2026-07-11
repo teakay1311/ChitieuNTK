@@ -25,7 +25,7 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
       <div className="absolute top-[-10%] left-[-10%] hidden w-[50%] h-[50%] bg-primary/20 blur-[120px] rounded-full animate-pulse pointer-events-none sm:block"></div>
       <div className="absolute bottom-[-10%] right-[-10%] hidden w-[50%] h-[50%] bg-blue-600/10 blur-[120px] rounded-full animate-pulse [animation-delay:1s] pointer-events-none sm:block"></div>
 
-      <div className="relative z-10 w-full max-w-md px-0 sm:px-6">
+      <main className="relative z-10 w-full max-w-md px-0 sm:px-6">
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
@@ -43,7 +43,7 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
               <Wallet className="w-7 h-7 sm:w-8 sm:h-8 text-primary-foreground" />
             </motion.div>
             
-            <h2 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tighter mb-2">{title}</h2>
+            <h1 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tighter mb-2">{title}</h1>
             {subtitle && <p className="text-gray-500 dark:text-gray-400 text-sm font-medium">{subtitle}</p>}
           </div>
 
@@ -59,7 +59,7 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
              </p>
           </div>
         </motion.div>
-      </div>
+      </main>
     </div>
   );
 }

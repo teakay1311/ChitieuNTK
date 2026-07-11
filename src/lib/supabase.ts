@@ -437,6 +437,28 @@ export async function createExpense(
   return mapExpense(data);
 }
 
+export type OfflineDraftSyncStatus = 'saved' | 'cancelled';
+
+export async function syncOfflineExpenseDraft(userId: string, draft: ExpenseInput & { id: string }): Promise<OfflineDraftSyncStatus> {
+  void userId;
+  const { data, error } = await supabase.rpc('sync_offline_expense_draft', {
+    p_expense_id: draft.id,
+    p_amount: draft.amount,
+    p_category_id: draft.categoryId,
+    p_date: draft.date,
+    p_timestamp: draft.timestamp,
+    p_note: draft.note,
+  });
+  if (error) throw error;
+  return data?.status === 'cancelled' ? 'cancelled' : 'saved';
+}
+
+export async function discardOfflineExpenseDraft(userId: string, id: string) {
+  void userId;
+  const { error } = await supabase.rpc('discard_offline_expense_draft', { p_expense_id: id });
+  if (error) throw error;
+}
+
 export async function createExpenses(
   userId: string,
   expenses: Array<ExpenseInput & { id: string }>

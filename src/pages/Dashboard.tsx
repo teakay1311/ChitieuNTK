@@ -28,6 +28,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { isNetworkLikeError } from '../lib/offlineQueue';
 import { areInsightsEnabled, buildPersonalInsights, INSIGHTS_PREFERENCE_EVENT } from '../lib/insights';
 import { parseSmartAmount } from '../lib/amountParser';
+import { parseQueuedExpenseAmount, resolveQueuedExpenseCategoryId } from '../lib/batchQueue';
 import { CATEGORY_MEMORY_EVENT, recordCategoryMemory } from '../lib/categoryMemory';
 import { getBestCategoryScore, scoreCategories } from '../lib/categoryScoring';
 import { looksLikeMultilineQuickEntry, parseQuickEntryLines } from '../lib/quickEntryParser';
@@ -281,9 +282,9 @@ export function Dashboard() {
 
   const getQueuedExpenseWarnings = (item: any) => {
     const warnings: string[] = [];
-    if (!item.categoryId || !categories.some(cat => cat.id === item.categoryId)) warnings.push(t('dashboard.batchWarningCategory'));
+    if (!item.categoryId || !resolveQueuedExpenseCategoryId(categories, item.categoryId)) warnings.push(t('dashboard.batchWarningCategory'));
     if (!item.date || Number.isNaN(dateToTimestamp(item.date))) warnings.push(t('dashboard.batchWarningDate'));
-    if (!item.amount || item.amount <= 0) warnings.push(t('dashboard.batchWarningAmount'));
+    if (parseQueuedExpenseAmount(item.amount, item.amountInput) <= 0) warnings.push(t('dashboard.batchWarningAmount'));
     if (!String(item.note || '').trim()) warnings.push(t('dashboard.batchWarningNote'));
     if (item.needsReview) warnings.push(t('dashboard.batchWarningReview'));
     return warnings;
@@ -293,6 +294,19 @@ export function Dashboard() {
     const warnings = getQueuedExpenseWarnings(item);
     return warnings.some(warning => warning !== t('dashboard.batchWarningNote') && warning !== t('dashboard.batchWarningReview'));
   });
+
+  useEffect(() => {
+    setQueuedExpenses(current => {
+      let changed = false;
+      const next = current.map(item => {
+        const categoryId = item.categoryId ? resolveQueuedExpenseCategoryId(categories, item.categoryId) : null;
+        if (!categoryId || categoryId === item.categoryId) return item;
+        changed = true;
+        return { ...item, categoryId, needsReview: false };
+      });
+      return changed ? next : current;
+    });
+  }, [categories]);
 
   const recordMemoryForExpenses = useCallback((items: Array<{ note?: string; categoryId?: string }>) => {
     if (!user) return;
@@ -544,6 +558,10 @@ export function Dashboard() {
     }));
   };
 
+  const handleQueuedAmountChange = (id: string, amountInput: string) => {
+    updateQueuedExpense(id, { amountInput, amount: parseSmartAmount(amountInput) });
+  };
+
   const handleRemoveQueuedExpense = (id: string) => {
     setQueuedExpenses((current) => current.filter(item => item.id !== id));
   };
@@ -582,6 +600,8 @@ export function Dashboard() {
 
     const itemsToSave = queuedExpenses.map(item => ({
       ...item,
+      amount: parseQueuedExpenseAmount(item.amount, item.amountInput),
+      categoryId: resolveQueuedExpenseCategoryId(categories, item.categoryId) as string,
       note: String(item.note || '').trim(),
       timestamp: dateToTimestamp(item.date),
     }));
@@ -629,17 +649,11 @@ export function Dashboard() {
   };
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>, setter: (v: string) => void) => {
-    const val = e.target.value;
-    const rawValue = val.replace(/\./g, '');
-    if (/^\d*$/.test(rawValue)) {
-      setter(rawValue ? new Intl.NumberFormat('vi-VN').format(Number(rawValue)) : '');
-    } else {
-      setter(val);
-    }
+    setter(e.target.value);
   };
 
-  const startEditingExpense = (expense: any) => {
-    captureEditTrigger();
+  const startEditingExpense = (expense: any, trigger?: HTMLElement | null) => {
+    captureEditTrigger(trigger);
     setEditingExpense(expense);
     setEditAmountStr(new Intl.NumberFormat('vi-VN').format(expense.amount));
     setEditDate(expense.date);
@@ -654,7 +668,7 @@ export function Dashboard() {
     setEditCategory('');
     setEditNote('');
   };
-  const { dialogRef: editDialogRef, captureTrigger: captureEditTrigger } = useDialogFocus(Boolean(editingExpense), cancelEditingExpense);
+  const { dialogRef: editDialogRef, captureTrigger: captureEditTrigger } = useDialogFocus<HTMLFormElement>(Boolean(editingExpense), cancelEditingExpense);
 
   const handleUpdateExpense = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -890,7 +904,7 @@ export function Dashboard() {
     >
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-gray-900 dark:text-white">{t('dashboard.overview')}</h2>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-gray-900 dark:text-white">{t('dashboard.overview')}</h1>
           <p className="text-sm sm:text-base text-gray-500 dark:text-gray-300 mt-1">{t('dashboard.welcome')}</p>
         </div>
         <div className="flex items-center space-x-3">
@@ -1012,8 +1026,9 @@ export function Dashboard() {
 
             <form ref={quickEntryFormRef} onSubmit={handleSubmit} onKeyDown={quickEntryShortcutHandler} className="space-y-4 relative z-10">
             <div>
-               <label className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.amountLabel')}</label>
+               <label htmlFor="quick-entry-amount" className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.amountLabel')}</label>
                <input
+                 id="quick-entry-amount"
                  type="text"
                  required
                  placeholder={t('dashboard.amountPlaceholder')}
@@ -1049,8 +1064,8 @@ export function Dashboard() {
             </div>
 
             <div>
-               <label className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-3 uppercase tracking-widest">{t('dashboard.categoryLabel')}</label>
-               <div className="flex w-full gap-2 overflow-x-auto pb-1 hide-scrollbar sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 sm:overflow-visible sm:pb-0">
+               <span id="quick-entry-category-label" className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-3 uppercase tracking-widest">{t('dashboard.categoryLabel')}</span>
+               <div role="group" aria-labelledby="quick-entry-category-label" className="flex w-full gap-2 overflow-x-auto pb-1 hide-scrollbar sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 sm:overflow-visible sm:pb-0">
                   {smartSortedCategories.map((cat) => (
                     <motion.button
                       key={cat.id}
@@ -1058,6 +1073,7 @@ export function Dashboard() {
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       onClick={() => setSelectedCategory(cat.id)}
+                      aria-pressed={selectedCategory === cat.id}
                       className={cn(
                         "flex min-w-[8.5rem] shrink-0 items-center space-x-2 p-2.5 rounded-xl border transition-all text-xs font-bold group sm:min-w-0",
                         selectedCategory === cat.id
@@ -1083,6 +1099,7 @@ export function Dashboard() {
                           type="text"
                           autoFocus
                           data-quick-add-category="true"
+                          aria-label={t('dashboard.categoryName')}
                           placeholder={t('dashboard.categoryName')}
                           className="w-full text-base sm:text-sm px-3 py-3 rounded-2xl border border-primary/30 dark:border-primary/50 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-primary outline-none transition-all"
                           value={newCatName}
@@ -1099,6 +1116,7 @@ export function Dashboard() {
                         <button
                           type="button"
                           onClick={handleQuickAddCategory}
+                          aria-label={t('settings.saveCategory')}
                           disabled={addingCat || !newCatName.trim()}
                           className="p-3 text-primary border border-primary/20 rounded-2xl bg-primary/10 hover:bg-primary/20 disabled:opacity-50 flex-shrink-0 transition-all"
                         >
@@ -1124,8 +1142,9 @@ export function Dashboard() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                <div>
-                 <label className="block font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest text-[9px]">{t('dashboard.dateLabel')}</label>
+                 <label htmlFor="quick-entry-date" className="block font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest text-[9px]">{t('dashboard.dateLabel')}</label>
                  <input
+                   id="quick-entry-date"
                    type="date"
                    required
                    value={date}
@@ -1134,8 +1153,9 @@ export function Dashboard() {
                  />
                </div>
                <div>
-                 <label className="block font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest text-[9px]">{t('dashboard.noteLabel')}</label>
+                 <label htmlFor="quick-entry-note" className="block font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest text-[9px]">{t('dashboard.noteLabel')}</label>
                  <textarea
+                   id="quick-entry-note"
                    rows={1}
                    placeholder={t('dashboard.notePlaceholder')}
                    value={note}
@@ -1214,6 +1234,7 @@ export function Dashboard() {
                           </div>
                           <button
                             type="button"
+                            aria-label={t('dashboard.deleteAction')}
                             onClick={() => handleRemoveQueuedExpense(item.id)}
                             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-rose-500 transition-all hover:bg-rose-50 dark:hover:bg-rose-950/20"
                           >
@@ -1222,13 +1243,15 @@ export function Dashboard() {
                         </div>
                         <div className="grid grid-cols-1 gap-2">
                           <input
+                            aria-label={t('dashboard.batchAmount')}
                             type="text"
                             inputMode="numeric"
-                            value={String(item.amount || '')}
-                            onChange={(e) => updateQueuedExpense(item.id, { amount: parseSmartAmount(e.target.value) })}
+                            value={item.amountInput ?? String(item.amount || '')}
+                            onChange={(e) => handleQueuedAmountChange(item.id, e.target.value)}
                             className="w-full rounded-xl border border-gray-200 bg-white px-3 py-3 text-right font-black text-rose-500 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900"
                           />
                           <select
+                            aria-label={t('dashboard.batchCategory')}
                             value={item.categoryId || ''}
                             onChange={(e) => updateQueuedExpense(item.id, { categoryId: e.target.value })}
                             className="w-full rounded-xl border border-gray-200 bg-white px-3 py-3 font-black text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
@@ -1239,12 +1262,14 @@ export function Dashboard() {
                           </select>
                           <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
                             <input
+                              aria-label={t('dashboard.batchDate')}
                               type="date"
                               value={item.date || ''}
                               onChange={(e) => updateQueuedExpense(item.id, { date: e.target.value })}
                               className="w-full max-w-full appearance-none min-w-0 rounded-xl border border-gray-200 bg-white px-3 py-3 font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
                             />
                             <input
+                              aria-label={t('dashboard.batchNote')}
                               type="text"
                               value={item.note || ''}
                               onChange={(e) => updateQueuedExpense(item.id, { note: e.target.value })}
@@ -1293,10 +1318,11 @@ export function Dashboard() {
                       <tr key={item.id} className="border-b border-gray-100 text-sm last:border-b-0 dark:border-gray-800">
                         <td className="px-3 py-3 align-top">
                           <input
+                            aria-label={t('dashboard.batchAmount')}
                             type="text"
                             inputMode="numeric"
-                            value={String(item.amount || '')}
-                            onChange={(e) => updateQueuedExpense(item.id, { amount: parseSmartAmount(e.target.value) })}
+                            value={item.amountInput ?? String(item.amount || '')}
+                            onChange={(e) => handleQueuedAmountChange(item.id, e.target.value)}
                             className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-right font-black text-rose-500 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900"
                           />
                         </td>
@@ -1306,6 +1332,7 @@ export function Dashboard() {
                               {cat ? getIcon(cat.icon, 16) : getIcon('HelpCircle', 16)}
                             </span>
                             <select
+                              aria-label={t('dashboard.batchCategory')}
                               value={item.categoryId || ''}
                               onChange={(e) => updateQueuedExpense(item.id, { categoryId: e.target.value })}
                               className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2 font-black text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
@@ -1318,6 +1345,7 @@ export function Dashboard() {
                         </td>
                         <td className="px-3 py-3 align-top">
                           <input
+                            aria-label={t('dashboard.batchDate')}
                             type="date"
                             value={item.date || ''}
                             onChange={(e) => updateQueuedExpense(item.id, { date: e.target.value })}
@@ -1326,6 +1354,7 @@ export function Dashboard() {
                         </td>
                         <td className="px-3 py-3 align-top">
                           <input
+                            aria-label={t('dashboard.batchNote')}
                             type="text"
                             value={item.note || ''}
                             onChange={(e) => updateQueuedExpense(item.id, { note: e.target.value })}
@@ -1349,6 +1378,7 @@ export function Dashboard() {
                         <td className="px-3 py-3 align-top text-right">
                           <button
                             type="button"
+                            aria-label={t('dashboard.deleteAction')}
                             onClick={() => handleRemoveQueuedExpense(item.id)}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-gray-400 transition-all hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/20"
                           >
@@ -1602,7 +1632,7 @@ export function Dashboard() {
                       </div>
                       <div className="row-span-2 col-start-3 row-start-1 flex shrink-0 items-center gap-0.5">
                       <button
-                        onClick={() => startEditingExpense(expense)}
+                        onClick={(event) => startEditingExpense(expense, event.currentTarget)}
                         aria-label={t('common.edit')}
                         className="w-9 h-9 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-primary p-1.5 rounded-xl hover:bg-primary/10 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all focus:opacity-100"
                       >
@@ -1651,8 +1681,9 @@ export function Dashboard() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.amountLabel')}</label>
+              <label htmlFor="dashboard-edit-amount" className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.amountLabel')}</label>
               <input
+                id="dashboard-edit-amount"
                 type="text"
                 required
                 autoFocus
@@ -1664,8 +1695,9 @@ export function Dashboard() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.dateLabel')}</label>
+                <label htmlFor="dashboard-edit-date" className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.dateLabel')}</label>
                 <input
+                  id="dashboard-edit-date"
                   type="date"
                   required
                   value={editDate}
@@ -1674,8 +1706,9 @@ export function Dashboard() {
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.categoryLabel')}</label>
+                <label htmlFor="dashboard-edit-category" className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.categoryLabel')}</label>
                 <select
+                  id="dashboard-edit-category"
                   required
                   value={editCategory}
                   onChange={(e) => setEditCategory(e.target.value)}
@@ -1689,8 +1722,9 @@ export function Dashboard() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.noteLabel')}</label>
+              <label htmlFor="dashboard-edit-note" className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.noteLabel')}</label>
               <input
+                id="dashboard-edit-note"
                 type="text"
                 value={editNote}
                 onChange={(e) => setEditNote(e.target.value)}

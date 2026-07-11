@@ -40,6 +40,7 @@ const translations: Record<Language, Translation> = {
       collapseSidebar: 'Thu gọn thanh điều hướng',
       switchLanguage: 'Đổi ngôn ngữ',
       switchTheme: 'Đổi giao diện sáng tối',
+      skipToContent: 'Chuyển đến nội dung chính',
     },
     auth: {
       loginTitle: 'Đăng nhập',
@@ -162,6 +163,7 @@ const translations: Record<Language, Translation> = {
       sample: 'Biểu đồ mẫu',
       comparison: 'So sánh',
       barChart: 'Biểu đồ cột',
+      chartReorderHint: 'Dùng Alt + phím mũi tên trái hoặc phải để đổi thứ tự biểu đồ.',
       table: 'Bảng biểu',
       trendTitle: 'Biểu đồ xu hướng',
       distributionTitle: 'Phân bổ danh mục',
@@ -405,6 +407,7 @@ const translations: Record<Language, Translation> = {
       collapseSidebar: 'Collapse navigation',
       switchLanguage: 'Switch language',
       switchTheme: 'Toggle light and dark theme',
+      skipToContent: 'Skip to main content',
     },
     auth: {
       loginTitle: 'Login',
@@ -527,6 +530,7 @@ const translations: Record<Language, Translation> = {
       sample: 'Sample Chart',
       comparison: 'Comparison',
       barChart: 'Bar chart',
+      chartReorderHint: 'Use Alt + Left or Right Arrow to change chart order.',
       table: 'Table',
       trendTitle: 'Trend Chart',
       distributionTitle: 'Category Distribution',

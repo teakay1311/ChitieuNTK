@@ -23,7 +23,7 @@ This contains everything you need to run your app locally.
 
 `supabase-schema.sql` is idempotent. For an existing project, export a backup first, then run the complete file once in the Supabase SQL Editor before deploying the frontend. The upgrade only adds schema, indexes, import metadata, and RPCs; it does not modify or delete existing expenses or categories.
 
-The app uses these RPCs for atomic operations: account bootstrap, category merge, CSV preview/commit, and category usage aggregation. A frontend deployed before the SQL upgrade cannot use those new flows safely.
+The app uses these RPCs for atomic operations: account bootstrap, category merge, CSV preview/commit, category usage aggregation, and offline-draft sync/discard. A frontend deployed before the SQL upgrade cannot use those new flows safely.
 
 ## Checks
 

@@ -285,8 +285,8 @@ export function Reports() {
     });
   };
 
-  const startEditingExpense = (expense: any) => {
-    captureEditTrigger();
+  const startEditingExpense = (expense: any, trigger?: HTMLElement | null) => {
+    captureEditTrigger(trigger);
     setEditingExpense(expense);
     setEditAmountStr(new Intl.NumberFormat('vi-VN').format(expense.amount));
     setEditDate(expense.date);
@@ -302,16 +302,12 @@ export function Reports() {
     setEditCategory('');
     setEditNote('');
   };
-  const { dialogRef: editDialogRef, captureTrigger: captureEditTrigger } = useDialogFocus(Boolean(editingExpense), cancelEditingExpense);
+  const { dialogRef: editDialogRef, captureTrigger: captureEditTrigger } = useDialogFocus<HTMLFormElement>(Boolean(editingExpense), cancelEditingExpense);
+  const closeMobileFilters = () => setShowMobileFilters(false);
+  const { dialogRef: mobileFiltersDialogRef, captureTrigger: captureMobileFiltersTrigger } = useDialogFocus<HTMLDivElement>(showMobileFilters, closeMobileFilters);
 
   const handleEditAmountChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const value = event.target.value;
-    const rawValue = value.replace(/\./g, '');
-    if (/^\d*$/.test(rawValue)) {
-      setEditAmountStr(rawValue ? new Intl.NumberFormat('vi-VN').format(Number(rawValue)) : '');
-    } else {
-      setEditAmountStr(value);
-    }
+    setEditAmountStr(event.target.value);
   };
 
   const handleUpdateExpense = async (event: React.FormEvent) => {
@@ -408,6 +404,15 @@ export function Reports() {
     });
   };
 
+  const handleChartKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, chartId: ChartType) => {
+    if (!event.altKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+    const fromIndex = chartOrder.indexOf(chartId);
+    const toIndex = fromIndex + (event.key === 'ArrowLeft' ? -1 : 1);
+    if (fromIndex < 0 || toIndex < 0 || toIndex >= chartOrder.length) return;
+    event.preventDefault();
+    reorderChart(chartId, chartOrder[toIndex]);
+  };
+
   const clearLongPressTimer = () => {
     if (longPressTimerRef.current) {
       window.clearTimeout(longPressTimerRef.current);
@@ -475,6 +480,7 @@ export function Reports() {
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
         <input
+          aria-label={t('common.search')}
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           placeholder={t('reports.searchPlaceholder')}
@@ -482,6 +488,7 @@ export function Reports() {
         />
       </div>
       <select
+        aria-label={t('reports.allCategories')}
         value={categoryFilter}
         onChange={(e) => setCategoryFilter(e.target.value)}
         className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-base sm:text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
@@ -492,6 +499,7 @@ export function Reports() {
         ))}
       </select>
       <input
+        aria-label={t('reports.minAmount')}
         value={minAmount}
         onChange={(e) => setMinAmount(e.target.value)}
         inputMode="numeric"
@@ -499,6 +507,7 @@ export function Reports() {
         className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-base sm:text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
       />
       <input
+        aria-label={t('reports.maxAmount')}
         value={maxAmount}
         onChange={(e) => setMaxAmount(e.target.value)}
         inputMode="numeric"
@@ -506,6 +515,7 @@ export function Reports() {
         className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-base sm:text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
       />
       <select
+        aria-label={t('reports.sortNewest')}
         value={sortMode}
         onChange={(e) => setSortMode(e.target.value as SortMode)}
         className="w-full px-3 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 text-base sm:text-sm font-bold text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-primary"
@@ -521,7 +531,7 @@ export function Reports() {
     <div className="space-y-8 w-full">
       <div className="flex flex-col md:flex-row justify-between md:items-end gap-4 relative">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">{t('reports.title')}</h2>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">{t('reports.title')}</h1>
           <p className="text-gray-500 dark:text-gray-300 text-sm mt-1">{t('reports.subtitle')}</p>
         </div>
 
@@ -587,8 +597,9 @@ export function Reports() {
                         {activeFilter === 'custom' && (
                           <div className="px-3 pb-3 space-y-3">
                             <div>
-                               <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{t('reports.fromDate')}</span>
+                               <label htmlFor="reports-date-from" className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{t('reports.fromDate')}</label>
                                <input
+                                 id="reports-date-from"
                                  type="date"
                                  value={startDate}
                                  onChange={(e) => setStartDate(e.target.value)}
@@ -597,8 +608,9 @@ export function Reports() {
                                />
                             </div>
                             <div>
-                               <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{t('reports.toDate')}</span>
+                               <label htmlFor="reports-date-to" className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{t('reports.toDate')}</label>
                                <input
+                                 id="reports-date-to"
                                  type="date"
                                  value={endDate}
                                  onChange={(e) => setEndDate(e.target.value)}
@@ -621,7 +633,10 @@ export function Reports() {
       <div className="md:hidden">
         <button
           type="button"
-          onClick={() => setShowMobileFilters(true)}
+          onClick={(event) => {
+            captureMobileFiltersTrigger(event.currentTarget);
+            setShowMobileFilters(true);
+          }}
           className="flex w-full items-center justify-between rounded-2xl border border-gray-200 bg-white/90 px-4 py-3 text-sm font-black text-gray-900 shadow-sm dark:border-gray-700 dark:bg-gray-900/80 dark:text-white"
         >
           <span className="flex items-center gap-2">
@@ -650,19 +665,25 @@ export function Reports() {
               type="button"
               aria-label={t('common.cancel')}
               className="absolute inset-0"
-              onClick={() => setShowMobileFilters(false)}
+              onClick={closeMobileFilters}
             />
             <motion.div
+              ref={mobileFiltersDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="reports-mobile-filters-title"
+              tabIndex={-1}
               initial={{ y: 40, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 40, opacity: 0 }}
               className="relative w-full rounded-t-3xl border border-gray-200 bg-gray-50 p-4 pb-6 shadow-2xl dark:border-gray-700 dark:bg-gray-950"
             >
               <div className="mb-4 flex items-center justify-between gap-3">
-                <h3 className="text-lg font-black text-gray-900 dark:text-white">{t('reports.filters')}</h3>
+                <h3 id="reports-mobile-filters-title" className="text-lg font-black text-gray-900 dark:text-white">{t('reports.filters')}</h3>
                 <button
                   type="button"
-                  onClick={() => setShowMobileFilters(false)}
+                  aria-label={t('common.cancel')}
+                  onClick={closeMobileFilters}
                   className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-gray-500 dark:bg-gray-900 dark:text-gray-300"
                 >
                   <X className="h-5 w-5" />
@@ -737,6 +758,7 @@ export function Reports() {
           onPointerCancel={handleChartPointerEnd}
           className="border-b border-gray-200 dark:border-gray-700 px-4 py-3 flex space-x-2 overflow-x-auto hide-scrollbar bg-white/30 dark:bg-black/10 touch-pan-x"
         >
+          <p id="reports-chart-reorder-instructions" className="sr-only">{t('reports.chartReorderHint')}</p>
           {chartOrder.map((chartId) => {
             const tab = chartTabs[chartId];
             const Icon = tab.icon;
@@ -745,6 +767,9 @@ export function Reports() {
                 key={tab.id}
                 data-chart-id={tab.id}
                 draggable
+                aria-describedby="reports-chart-reorder-instructions"
+                aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+                title={t('reports.chartReorderHint')}
                 onDragStart={(event) => {
                   event.dataTransfer.setData('text/plain', tab.id);
                   setDraggingChart(tab.id);
@@ -762,6 +787,7 @@ export function Reports() {
                 onDragEnd={() => setDraggingChart(null)}
                 onPointerDown={(event) => handleChartPointerDown(event, tab.id)}
                 onPointerLeave={clearLongPressTimer}
+                onKeyDown={(event) => handleChartKeyDown(event, tab.id)}
                 onClick={() => setActiveChart(tab.id as ChartType)}
                 className={cn(
                   "flex items-center space-x-2 px-4 py-2.5 rounded-2xl text-sm font-bold transition-all whitespace-nowrap select-none",
@@ -1034,7 +1060,7 @@ export function Reports() {
                             <div className="col-start-3 row-start-2 flex shrink-0 items-center justify-end gap-0.5">
                               <button
                                 type="button"
-                                onClick={() => startEditingExpense(expense)}
+                                onClick={(event) => startEditingExpense(expense, event.currentTarget)}
                                 disabled={Boolean(deletingExpenseId)}
                                 aria-label={t('common.edit')}
                                 title={t('common.edit')}
@@ -1103,7 +1129,7 @@ export function Reports() {
                                   <div className="flex items-center justify-end gap-1">
                                     <button
                                       type="button"
-                                      onClick={() => startEditingExpense(expense)}
+                                      onClick={(event) => startEditingExpense(expense, event.currentTarget)}
                                       disabled={Boolean(deletingExpenseId)}
                                       aria-label={t('common.edit')}
                                       title={t('common.edit')}
