@@ -725,7 +725,7 @@ export function Dashboard() {
     }
   };
 
-  const handleDelete = async (expense: any) => {
+  const handleDelete = async (expense: any, closeEditor = false) => {
     if (!user) return;
     if (confirm(t('dashboard.deleteConfirm'))) {
       try {
@@ -738,6 +738,7 @@ export function Dashboard() {
              await restoreExpense(user.id, expense.id);
            },
          });
+         if (closeEditor) cancelEditingExpense();
          setMutationStatus('idle');
       } catch (error) {
          updateLocalExpense(expense);
@@ -1736,11 +1737,7 @@ export function Dashboard() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => {
-                  const target = editingExpense;
-                  cancelEditingExpense();
-                  void handleDelete(target);
-                }}
+                onClick={() => void handleDelete(editingExpense, true)}
                 className="px-5 py-3 rounded-xl text-sm font-black text-rose-500 border border-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-all"
               >
                 {t('dashboard.deleteAction')}
