@@ -119,3 +119,26 @@ export function getBestCategoryScore<T extends CategoryScoreCategory>(scores: Ca
   if (second && second.score === best.score) return null;
   return best;
 }
+
+export function getMostFrequentCategory<T extends CategoryScoreCategory>(
+  categories: T[],
+  expenses: CategoryScoreExpense[]
+) {
+  if (categories.length === 0) return null;
+
+  const stats = new Map(categories.map((category, index) => [category.id, { category, count: 0, latest: 0, index }]));
+  expenses.forEach(expense => {
+    if (!expense.categoryId) return;
+    const current = stats.get(expense.categoryId);
+    if (!current) return;
+    current.count += 1;
+    current.latest = Math.max(
+      current.latest,
+      expense.timestamp || (expense.createdAt ? new Date(expense.createdAt).getTime() : 0)
+    );
+  });
+
+  return Array.from(stats.values())
+    .sort((left, right) => right.count - left.count || right.latest - left.latest || left.index - right.index)[0]
+    .category;
+}

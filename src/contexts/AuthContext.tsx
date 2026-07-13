@@ -95,7 +95,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider value={{ user, loading, logout }}>
-      {!loading && children}
+      {loading ? (
+        <div role="status" aria-live="polite" className="flex min-h-dvh items-center justify-center bg-[#F7F6F3] dark:bg-[#151412]">
+          <span className="size-8 animate-spin rounded-full border-2 border-primary/20 border-t-primary" />
+          <span className="sr-only">Loading</span>
+        </div>
+      ) : children}
     </AuthContext.Provider>
   );
 }

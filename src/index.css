@@ -1,11 +1,11 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Outfit", sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
   
   --color-glass-white: rgba(255, 255, 255, 0.7);
   --color-glass-dark: rgba(17, 24, 39, 0.7);
@@ -13,17 +13,15 @@
   --color-primary: var(--accent-color);
   --color-primary-foreground: var(--accent-foreground);
 
-  @keyframes slow-pan {
-    0% { transform: scale(1.1) translate(0, 0); }
-    50% { transform: scale(1.2) translate(-1%, -1%); }
-    100% { transform: scale(1.1) translate(0, 0); }
-  }
-  --animate-slow-pan: slow-pan 40s ease-in-out infinite;
 }
 
 @layer base {
   html {
-    font-size: 17px;
+    font-size: 16px;
+  }
+
+  body {
+    margin: 0;
   }
 }
 
@@ -33,7 +31,7 @@
   }
   
   .glass-card {
-    @apply backdrop-blur-xl border bg-white/80 border-gray-200/80 dark:bg-gray-900/70 dark:border-gray-700/70 shadow-sm;
+    @apply border bg-white border-[#E6E2DC] dark:bg-[#1C1B19] dark:border-[#34312D] shadow-sm;
   }
   
   .hide-scrollbar::-webkit-scrollbar {
@@ -47,19 +45,6 @@
   .text-balance {
     text-wrap: balance;
   }
-}
-
-html:not(.dark) :is(
-  .text-gray-400,
-  .text-gray-500,
-  .text-gray-600,
-  .text-gray-700,
-  .text-slate-400,
-  .text-slate-500,
-  .text-slate-600,
-  .text-slate-700
-) {
-  color: #111827 !important;
 }
 
 html:not(.dark) :is(
@@ -88,20 +73,57 @@ html:not(.dark) :is(
 }
 
 body {
-  @apply text-gray-900 bg-gray-50 dark:bg-gray-900 dark:text-gray-100 transition-colors duration-300 antialiased;
-  background-image: 
-    radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.05) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.05) 0px, transparent 50%);
+  @apply bg-[#F7F6F3] text-[#1F1E1B] antialiased dark:bg-[#151412] dark:text-[#F4F1EC];
 }
 
-.dark body {
-  background-image: 
-    radial-gradient(at 0% 0%, rgba(30, 58, 138, 0.15) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(49, 46, 129, 0.15) 0px, transparent 50%);
+html:not(.dark) .text-gray-400 {
+  color: #6b7280;
+}
+
+.text-primary {
+  color: var(--accent-text-color);
 }
 
 h1, h2, h3, .font-display {
-  @apply font-display tracking-tight;
+  @apply font-display text-balance;
+}
+
+p {
+  @apply text-pretty;
+}
+
+button,
+a,
+input,
+select,
+textarea,
+summary {
+  transition-duration: 160ms;
+  transition-timing-function: ease-out;
+}
+
+[data-auth-layout] label {
+  margin-left: 0 !important;
+  font-size: 0.75rem !important;
+  font-weight: 500 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+[data-auth-layout] input,
+[data-auth-layout] button {
+  border-radius: 0.75rem !important;
+}
+
+[data-auth-layout] button {
+  box-shadow: none !important;
+  font-weight: 600 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+[data-auth-layout] .group > div.absolute.inset-0 {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

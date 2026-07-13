@@ -161,7 +161,7 @@ export function Register() {
 
       <div className="mt-10 text-center">
         <p className="text-sm font-bold text-gray-500 dark:text-gray-400">
-          {t('common.alreadyHaveAccount')} <Link to="/login" className="text-primary hover:underline font-black">{t('common.signIn')}</Link>
+          {t('common.alreadyHaveAccount')} <Link to="/login" className="inline-flex min-h-10 items-center font-black text-primary hover:underline">{t('common.signIn')}</Link>
         </p>
       </div>
     </AuthLayout>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { useTheme } from '../contexts/ThemeContext';
+import { getReadableForeground, useTheme } from '../contexts/ThemeContext';
 import {
   createCategory,
   commitExpenseImport,
@@ -36,7 +36,11 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useUndo } from '../contexts/UndoContext';
 import { useFeedback } from '../contexts/FeedbackContext';
-import { areInsightsEnabled, setInsightsEnabledPreference } from '../lib/insights';
+import {
+  DASHBOARD_VISIBILITY_EVENT,
+  getDashboardVisibility,
+  setDashboardBlockVisibility,
+} from '../lib/dashboardPreferences';
 import {
   getOfflineDrafts,
   OFFLINE_QUEUE_EVENT,
@@ -96,7 +100,7 @@ export function Settings() {
   const [categoryUsage, setCategoryUsage] = useState<Record<string, number>>({});
   const [categoryBusyId, setCategoryBusyId] = useState('');
   const [mergeTargets, setMergeTargets] = useState<Record<string, string>>({});
-  const [insightsEnabled, setInsightsEnabledState] = useState(() => areInsightsEnabled());
+  const [insightsEnabled, setInsightsEnabledState] = useState(true);
   const [monthlyBudget, setMonthlyBudget] = useState('');
   const [savingBudget, setSavingBudget] = useState(false);
   const [showSavedToast, setShowSavedToast] = useState(false);
@@ -156,10 +160,23 @@ export function Settings() {
   }, [user]);
 
   const handleToggleInsights = () => {
+    if (!user) return;
     const next = !insightsEnabled;
     setInsightsEnabledState(next);
-    setInsightsEnabledPreference(next);
+    setDashboardBlockVisibility(user.id, 'personalInsights', next);
   };
+
+  useEffect(() => {
+    if (!user) return;
+    const updatePreference = () => setInsightsEnabledState(getDashboardVisibility(user.id).personalInsights);
+    updatePreference();
+    window.addEventListener(DASHBOARD_VISIBILITY_EVENT, updatePreference);
+    window.addEventListener('storage', updatePreference);
+    return () => {
+      window.removeEventListener(DASHBOARD_VISIBILITY_EVENT, updatePreference);
+      window.removeEventListener('storage', updatePreference);
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;
@@ -560,15 +577,15 @@ export function Settings() {
   };
 
   return (
-    <div className="space-y-5 sm:space-y-8 max-w-4xl mx-auto pb-12">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <div className="mx-auto max-w-4xl space-y-5 pb-12 sm:space-y-6">
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tighter text-gray-900 dark:text-white">{t('settings.title')}</h1>
-          <p className="text-sm sm:text-base text-gray-500 dark:text-gray-300 font-medium mt-1">{t('settings.subtitle')}</p>
+          <h1 className="text-balance text-2xl font-semibold sm:text-3xl">{t('settings.title')}</h1>
+          <p className="mt-1 text-pretty text-sm text-[#6F6B64] dark:text-[#B8B2A9]">{t('settings.subtitle')}</p>
         </div>
       </div>
 
-      <div className="sticky top-[65px] z-30 -mx-4 border-y border-gray-200 bg-gray-50/95 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:rounded-3xl lg:border lg:bg-white/70 lg:dark:bg-gray-900/50 dark:border-gray-700 dark:bg-gray-950/95">
+      <div className="sticky top-[65px] z-30 -mx-4 border-y border-[#E6E2DC] bg-[#F7F6F3] px-4 py-3 dark:border-[#34312D] dark:bg-[#151412] lg:static lg:mx-0 lg:rounded-2xl lg:border lg:bg-white lg:shadow-sm lg:dark:bg-[#1C1B19]">
         <div role="group" aria-label={t('settings.title')} className="flex gap-2 overflow-x-auto hide-scrollbar">
           {settingsSections.map(section => {
             const Icon = section.icon;
@@ -580,10 +597,10 @@ export function Settings() {
                 onClick={() => setActiveSection(section.id)}
                 aria-pressed={isActive}
                 className={cn(
-                  "flex shrink-0 items-center gap-2 rounded-2xl px-4 py-3 text-sm font-black transition-all",
+                  "flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium",
                   isActive
-                    ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
-                    : "bg-white text-gray-600 hover:text-gray-900 dark:bg-gray-900 dark:text-gray-300 dark:hover:text-white"
+                    ? "bg-[#ECE9E4] text-[#1F1E1B] dark:bg-[#292723] dark:text-white"
+                    : "text-[#6F6B64] hover:bg-[#F1EFEB] hover:text-[#1F1E1B] dark:text-[#B8B2A9] dark:hover:bg-[#292723] dark:hover:text-white"
                 )}
               >
                 <Icon className="h-4 w-4" />
@@ -595,7 +612,7 @@ export function Settings() {
       </div>
       
       {activeSection === 'appearance' && (
-      <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-8 border border-gray-200 dark:border-gray-700">
+      <div className="space-y-8 rounded-2xl border border-[#E6E2DC] bg-white p-5 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:p-8">
         <section className="space-y-6">
           <div className="flex items-center space-x-2">
             <div className="w-1.5 h-6 bg-primary rounded-full" />
@@ -657,10 +674,10 @@ export function Settings() {
                    )}
                    style={{ backgroundColor: color }}
                  >
-                   {accentColor === color && <Check className="w-5 h-5 text-white" style={{ color: color === '#ffffff' ? '#000' : '#fff' }} />}
+                   {accentColor === color && <Check className="w-5 h-5" style={{ color: 'var(--accent-foreground)' }} />}
                  </button>
                ))}
-               <div className="relative w-10 h-10 rounded-xl overflow-hidden border-2 border-dashed border-gray-200 dark:border-gray-700 group">
+               <div className="relative w-10 h-10 rounded-xl overflow-hidden border-2 border-dashed border-gray-200 dark:border-gray-700 group focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 dark:focus-within:ring-offset-[#1C1B19]">
                   <input 
                     type="color" 
                     aria-label={t('settings.accentColor')}
@@ -681,7 +698,7 @@ export function Settings() {
       )}
 
       {activeSection === 'finance' && (
-      <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-8 border border-gray-200 dark:border-gray-700">
+      <div className="space-y-8 rounded-2xl border border-[#E6E2DC] bg-white p-5 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:p-8">
         <section className="space-y-6">
           <div className="flex items-center space-x-2">
             <div className="w-1.5 h-6 bg-primary rounded-full" />
@@ -704,7 +721,7 @@ export function Settings() {
                 type="button"
                 onClick={handleUpdateBudget}
                 disabled={savingBudget}
-                className="w-full sm:w-auto px-8 py-4 font-black text-primary-foreground bg-primary hover:opacity-90 rounded-2xl shadow-lg shadow-primary/20 disabled:opacity-50 transition-all active:scale-95 shrink-0"
+                className="w-full shrink-0 rounded-xl bg-primary px-8 py-4 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 sm:w-auto"
               >
                 {savingBudget ? t('settings.saving') : t('settings.save')}
               </button>
@@ -713,6 +730,8 @@ export function Settings() {
             <AnimatePresence>
               {showSavedToast && (
                 <motion.div
+                  role="status"
+                  aria-live="polite"
                   initial={{ opacity: 0, y: 10, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.95 }}
@@ -753,7 +772,7 @@ export function Settings() {
       )}
 
       {activeSection === 'categories' && (
-      <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-6 border border-gray-200 dark:border-gray-700">
+      <div className="space-y-6 rounded-2xl border border-[#E6E2DC] bg-white p-5 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:p-8">
            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
            <div className="flex items-center space-x-2">
              <div className="w-1.5 h-6 bg-primary rounded-full" />
@@ -771,7 +790,7 @@ export function Settings() {
          </div>
 
          {showAdd && (
-           <form onSubmit={handleAddCategory} className="bg-white/50 dark:bg-gray-900/50 p-5 sm:p-6 rounded-3xl border-2 border-dashed border-primary/30 mb-8 animate-in fade-in zoom-in duration-300">
+           <form onSubmit={handleAddCategory} className="mb-8 rounded-2xl border border-dashed border-primary/30 bg-primary/5 p-5 sm:p-6">
              <div className="space-y-6">
                 <div>
                   <label htmlFor="settings-category-name" className="block text-sm font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-wider">{t('settings.categoryName')}</label>
@@ -798,7 +817,7 @@ export function Settings() {
                          aria-pressed={newIcon === iconName}
                          className={cn(
                            "p-3 rounded-xl flex justify-center items-center transition-all",
-                           newIcon === iconName ? "bg-primary text-primary-foreground scale-110 shadow-lg shadow-primary/20" : "bg-white dark:bg-gray-800 text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700"
+                           newIcon === iconName ? "bg-primary text-primary-foreground" : "bg-white dark:bg-gray-800 text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700"
                          )}
                        >
                          {getIcon(iconName, 20)}
@@ -823,7 +842,7 @@ export function Settings() {
                          )}
                          style={{ backgroundColor: color }}
                        >
-                         {newColor === color && <Check className="w-4 h-4 text-white" />}
+                         {newColor === color && <Check className="w-4 h-4" style={{ color: getReadableForeground(color) }} />}
                        </button>
                      ))}
                   </div>
@@ -840,7 +859,7 @@ export function Settings() {
                    <button
                      type="submit"
                      disabled={submitting || !newName.trim()}
-                     className="w-full sm:w-auto px-8 py-3 font-black text-primary-foreground bg-primary rounded-2xl shadow-lg shadow-primary/25 disabled:opacity-50 transition-all active:scale-95"
+                     className="w-full rounded-xl bg-primary px-8 py-3 font-semibold text-primary-foreground disabled:opacity-50 sm:w-auto"
                    >
                      {t('settings.saveCategory')}
                    </button>
@@ -955,7 +974,7 @@ export function Settings() {
       )}
       
       {activeSection === 'data' && (
-      <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-6 border border-gray-200 dark:border-gray-700">
+      <div className="space-y-6 rounded-2xl border border-[#E6E2DC] bg-white p-5 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:p-8">
         <div className="flex items-center space-x-2">
             <div className="w-1.5 h-6 bg-primary rounded-full" />
             <h3 className="text-xl font-bold text-gray-900 dark:text-white">{t('settings.data')}</h3>
@@ -970,18 +989,23 @@ export function Settings() {
             <Download className="w-5 h-5 mr-3 text-primary" />
             {t('settings.exportCSV')}
           </button>
-          <label className="flex items-center px-6 py-4 font-black text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-900 hover:shadow-lg rounded-2xl transition-all border border-gray-200 dark:border-gray-700 shadow-sm cursor-pointer disabled:opacity-50 grow sm:grow-0 justify-center">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={importing}
+            className="flex items-center px-6 py-4 font-black text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-900 hover:shadow-lg rounded-2xl transition-all border border-gray-200 dark:border-gray-700 shadow-sm cursor-pointer disabled:opacity-50 grow sm:grow-0 justify-center"
+          >
             <Upload className="w-5 h-5 mr-3 text-primary" />
             {importing ? t('settings.importing') : t('settings.importCSV')}
-            <input 
-              type="file" 
-              accept=".csv" 
-              className="hidden" 
-              onChange={handleImportCSV} 
-              ref={fileInputRef}
-              disabled={importing}
-            />
-          </label>
+          </button>
+          <input
+            type="file"
+            accept=".csv"
+            className="hidden"
+            onChange={handleImportCSV}
+            ref={fileInputRef}
+            disabled={importing}
+          />
         </div>
 
         {importMessage && (
@@ -1009,7 +1033,7 @@ export function Settings() {
                 </button>
                 <button
                   type="button"
-                  onClick={handleConfirmImport}
+                  onClick={() => void handleConfirmImport()}
                   disabled={importing || importPreview.valid.length === 0}
                   className="px-5 py-2 rounded-xl text-sm font-black bg-primary text-primary-foreground disabled:opacity-50 transition-all"
                 >
@@ -1075,7 +1099,7 @@ export function Settings() {
       )}
 
       {activeSection === 'trash' && (
-      <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-6 border border-gray-200 dark:border-gray-700">
+      <div className="space-y-6 rounded-2xl border border-[#E6E2DC] bg-white p-5 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:p-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-2">
             <div className="w-1.5 h-6 bg-primary rounded-full" />
@@ -1152,7 +1176,7 @@ export function Settings() {
       )}
 
       {activeSection === 'system' && (
-      <div className="glass-card rounded-3xl shadow-sm p-5 sm:p-8 space-y-6 border border-gray-200 dark:border-gray-700">
+      <div className="space-y-6 rounded-2xl border border-[#E6E2DC] bg-white p-5 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:p-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-2">
             <div className="w-1.5 h-6 bg-primary rounded-full" />

@@ -1,0 +1,80 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { format, startOfMonth } from 'date-fns';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Comparison } from './Comparison';
+
+const state = vi.hoisted(() => ({ user: { id: 'user-1' }, current: [] as any[], previous: [] as any[], drafts: [] as any[] }));
+
+vi.mock('../contexts/AuthContext', () => ({ useAuth: () => ({ user: state.user }) }));
+vi.mock('../contexts/LanguageContext', () => ({
+  useLanguage: () => ({
+    language: 'en',
+    t: (key: string, values?: Record<string, string | number>) => {
+      const labels: Record<string, string> = {
+        'reports.thisMonth': 'This Month',
+        'reports.customRangeTitle': 'Custom Date Range',
+        'reports.fromDate': 'From Date',
+        'reports.invalidDateRange': 'Invalid date range',
+        'reports.pendingIncluded': 'Including {count} pending transaction(s).',
+      };
+      return Object.entries(values || {}).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), labels[key] || key);
+    },
+  }),
+}));
+vi.mock('../contexts/PrivacyContext', () => ({ usePrivacy: () => ({ privacyMode: false, formatPrivateCurrency: (value: number) => `${value} VND` }) }));
+vi.mock('../contexts/ThemeContext', () => ({ useTheme: () => ({ actualTheme: 'light' }) }));
+vi.mock('../contexts/OfflineSyncContext', () => ({ useOfflineSync: () => ({ drafts: state.drafts }) }));
+vi.mock('../lib/supabase', () => ({
+  logSupabaseError: vi.fn(),
+  OperationType: { GET: 'GET' },
+  subscribeToCategories: (_userId: string, onData: (items: any[]) => void) => {
+    onData([{ id: 'food', name: 'Food', color: '#ef4444', icon: 'Utensils' }]);
+    return vi.fn();
+  },
+  subscribeToExpenses: (_userId: string, options: { startDate: string }, onData: (items: any[]) => void) => {
+    onData(options.startDate === format(startOfMonth(new Date()), 'yyyy-MM-dd') ? state.current : state.previous);
+    return vi.fn();
+  },
+}));
+vi.mock('recharts', () => ({
+  ResponsiveContainer: ({ children }: { children: ReactNode }) => <>{children}</>,
+  BarChart: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  Bar: () => null,
+  CartesianGrid: () => null,
+  Tooltip: () => null,
+  XAxis: () => null,
+  YAxis: () => null,
+}));
+
+describe('Comparison data states', () => {
+  beforeEach(() => {
+    state.current = [];
+    state.previous = [];
+    state.drafts = [];
+  });
+  afterEach(cleanup);
+
+  it('hides current and comparison values when the date range becomes invalid', async () => {
+    const date = format(startOfMonth(new Date()), 'yyyy-MM-dd');
+    state.current = [{ id: 'current', amount: 123, categoryId: 'food', date }];
+    state.previous = [{ id: 'previous', amount: 50, categoryId: 'food', date: '2026-06-01' }];
+    render(<Comparison />);
+    expect((await screen.findAllByText('123 VND')).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'This Month' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Custom Date Range' }));
+    fireEvent.change(screen.getByLabelText('From Date'), { target: { value: '2099-12-31' } });
+
+    expect(screen.getAllByText('Invalid date range').length).toBeGreaterThan(0);
+    expect(screen.queryByText('123 VND')).not.toBeInTheDocument();
+  });
+
+  it('includes a current-period pending draft in the comparison totals', async () => {
+    state.drafts = [{ id: 'draft', userId: 'user-1', amount: 200, categoryId: 'food', date: format(startOfMonth(new Date()), 'yyyy-MM-dd'), timestamp: Date.now() }];
+    render(<Comparison />);
+
+    expect(await screen.findByText('Including 1 pending transaction(s).')).toBeInTheDocument();
+    expect(screen.getAllByText('200 VND').length).toBeGreaterThan(0);
+  });
+});

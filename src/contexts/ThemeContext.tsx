@@ -1,6 +1,61 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 type Theme = 'light' | 'dark' | 'system';
+const DEFAULT_ACCENT_COLOR = '#DF6247';
+
+const normalizeAccentColor = (color: string) => /^#[0-9a-f]{6}$/i.test(color) ? color : DEFAULT_ACCENT_COLOR;
+const normalizeTheme = (value: string | null, fallback: Theme): Theme => (
+  value === 'light' || value === 'dark' || value === 'system' ? value : fallback
+);
+
+const getLuminance = (color: string) => {
+  const hex = normalizeAccentColor(color).slice(1);
+  const channels = [0, 2, 4].map(index => {
+    const value = parseInt(hex.slice(index, index + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+  });
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+};
+
+const getContrastRatio = (first: string, second: string) => {
+  const lighter = Math.max(getLuminance(first), getLuminance(second));
+  const darker = Math.min(getLuminance(first), getLuminance(second));
+  return (lighter + 0.05) / (darker + 0.05);
+};
+
+const mixHex = (color: string, target: '#000000' | '#ffffff', amount: number) => {
+  const sourceHex = normalizeAccentColor(color).slice(1);
+  const targetHex = target.slice(1);
+  const channels = [0, 2, 4].map(index => {
+    const source = parseInt(sourceHex.slice(index, index + 2), 16);
+    const destination = parseInt(targetHex.slice(index, index + 2), 16);
+    return Math.round(source + (destination - source) * amount).toString(16).padStart(2, '0');
+  });
+  return `#${channels.join('')}`;
+};
+
+export function getReadableAccentText(color: string, theme: 'light' | 'dark') {
+  const normalized = normalizeAccentColor(color);
+  const background = theme === 'dark' ? '#151412' : '#ffffff';
+  if (getContrastRatio(normalized, background) >= 4.5) return normalized;
+
+  const target = theme === 'dark' ? '#ffffff' : '#000000';
+  let low = 0;
+  let high = 1;
+  for (let index = 0; index < 16; index += 1) {
+    const midpoint = (low + high) / 2;
+    if (getContrastRatio(mixHex(normalized, target, midpoint), background) >= 4.5) high = midpoint;
+    else low = midpoint;
+  }
+  return mixHex(normalized, target, high);
+}
+
+export function getReadableForeground(color: string) {
+  const luminance = getLuminance(color);
+  const blackContrast = (luminance + 0.05) / 0.05;
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  return blackContrast >= whiteContrast ? '#000000' : '#ffffff';
+}
 
 interface ThemeProviderProps {
   children: React.ReactNode;
@@ -20,7 +75,7 @@ const initialState: ThemeProviderState = {
   theme: 'system',
   setTheme: () => null,
   actualTheme: 'light',
-  accentColor: '#3b82f6',
+  accentColor: DEFAULT_ACCENT_COLOR,
   setAccentColor: () => null,
 };
 
@@ -34,11 +89,11 @@ export function ThemeProvider({
   ...props
 }: ThemeProviderProps & { storageKeyAccent?: string }) {
   const [theme, setTheme] = useState<Theme>(
-    () => (localStorage.getItem(storageKey) as Theme) || defaultTheme
+    () => normalizeTheme(localStorage.getItem(storageKey), defaultTheme)
   );
   
   const [accentColor, setAccentColor] = useState<string>(
-    () => localStorage.getItem(storageKeyAccent) || '#3b82f6'
+    () => normalizeAccentColor(localStorage.getItem(storageKeyAccent) || DEFAULT_ACCENT_COLOR)
   );
 
   const [actualTheme, setActualTheme] = useState<'light' | 'dark'>('light');
@@ -71,15 +126,9 @@ export function ThemeProvider({
   useEffect(() => {
     const root = window.document.documentElement;
     root.style.setProperty('--accent-color', accentColor);
-    
-    // Simple luminance check for contrast
-    const hex = accentColor.replace('#', '');
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-    const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
-    root.style.setProperty('--accent-foreground', yiq >= 128 ? '#000000' : '#ffffff');
-  }, [accentColor]);
+    root.style.setProperty('--accent-foreground', getReadableForeground(accentColor));
+    root.style.setProperty('--accent-text-color', getReadableAccentText(accentColor, actualTheme));
+  }, [accentColor, actualTheme]);
 
   const value = {
     theme,
@@ -90,8 +139,9 @@ export function ThemeProvider({
     actualTheme,
     accentColor,
     setAccentColor: (color: string) => {
-      localStorage.setItem(storageKeyAccent, color);
-      setAccentColor(color);
+      const normalized = normalizeAccentColor(color);
+      localStorage.setItem(storageKeyAccent, normalized);
+      setAccentColor(normalized);
     }
   };
 

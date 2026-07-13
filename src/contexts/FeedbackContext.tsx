@@ -36,7 +36,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
         <div
           role={message.kind === 'error' ? 'alert' : 'status'}
           aria-live={message.kind === 'error' ? 'assertive' : 'polite'}
-          className={`fixed bottom-24 left-1/2 z-[80] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-2xl border px-4 py-3 text-sm font-black shadow-2xl backdrop-blur ${
+          className={`fixed bottom-24 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border px-4 py-3 text-sm font-semibold shadow-lg ${
             message.kind === 'error'
               ? 'border-rose-200 bg-rose-50/95 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/95 dark:text-rose-200'
               : message.kind === 'success'

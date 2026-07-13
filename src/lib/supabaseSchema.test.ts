@@ -19,4 +19,13 @@ describe('Supabase import schema', () => {
       expect(body).toContain('limit 1');
     }
   });
+
+  it('keeps global search user-scoped and excludes deleted expenses', () => {
+    const body = functionBody('search_expenses');
+    expect(body).toContain('"timestamp" bigint');
+    expect(body).toContain('expense.user_id = auth.uid()');
+    expect(body).toContain('expense.deleted_at is null');
+    expect(body).toContain('least(greatest(coalesce(p_limit, 20), 1), 50)');
+    expect(schema).toContain('grant execute on function public.search_expenses(text, numeric, integer, integer) to authenticated');
+  });
 });

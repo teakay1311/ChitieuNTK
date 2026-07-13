@@ -147,7 +147,7 @@ export function Login() {
               <label htmlFor="login-password" className="block text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-widest">
                 {t('auth.passwordLabel')}
               </label>
-              <Link to="/forgot-password" title={t('auth.forgotPassword')} className="text-[10px] font-black text-primary uppercase tracking-widest hover:underline">
+              <Link to="/forgot-password" title={t('auth.forgotPassword')} className="inline-flex min-h-10 items-center text-[10px] font-black text-primary uppercase tracking-widest hover:underline">
                 {t('auth.forgotPassword')}
               </Link>
             </div>
@@ -166,8 +166,6 @@ export function Login() {
             </div>
           </div>
         </div>
-
-        <div></div>
 
         <div className="pt-2">
           <button
@@ -198,7 +196,7 @@ export function Login() {
 
       <div className="mt-10 text-center">
         <p className="text-sm font-bold text-gray-500 dark:text-gray-400">
-          {t('common.newHere')} <Link to="/register" className="text-primary hover:underline font-black">{t('common.createAccount')}</Link>
+          {t('common.newHere')} <Link to="/register" className="inline-flex min-h-10 items-center font-black text-primary hover:underline">{t('common.createAccount')}</Link>
         </p>
       </div>
     </AuthLayout>

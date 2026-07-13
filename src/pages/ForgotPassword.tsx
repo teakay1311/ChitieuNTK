@@ -95,7 +95,7 @@ export function ForgotPassword() {
       </form>
 
       <div className="mt-10 text-center">
-        <Link to="/login" className="text-sm font-black text-primary hover:underline">
+        <Link to="/login" className="inline-flex min-h-10 items-center justify-center text-sm font-black text-primary hover:underline">
           {t('forgotPassword.backToLogin')}
         </Link>
       </div>

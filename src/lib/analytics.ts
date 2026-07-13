@@ -7,6 +7,7 @@ export type ExpenseLike = {
   date: string;
   timestamp?: number;
   note?: string;
+  pending?: boolean;
 };
 
 export type CategoryLike = {
@@ -63,6 +64,19 @@ export function rangeToDateQuery(range: DateRange) {
   return isValidDateRange(range)
     ? { startDate: range.startDate, endDate: range.endDate }
     : null;
+}
+
+export function mergeExpensesWithPendingDrafts(
+  savedExpenses: ExpenseLike[],
+  drafts: ExpenseLike[],
+  range: DateRange
+) {
+  if (!isValidDateRange(range)) return [];
+  const savedIds = new Set(savedExpenses.map(expense => expense.id).filter(Boolean));
+  const pending = drafts
+    .filter(draft => draft.date >= range.startDate && draft.date <= range.endDate && !savedIds.has(draft.id))
+    .map(draft => ({ ...draft, pending: true }));
+  return [...savedExpenses, ...pending];
 }
 
 export function getComparisonRange(range: DateRange, mode: ComparisonMode): DateRange | null {

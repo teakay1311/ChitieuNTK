@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   deleteExpense,
+  fetchExpenseById,
   isCategorySelectable,
   logSupabaseError,
   OperationType,
@@ -10,38 +11,38 @@ import {
   subscribeToExpenses,
   updateExpense,
 } from '../lib/supabase';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cn, dateToTimestamp, parseAmount, getSingleLineCurrencyTextClass } from '../lib/utils';
 import { getIcon } from '../lib/icons';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, format, isValid, parseISO, subMonths } from 'date-fns';
 import { vi, enUS } from 'date-fns/locale';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, AreaChart, Area, XAxis, YAxis, CartesianGrid, BarChart, Bar, ReferenceLine } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronDown, Calendar as CalendarIcon, TrendingUp, PieChart as PieChartIcon, BarChart3, Search, Table2, GripVertical, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, Calendar as CalendarIcon, TrendingUp, PieChart as PieChartIcon, BarChart3, Search, Table2, GripVertical, SlidersHorizontal, X } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useUndo } from '../contexts/UndoContext';
 import { useFeedback } from '../contexts/FeedbackContext';
-import { isValidDateRange } from '../lib/analytics';
+import { isValidDateRange, mergeExpensesWithPendingDrafts } from '../lib/analytics';
 import { useDialogFocus } from '../hooks/useDialogFocus';
+import { useOfflineSync } from '../contexts/OfflineSyncContext';
 
 type FilterType = 'month' | 'last_month' | 'year' | 'custom';
 type ChartType = 'area' | 'pie' | 'bar' | 'table';
 type SortMode = 'newest' | 'oldest' | 'amount_desc' | 'amount_asc' | 'category_az' | 'note_az';
 
 const DEFAULT_CHART_ORDER: ChartType[] = ['table', 'bar', 'pie', 'area'];
+const REPORT_PAGE_SIZE = 50;
 
 const containerVariants = {
   hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1 }
-  }
+  visible: { opacity: 1, transition: { duration: 0.16 } }
 };
 
 const itemVariants = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0 }
+  hidden: { opacity: 0 },
+  visible: { opacity: 1, transition: { duration: 0.16 } }
 };
 
 const getSingleLineNameTextClass = (value: string) => {
@@ -84,16 +85,19 @@ const filterReportExpenses = (
 };
 
 export function Reports() {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const { t, language } = useLanguage();
   const { privacyMode, formatPrivateCurrency } = usePrivacy();
   const { actualTheme } = useTheme();
   const { registerUndo } = useUndo();
   const { notify } = useFeedback();
+  const { drafts } = useOfflineSync();
   const tickColor = actualTheme === 'dark' ? '#e5e7eb' : '#111827';
   const chartTooltipStyle = actualTheme === 'dark'
-    ? { borderRadius: '16px', border: '1px solid #374151', backgroundColor: 'rgba(17, 24, 39, 0.96)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.35)', color: '#f9fafb' }
-    : { borderRadius: '16px', border: 'none', backgroundColor: 'rgba(255, 255, 255, 0.94)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)', color: '#1e293b' };
+    ? { borderRadius: '12px', border: '1px solid #34312D', backgroundColor: '#1C1B19', boxShadow: '0 1px 3px rgb(0 0 0 / 0.2)', color: '#f9fafb' }
+    : { borderRadius: '12px', border: '1px solid #E6E2DC', backgroundColor: '#FFFFFF', boxShadow: '0 1px 3px rgb(0 0 0 / 0.08)', color: '#1F1E1B' };
   const [categories, setCategories] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
 
@@ -101,6 +105,7 @@ export function Reports() {
   const [endDate, setEndDate] = useState(format(endOfMonth(new Date()), 'yyyy-MM-dd'));
   const [activeFilter, setActiveFilter] = useState<FilterType>('month');
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
+  const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const [activeChart, setActiveChart] = useState<ChartType>('table');
   const [chartOrder, setChartOrder] = useState<ChartType[]>(() => {
     const saved = localStorage.getItem('reports-chart-order');
@@ -126,8 +131,16 @@ export function Reports() {
   const [editNote, setEditNote] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(null);
+  const [loadedExpenseQueryKey, setLoadedExpenseQueryKey] = useState('');
+  const [expenseLoadErrorKey, setExpenseLoadErrorKey] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [isDesktop, setIsDesktop] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 768px)').matches);
   const longPressTimerRef = useRef<number | null>(null);
+  const deepLinkRequestRef = useRef<string | null>(null);
   const dateRangeIsValid = useMemo(() => isValidDateRange({ startDate, endDate }), [endDate, startDate]);
+  const expenseQueryKey = `${user?.id || 'signed-out'}:${startDate}:${endDate}`;
+  const expensesLoading = Boolean(user) && dateRangeIsValid && loadedExpenseQueryKey !== expenseQueryKey;
+  const expenseLoadError = expenseLoadErrorKey === expenseQueryKey;
 
   const currentLocale = language === 'vi' ? vi : enUS;
   const activeCategories = useMemo(() => categories.filter(isCategorySelectable), [categories]);
@@ -166,22 +179,57 @@ export function Reports() {
   }, [user]);
 
   useEffect(() => {
-    if (!user) return;
-    if (!dateRangeIsValid) return;
+    if (!user || !dateRangeIsValid) {
+      setExpenses([]);
+      setLoadedExpenseQueryKey(expenseQueryKey);
+      setExpenseLoadErrorKey(null);
+      return;
+    }
+
+    setExpenseLoadErrorKey(null);
 
     const unsubscribe = subscribeToExpenses(
       user.id,
       { startDate, endDate },
-      setExpenses,
-      (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (filter)`)
+      (items) => {
+        setExpenses(items);
+        setLoadedExpenseQueryKey(expenseQueryKey);
+        setExpenseLoadErrorKey(null);
+      },
+      (error) => {
+        setExpenses([]);
+        setLoadedExpenseQueryKey(expenseQueryKey);
+        setExpenseLoadErrorKey(expenseQueryKey);
+        logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (filter)`);
+      }
     );
 
     return () => unsubscribe();
-  }, [dateRangeIsValid, user, startDate, endDate]);
+  }, [dateRangeIsValid, endDate, expenseQueryKey, startDate, user]);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mediaQuery = window.matchMedia('(min-width: 768px)');
+    const update = () => setIsDesktop(mediaQuery.matches);
+    update();
+    mediaQuery.addEventListener('change', update);
+    return () => mediaQuery.removeEventListener('change', update);
+  }, []);
+
+  const linkedExpenses = useMemo(
+    () => mergeExpensesWithPendingDrafts(
+      loadedExpenseQueryKey === expenseQueryKey ? expenses : [],
+      drafts,
+      { startDate, endDate }
+    ),
+    [drafts, endDate, expenseQueryKey, expenses, loadedExpenseQueryKey, startDate]
+  );
+  const reportExpenses = dateRangeIsValid && !expensesLoading ? linkedExpenses : [];
+  const pendingExpenseCount = reportExpenses.filter(expense => expense.pending).length;
 
   const filteredExpenses = useMemo(() => {
-    return filterReportExpenses(expenses, categories, searchTerm, categoryFilter, minAmount, maxAmount);
-  }, [expenses, categories, searchTerm, categoryFilter, minAmount, maxAmount]);
+    return filterReportExpenses(reportExpenses, categories, searchTerm, categoryFilter, minAmount, maxAmount);
+  }, [reportExpenses, categories, searchTerm, categoryFilter, minAmount, maxAmount]);
 
   const sortedExpenses = useMemo(() => {
     const getCategoryName = (expense: any) => categories.find(c => c.id === expense.categoryId)?.name || t('dashboard.unknownCategory');
@@ -198,6 +246,18 @@ export function Reports() {
       return byNewest(a, b);
     });
   }, [filteredExpenses, categories, sortMode, language, t]);
+
+  const pageCount = Math.max(1, Math.ceil(sortedExpenses.length / REPORT_PAGE_SIZE));
+  const activePage = Math.min(currentPage, pageCount);
+  const pageExpenses = sortedExpenses.slice((activePage - 1) * REPORT_PAGE_SIZE, activePage * REPORT_PAGE_SIZE);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [categoryFilter, endDate, maxAmount, minAmount, searchTerm, sortMode, startDate]);
+
+  useEffect(() => {
+    setCurrentPage(page => Math.min(page, pageCount));
+  }, [pageCount]);
 
   const categoryTotals = useMemo(() => {
     const totals: Record<string, number> = {};
@@ -305,6 +365,41 @@ export function Reports() {
   const { dialogRef: editDialogRef, captureTrigger: captureEditTrigger } = useDialogFocus<HTMLFormElement>(Boolean(editingExpense), cancelEditingExpense);
   const closeMobileFilters = () => setShowMobileFilters(false);
   const { dialogRef: mobileFiltersDialogRef, captureTrigger: captureMobileFiltersTrigger } = useDialogFocus<HTMLDivElement>(showMobileFilters, closeMobileFilters);
+
+  useEffect(() => {
+    const expenseId = searchParams.get('expense');
+    if (!expenseId) {
+      deepLinkRequestRef.current = null;
+      return;
+    }
+    if (!user || categories.length === 0 || deepLinkRequestRef.current === expenseId) return;
+    deepLinkRequestRef.current = expenseId;
+    let active = true;
+    void fetchExpenseById(user.id, expenseId).then(expense => {
+      if (!active) return;
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('expense');
+      setSearchParams(nextParams, { replace: true });
+      if (!expense) {
+        notify(t('globalTools.expenseNotFound'), 'error');
+        return;
+      }
+      const expenseDate = parseISO(expense.date);
+      setStartDate(format(startOfMonth(expenseDate), 'yyyy-MM-dd'));
+      setEndDate(format(endOfMonth(expenseDate), 'yyyy-MM-dd'));
+      setActiveFilter('custom');
+      setActiveChart('table');
+      startEditingExpense(expense);
+    }).catch(error => {
+      if (!active) return;
+      logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses/${expenseId}`);
+      notify(t('globalTools.expenseNotFound'), 'error');
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('expense');
+      setSearchParams(nextParams, { replace: true });
+    });
+    return () => { active = false; };
+  }, [categories.length, notify, searchParams, setSearchParams, t, user]);
 
   const handleEditAmountChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setEditAmountStr(event.target.value);
@@ -528,18 +623,31 @@ export function Reports() {
   );
 
   return (
-    <div className="space-y-8 w-full">
-      <div className="flex flex-col md:flex-row justify-between md:items-end gap-4 relative">
+    <div className="w-full space-y-6">
+      <div className="relative flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">{t('reports.title')}</h1>
-          <p className="text-gray-500 dark:text-gray-300 text-sm mt-1">{t('reports.subtitle')}</p>
+          <h1 className="text-balance text-2xl font-semibold sm:text-3xl">{t('reports.title')}</h1>
+          <p className="mt-1 text-pretty text-sm text-[#6F6B64] dark:text-[#B8B2A9]">{t('reports.subtitle')}</p>
         </div>
 
         {/* Smart Date Filter */}
-        <div className="relative">
+        <div
+          className="relative"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !showFilterDropdown) return;
+            event.preventDefault();
+            setShowFilterDropdown(false);
+            filterTriggerRef.current?.focus();
+          }}
+        >
           <button
+            ref={filterTriggerRef}
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={showFilterDropdown}
+            aria-controls="reports-period-menu"
             onClick={() => setShowFilterDropdown(!showFilterDropdown)}
-            className="flex items-center space-x-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 px-4 py-2.5 rounded-full text-sm font-medium text-gray-700 dark:text-gray-300 transition-all shadow-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className="flex min-h-10 items-center space-x-2 rounded-xl border border-[#E6E2DC] bg-white px-4 py-2.5 text-sm font-medium text-[#4F4B45] hover:bg-[#F1EFEB] focus:outline-none focus:ring-2 focus:ring-primary dark:border-[#34312D] dark:bg-[#1C1B19] dark:text-[#D4CEC5] dark:hover:bg-[#292723]"
           >
             <CalendarIcon className="w-4 h-4 text-gray-500 dark:text-gray-400" />
             <span>{getFilterLabel()}</span>
@@ -554,8 +662,20 @@ export function Reports() {
           <AnimatePresence>
             {showFilterDropdown && (
               <>
-                 <button type="button" aria-label={t('common.cancel')} className="fixed inset-0 z-40 bg-black/5 md:bg-transparent" onClick={() => setShowFilterDropdown(false)} />
+                 <button
+                   type="button"
+                   tabIndex={-1}
+                   aria-label={t('common.cancel')}
+                   className="fixed inset-0 z-40 bg-black/5 md:bg-transparent"
+                   onClick={() => {
+                     setShowFilterDropdown(false);
+                     filterTriggerRef.current?.focus();
+                   }}
+                 />
                  <motion.div
+                   id="reports-period-menu"
+                   role="dialog"
+                   aria-label={t('reports.customRangeTitle')}
                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
                    animate={{ opacity: 1, y: 0, scale: 1 }}
                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
@@ -569,6 +689,7 @@ export function Reports() {
                           onClick={() => {
                             handleFilterChange(filter as FilterType);
                             setShowFilterDropdown(false);
+                            filterTriggerRef.current?.focus();
                           }}
                           className={cn(
                             "w-full text-left px-4 py-2.5 rounded-xl text-sm transition-colors",
@@ -649,7 +770,7 @@ export function Reports() {
         </button>
       </div>
 
-      <div className="glass-card hidden rounded-3xl p-4 md:grid md:grid-cols-5 gap-3 border border-gray-200 dark:border-gray-700">
+      <div className="hidden rounded-2xl border border-[#E6E2DC] bg-white p-4 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] md:grid md:grid-cols-5 md:gap-3">
         {renderFilterControls()}
       </div>
 
@@ -697,14 +818,35 @@ export function Reports() {
         )}
       </AnimatePresence>
 
+      {!dateRangeIsValid ? (
+        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300">
+          {t('reports.invalidDateRange')}
+        </div>
+      ) : expensesLoading ? (
+        <div role="status" className="rounded-2xl border border-[#E6E2DC] bg-white px-4 py-8 text-center text-sm font-bold text-[#6F6B64] dark:border-[#34312D] dark:bg-[#1C1B19] dark:text-[#B8B2A9]">
+          {t('common.loading')}
+        </div>
+      ) : (
+        <>
+      {expenseLoadError && (
+        <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300">
+          {t('common.loadError')}
+        </div>
+      )}
+      {pendingExpenseCount > 0 && (
+        <p role="status" className="text-sm font-bold text-amber-700 dark:text-amber-300">
+          {t('reports.pendingIncluded', { count: pendingExpenseCount })}
+        </p>
+      )}
+
       {/* Summary Cards */}
       <motion.div
         variants={containerVariants}
         initial="hidden"
         animate="visible"
-        className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-5"
+        className="grid grid-cols-2 gap-0 rounded-2xl border border-[#E6E2DC] bg-white p-2 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:grid-cols-3"
       >
-         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card min-w-0 p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
+         <motion.div variants={itemVariants} className="group relative flex min-w-0 flex-col justify-center overflow-hidden border-r border-[#EEEAE5] p-4 dark:border-[#34312D] sm:p-5">
            <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform">
              {getIcon('TrendingUp', 48)}
            </div>
@@ -712,7 +854,7 @@ export function Reports() {
            <div className={cn("whitespace-nowrap tabular-nums font-black leading-none text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(totalExpenseLabel))}>{totalExpenseLabel}</div>
          </motion.div>
 
-         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card min-w-0 p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
+         <motion.div variants={itemVariants} className="group relative flex min-w-0 flex-col justify-center overflow-hidden p-4 sm:border-r sm:border-[#EEEAE5] sm:p-5 dark:sm:border-[#34312D]">
            <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform">
              {getIcon('CreditCard', 48)}
            </div>
@@ -726,7 +868,7 @@ export function Reports() {
            )}
          </motion.div>
 
-         <motion.div variants={itemVariants} whileHover={{ y: -2 }} className="glass-card min-w-0 col-span-2 sm:col-span-1 p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col justify-center relative overflow-hidden group border border-gray-200 dark:border-gray-700">
+         <motion.div variants={itemVariants} className="group relative col-span-2 flex min-w-0 flex-col justify-center overflow-hidden border-t border-[#EEEAE5] p-4 dark:border-[#34312D] sm:col-span-1 sm:border-t-0 sm:p-5">
            <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform">
              {getIcon('LayoutGrid', 48)}
            </div>
@@ -750,7 +892,7 @@ export function Reports() {
       <motion.div
         initial={{ opacity: 0, scale: 0.98 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="glass-card rounded-3xl shadow-sm overflow-hidden border border-gray-200 dark:border-gray-700"
+        className="overflow-hidden rounded-2xl border border-[#E6E2DC] bg-white shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19]"
       >
         <div
           onPointerMove={handleChartPointerMove}
@@ -792,7 +934,7 @@ export function Reports() {
                 className={cn(
                   "flex items-center space-x-2 px-4 py-2.5 rounded-2xl text-sm font-bold transition-all whitespace-nowrap select-none",
                   activeChart === tab.id
-                    ? "bg-primary text-primary-foreground shadow-md shadow-primary/30"
+                    ? "bg-primary text-primary-foreground"
                     : "text-gray-600 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-800",
                   draggingChart === tab.id && "opacity-60 ring-2 ring-primary/30"
                 )}
@@ -812,7 +954,7 @@ export function Reports() {
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: 0.16 }}
               className="w-full flex-col flex min-h-[320px] sm:min-h-[400px]"
             >
               {privacyMode && activeChart !== 'table' && (
@@ -871,7 +1013,7 @@ export function Reports() {
                              cursor={{ stroke: '#64748b', strokeWidth: 1.5, strokeDasharray: '4 4' }}
                              contentStyle={chartTooltipStyle}
                              formatter={(value: number) => [formatPrivateCurrency(value), t('reports.expense')]}
-                             labelStyle={{ fontWeight: 800, marginBottom: '6px', color: '#1e293b' }}
+                             labelStyle={{ fontWeight: 800, marginBottom: '6px', color: tickColor }}
                            />
                            <Area
                              type="monotone"
@@ -1008,8 +1150,9 @@ export function Reports() {
 
                   {sortedExpenses.length > 0 ? (
                     <>
-                    <div className="space-y-2 md:hidden">
-                      {sortedExpenses.map(expense => {
+                    {!isDesktop ? (
+                    <div className="space-y-2">
+                      {pageExpenses.map(expense => {
                         const category = getCategoryForExpense(expense);
                         const percent = totalExpense > 0 ? (expense.amount / totalExpense) * 100 : 0;
                         const amountLabel = formatPrivateCurrency(expense.amount);
@@ -1033,6 +1176,7 @@ export function Reports() {
                               >
                                 {category?.name || t('dashboard.unknownCategory')}
                               </p>
+                              {expense.pending && <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">{t('globalTools.pending')}</span>}
                               <p className="mt-0.5 text-[11px] font-bold leading-tight text-gray-500 dark:text-gray-300">
                                 {format(parseISO(expense.date), 'dd/MM/yyyy', { locale: currentLocale })}
                               </p>
@@ -1058,33 +1202,41 @@ export function Reports() {
                             </p>
 
                             <div className="col-start-3 row-start-2 flex shrink-0 items-center justify-end gap-0.5">
-                              <button
-                                type="button"
-                                onClick={(event) => startEditingExpense(expense, event.currentTarget)}
-                                disabled={Boolean(deletingExpenseId)}
-                                aria-label={t('common.edit')}
-                                title={t('common.edit')}
-                                className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-40 dark:text-gray-300"
-                              >
-                                {getIcon('Pencil', 16)}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteExpense(expense)}
-                                disabled={Boolean(deletingExpenseId)}
-                                aria-label={t('common.delete')}
-                                title={t('common.delete')}
-                                className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-rose-50 hover:text-rose-500 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
-                              >
-                                {getIcon('Trash2', 16)}
-                              </button>
+                              {expense.pending ? (
+                                <button type="button" onClick={() => navigate(`/?draft=${encodeURIComponent(expense.id)}#offline-drafts`)} aria-label={t('reports.openPendingDraft')} title={t('reports.openPendingDraft')} className="flex h-10 w-10 items-center justify-center rounded-lg text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/30">
+                                  <ArrowRight className="h-4 w-4" />
+                                </button>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={(event) => startEditingExpense(expense, event.currentTarget)}
+                                    disabled={Boolean(deletingExpenseId)}
+                                    aria-label={t('common.edit')}
+                                    title={t('common.edit')}
+                                    className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-40 dark:text-gray-300"
+                                  >
+                                    {getIcon('Pencil', 16)}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteExpense(expense)}
+                                    disabled={Boolean(deletingExpenseId)}
+                                    aria-label={t('common.delete')}
+                                    title={t('common.delete')}
+                                    className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-rose-50 hover:text-rose-500 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
+                                  >
+                                    {getIcon('Trash2', 16)}
+                                  </button>
+                                </>
+                              )}
                             </div>
                           </div>
                         );
                       })}
                     </div>
-
-                    <div className="hidden overflow-x-auto rounded-2xl border border-gray-200 dark:border-gray-700 md:block">
+                    ) : (
+                    <div className="overflow-x-auto rounded-2xl border border-gray-200 dark:border-gray-700">
                       <table className="w-full min-w-[860px] table-fixed border-collapse bg-white/70 dark:bg-gray-950/40">
                         <caption className="sr-only">{t('reports.tableTitle')}</caption>
                         <thead>
@@ -1098,7 +1250,7 @@ export function Reports() {
                           </tr>
                         </thead>
                         <tbody>
-                          {sortedExpenses.map(expense => {
+                          {pageExpenses.map(expense => {
                             const category = getCategoryForExpense(expense);
                             const percent = totalExpense > 0 ? (expense.amount / totalExpense) * 100 : 0;
                             return (
@@ -1111,7 +1263,10 @@ export function Reports() {
                                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gray-50 dark:bg-gray-900" style={{ color: category?.color }}>
                                       {category ? getIcon(category.icon, 17) : getIcon('HelpCircle', 17)}
                                     </span>
-                                    <span className="truncate font-black text-gray-900 dark:text-white">{category?.name || t('dashboard.unknownCategory')}</span>
+                                    <span className="min-w-0">
+                                      <span className="block truncate font-black text-gray-900 dark:text-white">{category?.name || t('dashboard.unknownCategory')}</span>
+                                      {expense.pending && <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">{t('globalTools.pending')}</span>}
+                                    </span>
                                   </div>
                                 </td>
                                 <td className="px-4 py-3 align-middle">
@@ -1127,26 +1282,34 @@ export function Reports() {
                                 </td>
                                 <td className="px-3 py-3 align-middle">
                                   <div className="flex items-center justify-end gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={(event) => startEditingExpense(expense, event.currentTarget)}
-                                      disabled={Boolean(deletingExpenseId)}
-                                      aria-label={t('common.edit')}
-                                      title={t('common.edit')}
-                                      className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 opacity-100 transition-all hover:bg-primary/10 hover:text-primary focus:opacity-100 disabled:opacity-40 dark:text-gray-300 lg:opacity-0 lg:group-hover:opacity-100"
-                                    >
-                                      {getIcon('Pencil', 16)}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => void handleDeleteExpense(expense)}
-                                      disabled={Boolean(deletingExpenseId)}
-                                      aria-label={t('common.delete')}
-                                      title={t('common.delete')}
-                                      className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 opacity-100 transition-all hover:bg-rose-50 hover:text-rose-500 focus:opacity-100 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400 lg:opacity-0 lg:group-hover:opacity-100"
-                                    >
-                                      {getIcon('Trash2', 16)}
-                                    </button>
+                                    {expense.pending ? (
+                                      <button type="button" onClick={() => navigate(`/?draft=${encodeURIComponent(expense.id)}#offline-drafts`)} aria-label={t('reports.openPendingDraft')} title={t('reports.openPendingDraft')} className="flex h-9 w-9 items-center justify-center rounded-xl text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/30">
+                                        <ArrowRight className="h-4 w-4" />
+                                      </button>
+                                    ) : (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={(event) => startEditingExpense(expense, event.currentTarget)}
+                                          disabled={Boolean(deletingExpenseId)}
+                                          aria-label={t('common.edit')}
+                                          title={t('common.edit')}
+                                          className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 transition-all hover:bg-primary/10 hover:text-primary disabled:opacity-40 dark:text-gray-300"
+                                        >
+                                          {getIcon('Pencil', 16)}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => void handleDeleteExpense(expense)}
+                                          disabled={Boolean(deletingExpenseId)}
+                                          aria-label={t('common.delete')}
+                                          title={t('common.delete')}
+                                          className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 transition-all hover:bg-rose-50 hover:text-rose-500 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
+                                        >
+                                          {getIcon('Trash2', 16)}
+                                        </button>
+                                      </>
+                                    )}
                                   </div>
                                 </td>
                               </tr>
@@ -1163,6 +1326,18 @@ export function Reports() {
                         </tfoot>
                       </table>
                     </div>
+                    )}
+                    {pageCount > 1 && (
+                      <nav aria-label={t('reports.paginationLabel')} className="mt-4 flex items-center justify-between gap-3">
+                        <button type="button" disabled={activePage === 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))} className="min-h-10 rounded-xl border border-gray-200 px-3 text-sm font-bold disabled:opacity-40 dark:border-gray-700">
+                          {t('reports.previousPage')}
+                        </button>
+                        <span className="text-sm font-bold text-gray-500 dark:text-gray-300">{t('reports.pageStatus', { current: activePage, total: pageCount })}</span>
+                        <button type="button" disabled={activePage === pageCount} onClick={() => setCurrentPage(page => Math.min(pageCount, page + 1))} className="min-h-10 rounded-xl border border-gray-200 px-3 text-sm font-bold disabled:opacity-40 dark:border-gray-700">
+                          {t('reports.nextPage')}
+                        </button>
+                      </nav>
+                    )}
                     </>
                   ) : (
                     <div className="flex-1 w-full flex items-center justify-center pb-8 border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-3xl mt-4">
@@ -1200,11 +1375,11 @@ export function Reports() {
                      <div className="flex items-center mt-1.5">
                         <div className="w-16 h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden mr-2">
                            <motion.div
-                             initial={{ width: 0 }}
-                             animate={{ width: `${(cat.amount / totalExpense) * 100}%` }}
-                             transition={{ duration: 1, delay: 0.2 }}
+                             initial={{ scaleX: 0 }}
+                             animate={{ scaleX: 1 }}
+                             transition={{ duration: 0.16 }}
                              className="h-full rounded-full"
-                             style={{ backgroundColor: cat.color }}
+                             style={{ backgroundColor: cat.color, transformOrigin: 'left', width: `${(cat.amount / totalExpense) * 100}%` }}
                            />
                         </div>
                         <p className="text-[9px] text-gray-400 dark:text-gray-300 font-bold uppercase">{privacyMode ? '•••' : `${((cat.amount / totalExpense) * 100).toFixed(1)}%`}</p>
@@ -1223,6 +1398,9 @@ export function Reports() {
            )}
          </div>
       </motion.div>
+
+        </>
+      )}
 
       <AnimatePresence>
         {editingExpense && (

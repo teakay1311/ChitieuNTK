@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
 import { cn, getSingleLineCurrencyTextClass, parseAmount } from '../lib/utils';
@@ -17,12 +17,14 @@ import {
   getInclusiveDays,
   isValidDateRange,
   largestExpense,
+  mergeExpensesWithPendingDrafts,
   rangeToDateQuery,
   sumByCategory,
   sumExpenses,
   type ComparisonMode,
 } from '../lib/analytics';
 import { useDialogFocus } from '../hooks/useDialogFocus';
+import { useOfflineSync } from '../contexts/OfflineSyncContext';
 
 type FilterType = 'month' | 'last_month' | 'year' | 'custom';
 
@@ -55,10 +57,11 @@ export function Comparison() {
   const { t, language } = useLanguage();
   const { privacyMode, formatPrivateCurrency } = usePrivacy();
   const { actualTheme } = useTheme();
+  const { drafts } = useOfflineSync();
   const tickColor = actualTheme === 'dark' ? '#e5e7eb' : '#111827';
   const chartTooltipStyle = actualTheme === 'dark'
-    ? { borderRadius: '16px', border: '1px solid #374151', backgroundColor: 'rgba(17, 24, 39, 0.96)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.35)', color: '#f9fafb' }
-    : { borderRadius: '16px', border: 'none', backgroundColor: 'rgba(255, 255, 255, 0.94)', backdropFilter: 'blur(10px)', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)', color: '#1e293b' };
+    ? { borderRadius: '12px', border: '1px solid #34312D', backgroundColor: '#1C1B19', boxShadow: '0 1px 3px rgb(0 0 0 / 0.2)', color: '#f9fafb' }
+    : { borderRadius: '12px', border: '1px solid #E6E2DC', backgroundColor: '#FFFFFF', boxShadow: '0 1px 3px rgb(0 0 0 / 0.08)', color: '#1F1E1B' };
   const currentLocale = language === 'vi' ? vi : enUS;
 
   const [categories, setCategories] = useState<any[]>([]);
@@ -69,12 +72,30 @@ export function Comparison() {
   const [activeFilter, setActiveFilter] = useState<FilterType>('month');
   const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('previous_period');
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
+  const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [minAmount, setMinAmount] = useState('');
   const [maxAmount, setMaxAmount] = useState('');
+  const [loadedCurrentQueryKey, setLoadedCurrentQueryKey] = useState('');
+  const [loadedComparisonQueryKey, setLoadedComparisonQueryKey] = useState('');
+  const [currentLoadErrorKey, setCurrentLoadErrorKey] = useState<string | null>(null);
+  const [comparisonLoadErrorKey, setComparisonLoadErrorKey] = useState<string | null>(null);
   const dateRangeIsValid = useMemo(() => isValidDateRange({ startDate, endDate }), [endDate, startDate]);
+  const currentRange = useMemo(() => ({ startDate, endDate }), [startDate, endDate]);
+  const comparisonRange = useMemo(
+    () => getComparisonRange(currentRange, comparisonMode),
+    [comparisonMode, currentRange]
+  );
+  const currentQueryKey = `${user?.id || 'signed-out'}:${startDate}:${endDate}`;
+  const comparisonQueryKey = comparisonRange
+    ? `${user?.id || 'signed-out'}:${comparisonRange.startDate}:${comparisonRange.endDate}`
+    : `${user?.id || 'signed-out'}:none`;
+  const currentExpensesLoading = Boolean(user) && dateRangeIsValid && loadedCurrentQueryKey !== currentQueryKey;
+  const comparisonExpensesLoading = Boolean(user) && dateRangeIsValid && Boolean(comparisonRange) && loadedComparisonQueryKey !== comparisonQueryKey;
+  const expensesLoading = currentExpensesLoading || comparisonExpensesLoading;
+  const expensesLoadError = currentLoadErrorKey === currentQueryKey || comparisonLoadErrorKey === comparisonQueryKey;
   const closeMobileFilters = () => setShowMobileFilters(false);
   const { dialogRef: mobileFiltersDialogRef, captureTrigger: captureMobileFiltersTrigger } = useDialogFocus<HTMLDivElement>(showMobileFilters, closeMobileFilters);
 
@@ -87,49 +108,97 @@ export function Comparison() {
   }, [user]);
 
   useEffect(() => {
-    if (!user) return;
-    if (!dateRangeIsValid) return;
+    if (!user || !dateRangeIsValid) {
+      setExpenses([]);
+      setLoadedCurrentQueryKey(currentQueryKey);
+      setCurrentLoadErrorKey(null);
+      return;
+    }
+
+    setCurrentLoadErrorKey(null);
 
     const unsubscribe = subscribeToExpenses(
       user.id,
       { startDate, endDate },
-      setExpenses,
-      (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (comparison current)`)
+      (items) => {
+        setExpenses(items);
+        setLoadedCurrentQueryKey(currentQueryKey);
+        setCurrentLoadErrorKey(null);
+      },
+      (error) => {
+        setExpenses([]);
+        setLoadedCurrentQueryKey(currentQueryKey);
+        setCurrentLoadErrorKey(currentQueryKey);
+        logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (comparison current)`);
+      }
     );
 
     return () => unsubscribe();
-  }, [dateRangeIsValid, user, startDate, endDate]);
-
-  const currentRange = useMemo(() => ({ startDate, endDate }), [startDate, endDate]);
-  const comparisonRange = useMemo(
-    () => getComparisonRange(currentRange, comparisonMode),
-    [comparisonMode, currentRange]
-  );
+  }, [currentQueryKey, dateRangeIsValid, endDate, startDate, user]);
 
   useEffect(() => {
-    if (!user || !comparisonRange) return;
+    if (!user || !comparisonRange) {
+      setComparisonExpenses([]);
+      setLoadedComparisonQueryKey(comparisonQueryKey);
+      setComparisonLoadErrorKey(null);
+      return;
+    }
 
     const dateQuery = rangeToDateQuery(comparisonRange);
-    if (!dateQuery) return;
+    if (!dateQuery) {
+      setComparisonExpenses([]);
+      setLoadedComparisonQueryKey(comparisonQueryKey);
+      return;
+    }
+
+    setComparisonLoadErrorKey(null);
 
     return subscribeToExpenses(
       user.id,
       dateQuery,
-      setComparisonExpenses,
+      (items) => {
+        setComparisonExpenses(items);
+        setLoadedComparisonQueryKey(comparisonQueryKey);
+        setComparisonLoadErrorKey(null);
+      },
       (error) => {
+        setComparisonExpenses([]);
+        setLoadedComparisonQueryKey(comparisonQueryKey);
+        setComparisonLoadErrorKey(comparisonQueryKey);
         logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (comparison previous)`);
       }
     );
-  }, [comparisonRange, user]);
+  }, [comparisonQueryKey, comparisonRange, user]);
+
+  const linkedCurrentExpenses = useMemo(
+    () => mergeExpensesWithPendingDrafts(
+      loadedCurrentQueryKey === currentQueryKey ? expenses : [],
+      drafts,
+      currentRange
+    ),
+    [currentQueryKey, currentRange, drafts, expenses, loadedCurrentQueryKey]
+  );
+  const linkedComparisonExpenses = useMemo(
+    () => comparisonRange ? mergeExpensesWithPendingDrafts(
+      loadedComparisonQueryKey === comparisonQueryKey ? comparisonExpenses : [],
+      drafts,
+      comparisonRange
+    ) : [],
+    [comparisonExpenses, comparisonQueryKey, comparisonRange, drafts, loadedComparisonQueryKey]
+  );
+  const comparisonReady = dateRangeIsValid && !expensesLoading;
+  const currentSourceExpenses = comparisonReady ? linkedCurrentExpenses : [];
+  const comparisonSourceExpenses = comparisonReady ? linkedComparisonExpenses : [];
+  const pendingExpenseCount = [...currentSourceExpenses, ...comparisonSourceExpenses].filter(expense => expense.pending).length;
 
   const filteredExpenses = useMemo(
-    () => filterExpenses(expenses, categories, searchTerm, categoryFilter, minAmount, maxAmount),
-    [categories, categoryFilter, expenses, maxAmount, minAmount, searchTerm]
+    () => filterExpenses(currentSourceExpenses, categories, searchTerm, categoryFilter, minAmount, maxAmount),
+    [categories, categoryFilter, currentSourceExpenses, maxAmount, minAmount, searchTerm]
   );
 
   const filteredComparisonExpenses = useMemo(
-    () => filterExpenses(comparisonExpenses, categories, searchTerm, categoryFilter, minAmount, maxAmount),
-    [categories, categoryFilter, comparisonExpenses, maxAmount, minAmount, searchTerm]
+    () => filterExpenses(comparisonSourceExpenses, categories, searchTerm, categoryFilter, minAmount, maxAmount),
+    [categories, categoryFilter, comparisonSourceExpenses, maxAmount, minAmount, searchTerm]
   );
 
   const categoryTotals = useMemo(
@@ -266,18 +335,30 @@ export function Comparison() {
   );
 
   return (
-    <div className="space-y-8 w-full">
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <div className="w-full space-y-6">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">{t('comparison.title')}</h1>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-300">{t('comparison.subtitle')}</p>
+          <h1 className="text-balance text-2xl font-semibold sm:text-3xl">{t('comparison.title')}</h1>
+          <p className="mt-1 text-pretty text-sm text-[#6F6B64] dark:text-[#B8B2A9]">{t('comparison.subtitle')}</p>
         </div>
 
-        <div className="relative">
+        <div
+          className="relative"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !showFilterDropdown) return;
+            event.preventDefault();
+            setShowFilterDropdown(false);
+            filterTriggerRef.current?.focus();
+          }}
+        >
           <button
+            ref={filterTriggerRef}
             type="button"
+            aria-haspopup="dialog"
+            aria-expanded={showFilterDropdown}
+            aria-controls="comparison-period-menu"
             onClick={() => setShowFilterDropdown(!showFilterDropdown)}
-            className="flex items-center space-x-2 rounded-full border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition-all hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+            className="flex min-h-10 items-center space-x-2 rounded-xl border border-[#E6E2DC] bg-white px-4 py-2.5 text-sm font-medium text-[#4F4B45] hover:bg-[#F1EFEB] focus:outline-none focus:ring-2 focus:ring-primary dark:border-[#34312D] dark:bg-[#1C1B19] dark:text-[#D4CEC5] dark:hover:bg-[#292723]"
           >
             <CalendarIcon className="h-4 w-4 text-gray-500 dark:text-gray-400" />
             <span>{getFilterLabel()}</span>
@@ -292,8 +373,20 @@ export function Comparison() {
           <AnimatePresence>
             {showFilterDropdown && (
               <>
-                <button type="button" aria-label={t('common.cancel')} className="fixed inset-0 z-40 bg-black/5 md:bg-transparent" onClick={() => setShowFilterDropdown(false)} />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={t('common.cancel')}
+                  className="fixed inset-0 z-40 bg-black/5 md:bg-transparent"
+                  onClick={() => {
+                    setShowFilterDropdown(false);
+                    filterTriggerRef.current?.focus();
+                  }}
+                />
                 <motion.div
+                  id="comparison-period-menu"
+                  role="dialog"
+                  aria-label={t('reports.customRangeTitle')}
                   initial={{ opacity: 0, y: 10, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 10, scale: 0.95 }}
@@ -308,6 +401,7 @@ export function Comparison() {
                         onClick={() => {
                           handleFilterChange(filter);
                           setShowFilterDropdown(false);
+                          filterTriggerRef.current?.focus();
                         }}
                         className={cn(
                           "w-full rounded-xl px-4 py-2.5 text-left text-sm transition-colors",
@@ -389,7 +483,7 @@ export function Comparison() {
         </button>
       </div>
 
-      <div className="glass-card hidden rounded-3xl border border-gray-200 p-4 dark:border-gray-700 md:grid md:grid-cols-4 gap-3">
+      <div className="hidden rounded-2xl border border-[#E6E2DC] bg-white p-4 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] md:grid md:grid-cols-4 md:gap-3">
         {renderFilterControls()}
       </div>
 
@@ -437,7 +531,28 @@ export function Comparison() {
         )}
       </AnimatePresence>
 
-      <div className="glass-card rounded-3xl border border-gray-200 p-5 shadow-sm dark:border-gray-700 sm:p-6">
+      {!dateRangeIsValid ? (
+        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300">
+          {t('reports.invalidDateRange')}
+        </div>
+      ) : expensesLoading ? (
+        <div role="status" className="rounded-2xl border border-[#E6E2DC] bg-white px-4 py-8 text-center text-sm font-bold text-[#6F6B64] dark:border-[#34312D] dark:bg-[#1C1B19] dark:text-[#B8B2A9]">
+          {t('common.loading')}
+        </div>
+      ) : (
+        <>
+      {expensesLoadError && (
+        <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300">
+          {t('common.loadError')}
+        </div>
+      )}
+      {pendingExpenseCount > 0 && (
+        <p role="status" className="text-sm font-bold text-amber-700 dark:text-amber-300">
+          {t('reports.pendingIncluded', { count: pendingExpenseCount })}
+        </p>
+      )}
+
+      <div className="rounded-2xl border border-[#E6E2DC] bg-white p-5 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:p-6">
         <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h3 className="text-lg font-black text-gray-900 dark:text-white">{t('reports.advancedComparison')}</h3>
@@ -508,7 +623,14 @@ export function Comparison() {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={comparisonChartData} margin={{ top: 10, right: 12, left: 0, bottom: 10 }}>
                     <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#94A3B8" opacity={0.35} />
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: tickColor, fontWeight: 800 }} tickLine={false} axisLine={false} interval={0} />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fontSize: 11, fill: tickColor, fontWeight: 800 }}
+                      tickLine={false}
+                      axisLine={false}
+                      interval="preserveStartEnd"
+                      tickFormatter={(value) => String(value).length > 10 ? `${String(value).slice(0, 9)}…` : String(value)}
+                    />
                     <YAxis tick={{ fontSize: 11, fill: tickColor, fontWeight: 800 }} tickLine={false} axisLine={false} tickFormatter={(value) => formatReportNumber(Number(value))} />
                     <Tooltip
                       cursor={{ fill: 'rgba(148, 163, 184, 0.12)' }}
@@ -564,6 +686,8 @@ export function Comparison() {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

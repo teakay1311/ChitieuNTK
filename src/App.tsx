@@ -86,7 +86,7 @@ export default function App() {
             <OfflineSyncProvider>
               <FeedbackProvider>
                 <UndoProvider>
-                  <MotionConfig reducedMotion="user">
+                  <MotionConfig reducedMotion="user" transition={{ duration: 0.16, ease: 'easeOut' }}>
                     <BrowserRouter>
                       <AppRoutes />
                     </BrowserRouter>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   createCategory,
   createExpense,
@@ -26,33 +26,30 @@ import { useOfflineSync } from '../contexts/OfflineSyncContext';
 import { useFeedback } from '../contexts/FeedbackContext';
 import { motion, AnimatePresence } from 'motion/react';
 import { isNetworkLikeError } from '../lib/offlineQueue';
-import { areInsightsEnabled, buildPersonalInsights, INSIGHTS_PREFERENCE_EVENT } from '../lib/insights';
+import { buildPersonalInsights } from '../lib/insights';
 import { parseSmartAmount } from '../lib/amountParser';
 import { parseQueuedExpenseAmount, resolveQueuedExpenseCategoryId } from '../lib/batchQueue';
 import { CATEGORY_MEMORY_EVENT, recordCategoryMemory } from '../lib/categoryMemory';
-import { getBestCategoryScore, scoreCategories } from '../lib/categoryScoring';
+import { getBestCategoryScore, getMostFrequentCategory, scoreCategories } from '../lib/categoryScoring';
+import {
+  DASHBOARD_VISIBILITY_EVENT,
+  DEFAULT_DASHBOARD_VISIBILITY,
+  getDashboardVisibility,
+  resetDashboardVisibility,
+  setDashboardBlockVisibility,
+  type DashboardBlockId,
+} from '../lib/dashboardPreferences';
 import { looksLikeMultilineQuickEntry, parseQuickEntryLines } from '../lib/quickEntryParser';
 import { useQuickEntryShortcuts } from '../hooks/useQuickEntryShortcuts';
 import { useDialogFocus } from '../hooks/useDialogFocus';
+import { detectSpendingAnomaly } from '../lib/spendingAnomaly';
+import { mergeExpensesWithPendingDrafts, type DateRange } from '../lib/analytics';
 
 const COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e',
   '#10b981', '#14b8a6', '#06b6d4', '#0ea5e9', '#3b82f6', '#6366f1',
   '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e'
 ];
-
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.05 }
-  }
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 10 },
-  visible: { opacity: 1, y: 0 }
-};
 
 const NOTE_STOP_WORDS = new Set([
   'hom', 'nay', 'qua', 'today', 'yesterday', 'cho', 'cua', 'voi', 'the',
@@ -78,7 +75,28 @@ const getCompactCurrencyTextClass = (value: string) => {
   return 'text-xs sm:text-sm';
 };
 
+const mergeRecentExpenses = (current: any[], additions: any[]) => {
+  const byId = new Map<string, any>();
+  [...additions, ...current].forEach(item => byId.set(item.id, item));
+  return Array.from(byId.values())
+    .sort((a, b) => b.timestamp - a.timestamp || new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+    .slice(0, 10);
+};
+
+const mergeMonthExpenses = (current: any[], additions: any[]) => {
+  const byId = new Map<string, any>();
+  [...additions, ...current].forEach(item => byId.set(item.id, item));
+  return Array.from(byId.values());
+};
+
+const mergeDashboardExpenses = (saved: any[], drafts: any[], range: DateRange) => {
+  const draftIds = new Set(drafts.map(draft => draft.id));
+  const withoutStaleOptimisticDrafts = saved.filter(expense => !(expense.pending && draftIds.has(expense.id)));
+  return mergeExpensesWithPendingDrafts(withoutStaleOptimisticDrafts, drafts, range);
+};
+
 export function Dashboard() {
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const { t, language } = useLanguage();
   const { formatPrivateCurrency } = usePrivacy();
@@ -108,7 +126,9 @@ export function Dashboard() {
   const [queuedExpenses, setQueuedExpenses] = useState<any[]>([]);
   const [batchSaving, setBatchSaving] = useState(false);
   const [mutationStatus, setMutationStatus] = useState<'idle' | 'saving' | 'error'>('idle');
-  const [insightsEnabled, setInsightsEnabled] = useState(() => areInsightsEnabled());
+  const [dashboardVisibility, setDashboardVisibilityState] = useState(DEFAULT_DASHBOARD_VISIBILITY);
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [categoryMemoryVersion, setCategoryMemoryVersion] = useState(0);
   const [editingExpense, setEditingExpense] = useState<any | null>(null);
   const [editAmountStr, setEditAmountStr] = useState('');
@@ -122,22 +142,19 @@ export function Dashboard() {
   const [newCatName, setNewCatName] = useState('');
   const [addingCat, setAddingCat] = useState(false);
   const quickEntryFormRef = useRef<HTMLFormElement>(null);
+  const dashboardDialogRef = useRef<HTMLDialogElement>(null);
+  const defaultCategoryUserRef = useRef<string | null>(null);
+  const categoryWasChosenRef = useRef(false);
 
   const currentLocale = language === 'vi' ? vi : enUS;
+  const highlightedDraftId = searchParams.get('draft');
+  const displayedOfflineDrafts = useMemo(() => {
+    const firstDrafts = offlineDrafts.slice(0, 4);
+    const highlighted = offlineDrafts.find(draft => draft.id === highlightedDraftId);
+    if (!highlighted || firstDrafts.some(draft => draft.id === highlighted.id)) return firstDrafts;
+    return [...firstDrafts.slice(0, 3), highlighted];
+  }, [highlightedDraftId, offlineDrafts]);
   const activeCategories = useMemo(() => categories.filter(isCategorySelectable), [categories]);
-  const smartCategoryScores = useMemo(() => scoreCategories({
-    userId: user?.id,
-    categories: activeCategories,
-    note,
-    selectedCategory,
-    recentExpenses: expenses,
-    currentMonthExpenses,
-    historicalExpenses,
-  }), [activeCategories, categoryMemoryVersion, currentMonthExpenses, expenses, historicalExpenses, note, selectedCategory, user?.id]);
-  const smartSortedCategories = useMemo(
-    () => smartCategoryScores.map(item => item.category),
-    [smartCategoryScores]
-  );
   const editCategoryOptions = useMemo(() => {
     if (!editCategory || activeCategories.some(category => category.id === editCategory)) return activeCategories;
     const currentCategory = categories.find(category => category.id === editCategory);
@@ -162,18 +179,52 @@ export function Dashboard() {
       historyStartDate: format(startOfMonth(subMonths(now, 5)), 'yyyy-MM-dd'),
     };
   }, [monthKey]);
+  const linkedHistoricalExpenses = useMemo(
+    () => mergeDashboardExpenses(historicalExpenses, offlineDrafts, { startDate: historyStartDate, endDate: currentMonthEndDate }),
+    [currentMonthEndDate, historicalExpenses, historyStartDate, offlineDrafts]
+  );
+  const linkedCurrentMonthExpenses = useMemo(
+    () => mergeDashboardExpenses(currentMonthExpenses, offlineDrafts, { startDate: currentMonthStartDate, endDate: currentMonthEndDate }),
+    [currentMonthEndDate, currentMonthExpenses, currentMonthStartDate, offlineDrafts]
+  );
+  const linkedPreviousMonthExpenses = useMemo(
+    () => mergeDashboardExpenses(previousMonthExpenses, offlineDrafts, { startDate: previousMonthStartDate, endDate: previousMonthEndDate }),
+    [offlineDrafts, previousMonthEndDate, previousMonthExpenses, previousMonthStartDate]
+  );
+  const linkedRecentExpenses = useMemo(() => {
+    const draftIds = new Set(offlineDrafts.map(draft => draft.id));
+    const saved = expenses.filter(expense => !(expense.pending && draftIds.has(expense.id)));
+    return mergeRecentExpenses(saved, offlineDrafts.map(draft => ({ ...draft, pending: true })));
+  }, [expenses, offlineDrafts]);
+  const mostFrequentCategory = useMemo(
+    () => getMostFrequentCategory(activeCategories, linkedHistoricalExpenses),
+    [activeCategories, linkedHistoricalExpenses]
+  );
+  const smartCategoryScores = useMemo(() => scoreCategories({
+    userId: user?.id,
+    categories: activeCategories,
+    note,
+    selectedCategory,
+    recentExpenses: linkedRecentExpenses,
+    currentMonthExpenses: linkedCurrentMonthExpenses,
+    historicalExpenses: linkedHistoricalExpenses,
+  }), [activeCategories, categoryMemoryVersion, linkedCurrentMonthExpenses, linkedHistoricalExpenses, linkedRecentExpenses, note, selectedCategory, user?.id]);
+  const smartSortedCategories = useMemo(
+    () => smartCategoryScores.map(item => item.category),
+    [smartCategoryScores]
+  );
   const monthlyTotal = useMemo(
-    () => currentMonthExpenses.reduce((acc: number, curr: any) => acc + curr.amount, 0),
-    [currentMonthExpenses]
+    () => linkedCurrentMonthExpenses.reduce((acc: number, curr: any) => acc + curr.amount, 0),
+    [linkedCurrentMonthExpenses]
   );
   const previousMonthTotal = useMemo(
-    () => previousMonthExpenses.reduce((acc: number, curr: any) => acc + curr.amount, 0),
-    [previousMonthExpenses]
+    () => linkedPreviousMonthExpenses.reduce((acc: number, curr: any) => acc + curr.amount, 0),
+    [linkedPreviousMonthExpenses]
   );
-  const monthlyCount = currentMonthExpenses.length;
+  const monthlyCount = linkedCurrentMonthExpenses.length;
   const monthlyLargest = useMemo(
-    () => Math.max(...currentMonthExpenses.map(expense => expense.amount), 0),
-    [currentMonthExpenses]
+    () => Math.max(...linkedCurrentMonthExpenses.map(expense => expense.amount), 0),
+    [linkedCurrentMonthExpenses]
   );
   const budgetRatio = budget > 0 ? monthlyTotal / budget : 0;
   const budgetPercent = Math.round(budgetRatio * 100);
@@ -183,20 +234,6 @@ export function Dashboard() {
     budgetRatio >= 0.7 ? 'warning' :
     'normal';
   const displaySyncStatus = mutationStatus === 'saving' ? 'saving' : mutationStatus === 'error' ? 'error' : syncStatus;
-
-  const mergeRecentExpenses = (current: any[], additions: any[]) => {
-    const byId = new Map<string, any>();
-    [...additions, ...current].forEach(item => byId.set(item.id, item));
-    return Array.from(byId.values())
-      .sort((a, b) => b.timestamp - a.timestamp || new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
-      .slice(0, 10);
-  };
-
-  const mergeMonthExpenses = (current: any[], additions: any[]) => {
-    const byId = new Map<string, any>();
-    [...additions, ...current].forEach(item => byId.set(item.id, item));
-    return Array.from(byId.values());
-  };
 
   const updateLocalExpense = (updatedExpense: any) => {
     setExpenses((current) => mergeRecentExpenses(current.filter(item => item.id !== updatedExpense.id), [updatedExpense]));
@@ -347,6 +384,29 @@ export function Dashboard() {
     await discardDraft(id);
   };
 
+  const chooseCategory = useCallback((categoryId: string) => {
+    categoryWasChosenRef.current = true;
+    setSelectedCategory(categoryId);
+  }, []);
+
+  const updateDashboardBlock = (blockId: DashboardBlockId, visible: boolean) => {
+    if (!user) return;
+    setDashboardVisibilityState(setDashboardBlockVisibility(user.id, blockId, visible));
+  };
+
+  const restoreDashboardBlocks = () => {
+    if (!user) return;
+    setDashboardVisibilityState(resetDashboardVisibility(user.id));
+  };
+
+  useEffect(() => {
+    defaultCategoryUserRef.current = null;
+    categoryWasChosenRef.current = false;
+    setCategoriesLoaded(false);
+    setHistoryLoaded(false);
+    setSelectedCategory('');
+  }, [user?.id]);
+
   useEffect(() => {
     if (!user) return;
 
@@ -356,7 +416,8 @@ export function Dashboard() {
     const unsubCats = subscribeToCategories(user.id, (cats) => {
       setCategories(cats);
       const selectable = cats.filter(isCategorySelectable);
-      setSelectedCategory((current) => selectable.some(cat => cat.id === current) ? current : selectable[0]?.id || '');
+      setSelectedCategory((current) => selectable.some(cat => cat.id === current) ? current : '');
+      setCategoriesLoaded(true);
     }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
 
     const unsubBudget = subscribeToProfile(user.id, (profile) => {
@@ -374,6 +435,7 @@ export function Dashboard() {
         return mergeMonthExpenses(currentItems, pendingItems);
       });
       setPreviousMonthExpenses(items.filter(item => item.date >= previousMonthStartDate && item.date <= previousMonthEndDate));
+      setHistoryLoaded(true);
     }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (history)`));
 
     const unsubExp = subscribeToExpenses(user.id, { limit: 10 }, (items) => {
@@ -392,14 +454,31 @@ export function Dashboard() {
   }, [user, currentMonthEndDate, currentMonthStartDate, historyStartDate, previousMonthEndDate, previousMonthStartDate]);
 
   useEffect(() => {
-    const updatePreference = () => setInsightsEnabled(areInsightsEnabled());
-    window.addEventListener(INSIGHTS_PREFERENCE_EVENT, updatePreference);
+    if (!user) return;
+    const updatePreference = () => setDashboardVisibilityState(getDashboardVisibility(user.id));
+    updatePreference();
+    window.addEventListener(DASHBOARD_VISIBILITY_EVENT, updatePreference);
     window.addEventListener('storage', updatePreference);
     return () => {
-      window.removeEventListener(INSIGHTS_PREFERENCE_EVENT, updatePreference);
+      window.removeEventListener(DASHBOARD_VISIBILITY_EVENT, updatePreference);
       window.removeEventListener('storage', updatePreference);
     };
-  }, []);
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || !categoriesLoaded || !historyLoaded) return;
+    const selectedIsValid = activeCategories.some(category => category.id === selectedCategory);
+
+    if (defaultCategoryUserRef.current !== user.id) {
+      if (!categoryWasChosenRef.current || !selectedIsValid) {
+        setSelectedCategory(mostFrequentCategory?.id || '');
+      }
+      defaultCategoryUserRef.current = user.id;
+      return;
+    }
+
+    if (!selectedIsValid) setSelectedCategory(mostFrequentCategory?.id || '');
+  }, [activeCategories, categoriesLoaded, historyLoaded, mostFrequentCategory?.id, selectedCategory, user]);
 
   useEffect(() => {
     const refreshCategoryMemory = () => setCategoryMemoryVersion(version => version + 1);
@@ -421,7 +500,8 @@ export function Dashboard() {
         icon: AVAILABLE_ICONS[Math.floor(Math.random() * 5)], // Pick a random simple icon
         color: randomColor,
       });
-      setSelectedCategory(category.id);
+      setCategories(current => current.some(item => item.id === category.id) ? current : [...current, category]);
+      chooseCategory(category.id);
       setNewCatName('');
       setShowQuickAdd(false);
     } catch (error) {
@@ -452,13 +532,14 @@ export function Dashboard() {
     }
 
     try {
-      await createExpense(user.id, {
+      const savedExpense = await createExpense(user.id, {
         amount: optimisticExpense.amount,
         categoryId: optimisticExpense.categoryId,
         date: optimisticExpense.date,
         timestamp: optimisticExpense.timestamp,
         note: optimisticExpense.note,
       }, optimisticExpense.id);
+      updateLocalExpense(savedExpense);
       registerUndo({
         label: t('undo.addedExpense'),
         undo: async () => {
@@ -496,13 +577,13 @@ export function Dashboard() {
       categories: activeCategories,
       note: entryNote,
       selectedCategory,
-      recentExpenses: expenses,
-      currentMonthExpenses,
-      historicalExpenses,
+      recentExpenses: linkedRecentExpenses,
+      currentMonthExpenses: linkedCurrentMonthExpenses,
+      historicalExpenses: linkedHistoricalExpenses,
     });
     const best = getBestCategoryScore(scored, 30);
     return best?.category.id || selectedCategory || activeCategories[0]?.id || '';
-  }, [activeCategories, currentMonthExpenses, expenses, historicalExpenses, selectedCategory, user?.id]);
+  }, [activeCategories, linkedCurrentMonthExpenses, linkedHistoricalExpenses, linkedRecentExpenses, selectedCategory, user?.id]);
 
   const appendQuickEntryLinesToBatch = useCallback((text: string) => {
     if (!user || !looksLikeMultilineQuickEntry(text)) return false;
@@ -617,7 +698,7 @@ export function Dashboard() {
     }
 
     try {
-      await createExpenses(user.id, itemsToSave.map(item => ({
+      const savedExpenses = await createExpenses(user.id, itemsToSave.map(item => ({
         id: item.id,
         amount: item.amount,
         categoryId: item.categoryId,
@@ -625,6 +706,7 @@ export function Dashboard() {
         timestamp: item.timestamp,
         note: item.note,
       })));
+      savedExpenses.forEach(updateLocalExpense);
       registerUndo({
         label: t('undo.addedBatch', { count: itemsToSave.length }),
         undo: async () => {
@@ -776,7 +858,7 @@ export function Dashboard() {
   const topCategories = useMemo(() => {
     const totals = new Map<string, { id: string; amount: number; count: number; name: string; color: string; icon: string }>();
 
-    currentMonthExpenses.forEach(expense => {
+    linkedCurrentMonthExpenses.forEach(expense => {
       const id = expense.categoryId || 'unknown';
       const category = categories.find(cat => cat.id === expense.categoryId);
       const current = totals.get(id) || {
@@ -795,33 +877,28 @@ export function Dashboard() {
     return Array.from(totals.values())
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 3);
-  }, [currentMonthExpenses, categories, t]);
-
-  const categoryAverages = useMemo(() => {
-    const stats = new Map<string, { total: number; count: number }>();
-    historicalExpenses.forEach(expense => {
-      if (!expense.categoryId || expense.amount <= 0) return;
-      const current = stats.get(expense.categoryId) || { total: 0, count: 0 };
-      current.total += expense.amount;
-      current.count += 1;
-      stats.set(expense.categoryId, current);
-    });
-    return stats;
-  }, [historicalExpenses]);
+  }, [linkedCurrentMonthExpenses, categories, t]);
 
   const unusualSpendingSuggestion = useMemo(() => {
     if (!selectedCategory || currentAmount <= 0) return null;
-    const stats = categoryAverages.get(selectedCategory);
-    if (!stats || stats.count < 5) return null;
-    const average = stats.total / stats.count;
-    if (average <= 0 || currentAmount < average * 2) return null;
+    const anomaly = detectSpendingAnomaly({
+      amount: currentAmount,
+      categoryId: selectedCategory,
+      date,
+    }, linkedHistoricalExpenses);
+    if (!anomaly) return null;
     const category = categories.find(cat => cat.id === selectedCategory);
     return {
-      average,
+      baseline: anomaly.baseline,
       categoryName: category?.name || t('dashboard.unknownCategory'),
-      multiplier: (currentAmount / average).toFixed(1),
+      multiplier: anomaly.multiple.toFixed(1),
     };
-  }, [categoryAverages, categories, currentAmount, selectedCategory, t]);
+  }, [categories, currentAmount, date, linkedHistoricalExpenses, selectedCategory, t]);
+
+  useEffect(() => {
+    if (!highlightedDraftId || !offlineDrafts.some(draft => draft.id === highlightedDraftId)) return;
+    document.getElementById(`offline-draft-${highlightedDraftId}`)?.scrollIntoView({ block: 'center' });
+  }, [highlightedDraftId, offlineDrafts]);
 
   const noteCategorySuggestion = useMemo(() => {
     const bestSmartCategory = getBestCategoryScore(
@@ -839,12 +916,12 @@ export function Dashboard() {
     }
 
     const tokens = getNoteTokens(note);
-    if (tokens.length === 0 || historicalExpenses.length === 0) return null;
+    if (tokens.length === 0 || linkedHistoricalExpenses.length === 0) return null;
 
     const tokenSet = new Set(tokens);
     const scores = new Map<string, { score: number; count: number; matches: Set<string> }>();
 
-    historicalExpenses.forEach(expense => {
+    linkedHistoricalExpenses.forEach(expense => {
       if (!expense.categoryId || expense.categoryId === selectedCategory || !expense.note) return;
       const category = categories.find(cat => cat.id === expense.categoryId);
       if (!category) return;
@@ -874,18 +951,18 @@ export function Dashboard() {
       category,
       matches: Array.from(best[1].matches).slice(0, 3),
     };
-  }, [categories, historicalExpenses, note, selectedCategory, smartCategoryScores]);
+  }, [categories, linkedHistoricalExpenses, note, selectedCategory, smartCategoryScores]);
 
   const personalInsights = useMemo(() => buildPersonalInsights({
-    currentMonthExpenses,
-    previousMonthExpenses,
-    historicalExpenses,
+    currentMonthExpenses: linkedCurrentMonthExpenses,
+    previousMonthExpenses: linkedPreviousMonthExpenses,
+    historicalExpenses: linkedHistoricalExpenses,
     categories,
     budget,
     t,
     formatCurrency: formatPrivateCurrency,
     locale: currentLocale,
-  }), [budget, categories, currentLocale, currentMonthExpenses, formatPrivateCurrency, historicalExpenses, previousMonthExpenses, t]);
+  }), [budget, categories, currentLocale, formatPrivateCurrency, linkedCurrentMonthExpenses, linkedHistoricalExpenses, linkedPreviousMonthExpenses, t]);
 
   const getInsightToneClass = (severity: string) => {
     if (severity === 'danger') return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300';
@@ -898,39 +975,43 @@ export function Dashboard() {
   const monthlyLargestLabel = formatPrivateCurrency(monthlyLargest);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="space-y-5 sm:space-y-8 w-full"
-    >
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+    <div className="w-full space-y-5 sm:space-y-7">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-gray-900 dark:text-white">{t('dashboard.overview')}</h1>
-          <p className="text-sm sm:text-base text-gray-500 dark:text-gray-300 mt-1">{t('dashboard.welcome')}</p>
+          <h1 className="text-balance text-2xl font-semibold text-[#1F1E1B] dark:text-white sm:text-3xl">{t('dashboard.overview')}</h1>
+          <p className="mt-1 text-pretty text-sm text-[#6F6B64] dark:text-[#B8B2A9]">{t('dashboard.welcome')}</p>
         </div>
-        <div className="flex items-center space-x-3">
+        <div className="flex items-center gap-2">
           <div className={cn(
-            "glass-card px-4 py-2 rounded-2xl flex items-center space-x-2 border",
+            "flex items-center gap-2 px-2 py-2 text-xs font-medium",
             displaySyncStatus === 'error' ? "border-rose-200 text-rose-600" :
             displaySyncStatus === 'offline' ? "border-amber-200 text-amber-600" :
             displaySyncStatus === 'queued' || offlineDrafts.length > 0 ? "border-sky-200 text-sky-600" :
-            "border-primary/10 text-gray-700 dark:text-gray-300"
+            "text-[#6F6B64] dark:text-[#B8B2A9]"
           )}>
             <span className={cn(
-              "w-2 h-2 rounded-full",
-              displaySyncStatus === 'saving' ? "bg-amber-500 animate-pulse" :
+              "size-2 rounded-full",
+              displaySyncStatus === 'saving' ? "bg-amber-500" :
               displaySyncStatus === 'error' ? "bg-rose-500" :
               displaySyncStatus === 'offline' ? "bg-amber-500" :
-              displaySyncStatus === 'queued' || offlineDrafts.length > 0 ? "bg-sky-500 animate-pulse" :
-              "bg-primary animate-pulse"
+              displaySyncStatus === 'queued' || offlineDrafts.length > 0 ? "bg-sky-500" :
+              "bg-emerald-500"
             )}></span>
-            <span className="text-sm font-bold">{getSyncLabel()}</span>
+            <span>{getSyncLabel()}</span>
           </div>
+          <button
+            type="button"
+            onClick={() => dashboardDialogRef.current?.showModal()}
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#E6E2DC] bg-white px-3 text-sm font-medium text-[#4F4B45] hover:bg-[#F1EFEB] dark:border-[#34312D] dark:bg-[#1C1B19] dark:text-[#D4CEC5] dark:hover:bg-[#292723]"
+          >
+            {getIcon('LayoutGrid', 16)}
+            {t('dashboard.customize')}
+          </button>
         </div>
       </div>
 
       {offlineDrafts.length > 0 && (
-        <div className="rounded-3xl border border-sky-200 bg-sky-50/80 p-4 dark:border-sky-900/50 dark:bg-sky-950/20">
+        <div id="offline-drafts" className="rounded-3xl border border-sky-200 bg-sky-50/80 p-4 dark:border-sky-900/50 dark:bg-sky-950/20">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-start gap-3">
               <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-sky-600 dark:bg-gray-950">
@@ -956,10 +1037,13 @@ export function Dashboard() {
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
-            {offlineDrafts.slice(0, 4).map(draft => {
+            {displayedOfflineDrafts.map(draft => {
               const cat = categories.find(category => category.id === draft.categoryId);
               return (
-                <div key={draft.id} className="flex items-center justify-between gap-3 rounded-2xl border border-white/80 bg-white/80 px-3 py-2 dark:border-gray-800 dark:bg-gray-950/50">
+                <div id={`offline-draft-${draft.id}`} key={draft.id} className={cn(
+                  "flex items-center justify-between gap-3 rounded-2xl border border-white/80 bg-white/80 px-3 py-2 dark:border-gray-800 dark:bg-gray-950/50",
+                  highlightedDraftId === draft.id && "ring-2 ring-primary"
+                )}>
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gray-50 dark:bg-black" style={{ color: cat?.color }}>
                       {cat ? getIcon(cat.icon, 15) : getIcon('HelpCircle', 15)}
@@ -1011,23 +1095,19 @@ export function Dashboard() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8">
-        <div className="lg:col-span-8 space-y-5 sm:space-y-8">
-          {/* Form nhập liệu nhanh - Đưa lên trên đầu */}
-          <div className="glass-card p-4 sm:p-6 lg:p-8 rounded-2xl sm:rounded-3xl shadow-sm relative overflow-hidden border border-gray-200 dark:border-gray-700 bg-gradient-to-br from-white to-gray-50 dark:from-gray-900 dark:to-gray-950">
-            <div className="absolute top-0 right-0 hidden w-48 h-48 bg-primary/5 rounded-full -mr-24 -mt-24 blur-3xl sm:block"></div>
-            <div className="absolute bottom-0 left-0 hidden w-32 h-32 bg-primary/5 rounded-full -ml-16 -mb-16 blur-2xl sm:block"></div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 sm:mb-8">
-              <h3 className="text-xl font-bold flex items-center gap-2">
-                <span className="p-2 rounded-xl bg-primary/10 text-primary">{getIcon('Zap', 18)}</span>
+      <div className="flex flex-col gap-5 sm:gap-6">
+        <div className="contents">
+          <div className="order-1 rounded-2xl border border-[#E6E2DC] bg-white p-4 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:p-6">
+            <div className="mb-5 flex items-center justify-between gap-4">
+              <h3 className="flex items-center gap-2 text-base font-semibold">
+                <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">{getIcon('Zap', 16)}</span>
                 {t('dashboard.quickAdd')}
               </h3>
             </div>
 
-            <form ref={quickEntryFormRef} onSubmit={handleSubmit} onKeyDown={quickEntryShortcutHandler} className="space-y-4 relative z-10">
+            <form ref={quickEntryFormRef} onSubmit={handleSubmit} onKeyDown={quickEntryShortcutHandler} className="space-y-4">
             <div>
-               <label htmlFor="quick-entry-amount" className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest">{t('dashboard.amountLabel')}</label>
+               <label htmlFor="quick-entry-amount" className="mb-2 block text-xs font-medium text-[#6F6B64] dark:text-[#B8B2A9]">{t('dashboard.amountLabel')}</label>
                <input
                  id="quick-entry-amount"
                  type="text"
@@ -1036,114 +1116,76 @@ export function Dashboard() {
                  value={amountStr}
                  onChange={(e) => setAmountStr(e.target.value)}
                  onPaste={handleQuickEntryPaste}
-                 className="block w-full px-5 py-3.5 text-2xl font-black border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 rounded-2xl focus:ring-2 focus:ring-primary focus:border-transparent placeholder-gray-300 dark:placeholder-gray-800 transition-all outline-none"
+                 className="block w-full rounded-xl border border-[#E6E2DC] bg-white px-4 py-3.5 text-2xl font-semibold tabular-nums text-[#1F1E1B] outline-none placeholder:text-[#AAA39A] focus:border-primary focus:ring-2 focus:ring-primary/20 dark:border-[#34312D] dark:bg-[#151412] dark:text-white"
                />
                {amountStr && currentAmount > 0 && (
-                 <motion.p
-                   initial={{ opacity: 0, x: -5 }} animate={{ opacity: 1, x: 0 }}
-                   className="mt-2 text-[10px] text-primary font-black uppercase tracking-widest px-1"
-                 >
+                 <p className="mt-2 px-1 text-xs font-medium text-primary">
                    {t('dashboard.recorded')}: {formatPrivateCurrency(currentAmount)}
-                 </motion.p>
+                 </p>
                )}
                {unusualSpendingSuggestion && (
-                 <motion.div
-                   initial={{ opacity: 0, y: -4 }}
-                   animate={{ opacity: 1, y: 0 }}
-                   className="mt-3 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300"
-                 >
+                 <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300">
                    <span className="mt-0.5 shrink-0">{getIcon('AlertTriangle', 16)}</span>
                    <span>
                      {t('dashboard.unusualSpendingMessage', {
                        category: unusualSpendingSuggestion.categoryName,
                        multiple: unusualSpendingSuggestion.multiplier,
-                       average: formatPrivateCurrency(unusualSpendingSuggestion.average),
+                       average: formatPrivateCurrency(unusualSpendingSuggestion.baseline),
                      })}
                    </span>
-                 </motion.div>
+                 </div>
                )}
             </div>
 
             <div>
-               <span id="quick-entry-category-label" className="block text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-3 uppercase tracking-widest">{t('dashboard.categoryLabel')}</span>
-               <div role="group" aria-labelledby="quick-entry-category-label" className="flex w-full gap-2 overflow-x-auto pb-1 hide-scrollbar sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 sm:overflow-visible sm:pb-0">
-                  {smartSortedCategories.map((cat) => (
-                    <motion.button
-                      key={cat.id}
-                      type="button"
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
-                      onClick={() => setSelectedCategory(cat.id)}
-                      aria-pressed={selectedCategory === cat.id}
-                      className={cn(
-                        "flex min-w-[8.5rem] shrink-0 items-center space-x-2 p-2.5 rounded-xl border transition-all text-xs font-bold group sm:min-w-0",
-                        selectedCategory === cat.id
-                          ? "border-primary bg-primary/10 text-primary shadow-sm"
-                          : "border-gray-200 dark:border-gray-700 bg-white/60 dark:bg-gray-900/40 text-gray-500 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-800/80"
-                      )}
-                    >
-                      <div className="p-1.5 rounded-lg bg-gray-50 dark:bg-black shadow-inner group-hover:scale-110 transition-transform shrink-0" style={{ color: cat.color }}>{getIcon(cat.icon, 16)}</div>
-                      <span className="truncate">{cat.name}</span>
-                    </motion.button>
-                  ))}
-
-                  <AnimatePresence mode="wait">
-                    {showQuickAdd ? (
-                      <motion.div
-                        key="quick-add-input"
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.9 }}
-                        className="flex min-w-[14rem] shrink-0 items-center space-x-1 sm:col-span-1 sm:min-w-0"
-                      >
-                        <input
-                          type="text"
-                          autoFocus
-                          data-quick-add-category="true"
-                          aria-label={t('dashboard.categoryName')}
-                          placeholder={t('dashboard.categoryName')}
-                          className="w-full text-base sm:text-sm px-3 py-3 rounded-2xl border border-primary/30 dark:border-primary/50 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-primary outline-none transition-all"
-                          value={newCatName}
-                          onChange={e => setNewCatName(e.target.value)}
-                          onKeyDown={e => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleQuickAddCategory();
-                            } else if (e.key === 'Escape') {
-                               setShowQuickAdd(false);
-                            }
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={handleQuickAddCategory}
-                          aria-label={t('settings.saveCategory')}
-                          disabled={addingCat || !newCatName.trim()}
-                          className="p-3 text-primary border border-primary/20 rounded-2xl bg-primary/10 hover:bg-primary/20 disabled:opacity-50 flex-shrink-0 transition-all"
-                        >
-                          {getIcon('Check')}
-                        </button>
-                      </motion.div>
-                    ) : (
-                      <motion.button
-                        key="quick-add-trigger"
-                        type="button"
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                        onClick={() => setShowQuickAdd(true)}
-                        className="flex min-w-[8.5rem] shrink-0 items-center justify-center space-x-2 px-3 py-3 rounded-2xl border border-dashed border-gray-300 dark:border-gray-600 text-gray-500 dark:text-gray-400 hover:border-primary hover:text-primary transition-all text-sm font-semibold bg-white/20 sm:min-w-0"
-                      >
-                        {getIcon('Plus')}
-                        <span>{t('dashboard.newCategory')}</span>
-                      </motion.button>
-                    )}
-                  </AnimatePresence>
+               <label htmlFor="quick-entry-category" className="mb-2 block text-xs font-medium text-[#6F6B64] dark:text-[#B8B2A9]">{t('dashboard.categoryLabel')}</label>
+               <div className="flex items-center gap-2">
+                 <select
+                   id="quick-entry-category"
+                   required
+                   value={selectedCategory}
+                   onChange={event => chooseCategory(event.target.value)}
+                   className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#E6E2DC] bg-white px-3 text-sm text-[#1F1E1B] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 dark:border-[#34312D] dark:bg-[#151412] dark:text-white"
+                 >
+                   <option value="" disabled>{t('dashboard.categoryLabel')}</option>
+                   {smartSortedCategories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+                 </select>
+                 {showQuickAdd ? (
+                   <div className="flex min-w-0 flex-1 items-center gap-2">
+                     <input
+                       type="text"
+                       autoFocus
+                       data-quick-add-category="true"
+                       aria-label={t('dashboard.categoryName')}
+                       placeholder={t('dashboard.categoryName')}
+                       className="min-h-11 min-w-0 flex-1 rounded-xl border border-primary/30 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-primary/20 dark:bg-[#151412]"
+                       value={newCatName}
+                       onChange={event => setNewCatName(event.target.value)}
+                       onKeyDown={event => {
+                         if (event.key === 'Enter') {
+                           event.preventDefault();
+                           void handleQuickAddCategory();
+                         } else if (event.key === 'Escape') {
+                           setShowQuickAdd(false);
+                         }
+                       }}
+                     />
+                     <button type="button" onClick={handleQuickAddCategory} aria-label={t('settings.saveCategory')} disabled={addingCat || !newCatName.trim()} className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary disabled:opacity-50">
+                       {getIcon('Check', 17)}
+                     </button>
+                   </div>
+                 ) : (
+                   <button type="button" onClick={() => setShowQuickAdd(true)} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[#E6E2DC] px-3 text-sm font-medium text-[#6F6B64] hover:border-primary hover:text-primary dark:border-[#34312D] dark:text-[#B8B2A9]">
+                     {getIcon('Plus', 16)}
+                     {t('dashboard.newCategory')}
+                   </button>
+                 )}
                </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                <div>
-                 <label htmlFor="quick-entry-date" className="block font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest text-[9px]">{t('dashboard.dateLabel')}</label>
+                 <label htmlFor="quick-entry-date" className="mb-2 block text-xs font-medium text-[#6F6B64] dark:text-[#B8B2A9]">{t('dashboard.dateLabel')}</label>
                  <input
                    id="quick-entry-date"
                    type="date"
@@ -1154,7 +1196,7 @@ export function Dashboard() {
                  />
                </div>
                <div>
-                 <label htmlFor="quick-entry-note" className="block font-bold text-gray-400 dark:text-gray-200 mb-2 uppercase tracking-widest text-[9px]">{t('dashboard.noteLabel')}</label>
+                 <label htmlFor="quick-entry-note" className="mb-2 block text-xs font-medium text-[#6F6B64] dark:text-[#B8B2A9]">{t('dashboard.noteLabel')}</label>
                  <textarea
                    id="quick-entry-note"
                    rows={1}
@@ -1168,7 +1210,7 @@ export function Dashboard() {
                  {noteCategorySuggestion && (
                    <button
                      type="button"
-                     onClick={() => setSelectedCategory(noteCategorySuggestion.category.id)}
+                     onClick={() => chooseCategory(noteCategorySuggestion.category.id)}
                      className="mt-2 inline-flex max-w-full items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs font-black text-primary transition-all hover:bg-primary/10"
                    >
                      <span className="shrink-0">{getIcon(noteCategorySuggestion.category.icon, 14)}</span>
@@ -1409,54 +1451,57 @@ export function Dashboard() {
                 type="button"
                 onClick={handleAddToBatch}
                 disabled={currentAmount <= 0}
-                className="w-full flex justify-center py-4 px-4 border border-primary/20 rounded-2xl text-base font-black text-primary bg-primary/5 hover:bg-primary/10 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50 transition-all uppercase tracking-widest"
+                className="flex w-full justify-center rounded-xl border border-primary/20 bg-primary/5 px-4 py-3.5 text-sm font-semibold text-primary hover:bg-primary/10 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
               >
                 {t('dashboard.addToBatch')}
               </button>
 
-              <motion.button
+              <button
                  type="submit"
-                 whileHover={{ scale: 1.01 }}
-                 whileTap={{ scale: 0.99 }}
                  disabled={currentAmount <= 0}
-                 className="w-full flex justify-center py-4 px-4 border border-transparent rounded-2xl shadow-xl shadow-primary/20 text-base font-black text-primary-foreground bg-primary hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50 transition-all uppercase tracking-widest"
+                 className="flex w-full justify-center rounded-xl border border-transparent bg-primary px-4 py-3.5 text-sm font-semibold text-primary-foreground hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
                >
                  {t('dashboard.saveTransaction')}
-               </motion.button>
+               </button>
             </div>
           </form>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
-             <div className="glass-card min-w-0 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-primary">
-                <p className="text-[11px] font-bold text-gray-500 dark:text-gray-200 uppercase tracking-normal leading-tight mb-2">{t('dashboard.thisMonth')}</p>
-                <p className={cn("whitespace-nowrap tabular-nums font-black leading-none text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(monthlyTotalLabel))}>{monthlyTotalLabel}</p>
+          {dashboardVisibility.monthlySummary && (
+          <div className="order-2 grid grid-cols-2 gap-3 rounded-2xl border border-[#E6E2DC] bg-white p-4 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:grid-cols-3 sm:p-5">
+             <div className="min-w-0 border-r border-[#EEEAE5] p-3 dark:border-[#34312D] sm:p-4">
+                <p className="mb-2 text-xs font-medium text-[#6F6B64] dark:text-[#B8B2A9]">{t('dashboard.thisMonth')}</p>
+                <p className={cn("whitespace-nowrap tabular-nums font-semibold leading-none", getSingleLineCurrencyTextClass(monthlyTotalLabel))}>{monthlyTotalLabel}</p>
              </div>
-             <div className="glass-card min-w-0 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-rose-500">
-                <p className="text-[11px] font-bold text-gray-500 dark:text-gray-200 uppercase tracking-normal leading-tight mb-2">{t('dashboard.largest')}</p>
-                <p className={cn("whitespace-nowrap tabular-nums font-black leading-none text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(monthlyLargestLabel))}>{monthlyLargestLabel}</p>
+             <div className="min-w-0 p-3 sm:border-r sm:border-[#EEEAE5] sm:p-4 dark:sm:border-[#34312D]">
+                <p className="mb-2 text-xs font-medium text-[#6F6B64] dark:text-[#B8B2A9]">{t('dashboard.largest')}</p>
+                <p className={cn("whitespace-nowrap tabular-nums font-semibold leading-none", getSingleLineCurrencyTextClass(monthlyLargestLabel))}>{monthlyLargestLabel}</p>
              </div>
-             <div className="glass-card min-w-0 col-span-2 sm:col-span-1 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4 border-l-emerald-500">
-                <p className="text-[11px] font-bold text-gray-500 dark:text-gray-200 uppercase tracking-normal leading-tight mb-2">{t('dashboard.transactions')}</p>
-                <p className="text-2xl font-black text-gray-900 dark:text-white">{monthlyCount}</p>
+             <div className="col-span-2 min-w-0 border-t border-[#EEEAE5] p-3 dark:border-[#34312D] sm:col-span-1 sm:border-t-0 sm:p-4">
+                <p className="mb-2 text-xs font-medium text-[#6F6B64] dark:text-[#B8B2A9]">{t('dashboard.transactions')}</p>
+                <p className="text-2xl font-semibold tabular-nums">{monthlyCount}</p>
              </div>
           </div>
+          )}
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 sm:gap-4">
+          {dashboardVisibility.categoryAnalysis && (
+          <details className="group order-4 rounded-2xl border border-[#E6E2DC] bg-white shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19]">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm font-semibold marker:hidden">
+              <span>{t('dashboard.categoryAnalysisBlock')}</span>
+              <span className="text-[#8A847B] group-open:rotate-180">{getIcon('ChevronDown', 16)}</span>
+            </summary>
+          <div className="grid grid-cols-1 gap-3 border-t border-[#E6E2DC] p-4 dark:border-[#34312D] sm:p-5 xl:grid-cols-2">
             <div className={cn(
-              "glass-card min-w-0 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700 border-l-4",
-              monthComparisonStatus === 'up' ? "border-l-rose-500" :
-              monthComparisonStatus === 'down' ? "border-l-primary" :
-              "border-l-gray-300 dark:border-l-gray-600"
+              "min-w-0 rounded-xl border border-[#EEEAE5] p-4 dark:border-[#34312D]",
+              monthComparisonStatus === 'up' ? "text-rose-600 dark:text-rose-400" :
+              monthComparisonStatus === 'down' ? "text-emerald-700 dark:text-emerald-400" :
+              "text-[#1F1E1B] dark:text-white"
             )}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-[11px] font-bold text-gray-500 dark:text-gray-200 uppercase tracking-normal leading-tight mb-2">{t('dashboard.monthComparisonTitle')}</p>
+                  <p className="mb-2 text-xs font-medium text-[#6F6B64] dark:text-[#B8B2A9]">{t('dashboard.monthComparisonTitle')}</p>
                   <p className={cn(
-                    "text-xl sm:text-2xl font-black leading-tight",
-                    monthComparisonStatus === 'up' ? "text-rose-500" :
-                    monthComparisonStatus === 'down' ? "text-primary" :
-                    "text-gray-900 dark:text-white"
+                    "text-xl font-semibold leading-tight sm:text-2xl"
                   )}>
                     {monthComparisonStatus === 'empty' ? t('dashboard.monthComparisonNoData') :
                      monthComparisonStatus === 'new' ? t('dashboard.monthComparisonPreviousEmpty') :
@@ -1476,8 +1521,8 @@ export function Dashboard() {
               </div>
             </div>
 
-            <div className="glass-card min-w-0 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700">
-              <p className="text-[11px] font-bold text-gray-500 dark:text-gray-200 uppercase tracking-normal leading-tight mb-3">{t('dashboard.topCategoriesTitle')}</p>
+            <div className="min-w-0 rounded-xl border border-[#EEEAE5] p-4 dark:border-[#34312D]">
+              <p className="mb-3 text-xs font-medium text-[#6F6B64] dark:text-[#B8B2A9]">{t('dashboard.topCategoriesTitle')}</p>
               {topCategories.length === 0 ? (
                 <p className="text-sm font-bold text-gray-500 dark:text-gray-300">{t('dashboard.topCategoriesEmpty')}</p>
               ) : (
@@ -1510,9 +1555,11 @@ export function Dashboard() {
               )}
             </div>
           </div>
+          </details>
+          )}
 
-          {budget > 0 && (
-            <div className="glass-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl relative overflow-hidden border border-gray-200 dark:border-gray-700">
+          {dashboardVisibility.monthlySummary && budget > 0 && (
+            <div className="order-2 rounded-2xl border border-[#E6E2DC] bg-white p-4 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:p-5">
               <div className="flex justify-between items-end mb-4">
                 <div>
                   <p className="text-xs font-black uppercase tracking-widest text-gray-400 dark:text-gray-200 mb-1">{t('dashboard.budgetTitle')}</p>
@@ -1528,12 +1575,11 @@ export function Dashboard() {
                   </p>
                 </div>
               </div>
-              <div className="w-full h-4 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden flex">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${Math.min(budgetRatio * 100, 100)}%` }}
+              <div className="flex h-2 w-full overflow-hidden rounded-full bg-[#EEEAE5] dark:bg-[#34312D]">
+                <div
+                  style={{ width: `${Math.min(budgetRatio * 100, 100)}%` }}
                   className={cn(
-                    "h-full rounded-full transition-all duration-1000",
+                    "h-full rounded-full",
                     budgetStatus === 'over' || budgetStatus === 'danger' ? "bg-rose-500" :
                     budgetStatus === 'warning' ? "bg-amber-500" :
                     "bg-primary"
@@ -1554,20 +1600,21 @@ export function Dashboard() {
             </div>
           )}
 
-          {insightsEnabled && (
-            <div className="glass-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-200 dark:border-gray-700">
-              <div className="mb-4 flex items-center justify-between gap-3">
+          {dashboardVisibility.personalInsights && (
+            <details className="group order-5 rounded-2xl border border-[#E6E2DC] bg-white shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19]">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 marker:hidden">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     {getIcon('Sparkles', 17)}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-black uppercase tracking-widest text-gray-500 dark:text-gray-300">{t('insights.title')}</p>
-                    <p className="mt-1 text-xs font-bold text-gray-500 dark:text-gray-300">{t('insights.subtitle')}</p>
+                    <p className="text-sm font-semibold">{t('insights.title')} · {personalInsights.length}</p>
+                    <p className="mt-0.5 text-xs font-normal text-[#6F6B64] dark:text-[#B8B2A9]">{t('insights.subtitle')}</p>
                   </div>
                 </div>
-              </div>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <span className="text-[#8A847B] group-open:rotate-180">{getIcon('ChevronDown', 16)}</span>
+              </summary>
+              <div className="grid grid-cols-1 gap-3 border-t border-[#E6E2DC] p-4 dark:border-[#34312D] sm:p-5 md:grid-cols-2">
                 {personalInsights.map(insight => (
                   <div
                     key={insight.id}
@@ -1583,78 +1630,135 @@ export function Dashboard() {
                   </div>
                 ))}
               </div>
-            </div>
+            </details>
           )}
         </div>
 
-      <div className="lg:col-span-4 flex flex-col space-y-4">
-        <div className="flex items-center justify-between lg:mt-2">
-          <h3 className="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight">{t('dashboard.recentTransactions')}</h3>
-          <Link to="/reports" className="text-xs font-bold text-primary hover:underline">{t('dashboard.viewAll')}</Link>
+      {dashboardVisibility.recentTransactions && (
+      <div className="order-3 flex flex-col space-y-3 rounded-2xl border border-[#E6E2DC] bg-white p-4 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:p-5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-semibold">{t('dashboard.recentTransactions')}</h3>
+          <Link to="/reports" className="text-sm font-medium text-primary hover:underline">{t('dashboard.viewAll')}</Link>
         </div>
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="space-y-2 flex-1 overflow-y-auto pr-1 hide-scrollbar"
-        >
-          {expenses.length === 0 ? (
-            <motion.div variants={itemVariants} className="text-gray-500 dark:text-gray-400 text-sm italic border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-3xl p-10 text-center flex flex-col items-center space-y-3">
+        <div className="flex-1 divide-y divide-[#EEEAE5] overflow-y-auto dark:divide-[#34312D]">
+          {linkedRecentExpenses.length === 0 ? (
+            <div className="flex flex-col items-center space-y-3 rounded-xl border border-dashed border-[#E6E2DC] p-10 text-center text-sm text-[#6F6B64] dark:border-[#34312D] dark:text-[#B8B2A9]">
               <div className="p-4 rounded-full bg-gray-50 dark:bg-gray-800">
                 {getIcon('FileText')}
               </div>
               <p>{t('dashboard.noTransactions')}</p>
-            </motion.div>
+            </div>
           ) : (
-             expenses.map(expense => {
+             linkedRecentExpenses.map(expense => {
                 const cat = categories.find(c => c.id === expense.categoryId);
                 const expenseAmountLabel = formatPrivateCurrency(expense.amount);
+                const isOfflineDraft = offlineDrafts.some(draft => draft.id === expense.id);
                 return (
-                  <motion.div
+                  <div
                     key={expense.id}
-                    variants={itemVariants}
-                    layout
-                    className="glass-card grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3.5 py-3 rounded-2xl shadow-sm group transition-all hover:shadow-md border border-gray-200 dark:border-gray-700"
+                    className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 py-3"
                   >
                       <div className="row-span-2 w-10 h-10 rounded-xl flex items-center justify-center bg-gray-50 dark:bg-gray-950/50 shadow-inner shrink-0" style={{ color: cat?.color }}>
                         {cat ? getIcon(cat.icon) : getIcon('HelpCircle')}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="font-bold text-gray-900 dark:text-white truncate">{cat?.name || t('dashboard.unknownCategory')}</p>
-                        <div className="flex items-center text-[10px] uppercase tracking-wider font-bold text-gray-400 dark:text-gray-200 gap-2 overflow-hidden">
+                        <p className="truncate text-sm font-medium">{cat?.name || t('dashboard.unknownCategory')}</p>
+                        <div className="flex items-center gap-2 overflow-hidden text-xs text-[#777168] dark:text-[#B8B2A9]">
                           <span className="shrink-0">{format(parseISO(expense.date), 'dd MMM yyyy', { locale: currentLocale })}</span>
                           {expense.note && (
                             <>
                               <span className="shrink-0">•</span>
-                              <span className="truncate font-medium lowercase italic text-gray-500">{expense.note}</span>
+                              <span className="truncate">{expense.note}</span>
                             </>
                           )}
                         </div>
                       </div>
                       <div className="row-span-2 col-start-3 row-start-1 flex shrink-0 items-center gap-0.5">
-                      <button
-                        onClick={(event) => startEditingExpense(expense, event.currentTarget)}
-                        aria-label={t('common.edit')}
-                        className="w-9 h-9 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-primary p-1.5 rounded-xl hover:bg-primary/10 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all focus:opacity-100"
-                      >
-                        {getIcon('Pencil')}
-                      </button>
-                      <button
-                        onClick={() => handleDelete(expense)}
-                        aria-label={t('common.delete')}
-                        className="w-9 h-9 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-red-500 dark:hover:text-red-400 p-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/30 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all focus:opacity-100"
-                      >
-                        {getIcon('Trash2')}
-                      </button>
+                      {isOfflineDraft ? (
+                        <Link
+                          to={`/?draft=${encodeURIComponent(expense.id)}#offline-drafts`}
+                          aria-label={t('reports.openPendingDraft')}
+                          className="flex h-10 w-10 items-center justify-center rounded-xl text-sky-600 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-950/30"
+                        >
+                          {getIcon('CloudOff', 16)}
+                        </Link>
+                      ) : expense.pending ? (
+                        <span className="flex h-10 w-10 items-center justify-center rounded-xl text-amber-500" aria-label={t('dashboard.syncSaving')}>
+                          {getIcon('LoaderCircle', 16)}
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            onClick={(event) => startEditingExpense(expense, event.currentTarget)}
+                            aria-label={t('common.edit')}
+                            className="w-9 h-9 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-primary p-1.5 rounded-xl hover:bg-primary/10 transition-all"
+                          >
+                            {getIcon('Pencil')}
+                          </button>
+                          <button
+                            onClick={() => handleDelete(expense)}
+                            aria-label={t('common.delete')}
+                            className="w-9 h-9 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:text-red-500 dark:hover:text-red-400 p-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/30 transition-all"
+                          >
+                            {getIcon('Trash2')}
+                          </button>
+                        </>
+                      )}
                       </div>
-                      <span className="col-start-2 row-start-2 min-w-0 whitespace-nowrap tabular-nums font-bold text-rose-500 dark:text-rose-400 text-base sm:text-lg leading-tight">-{expenseAmountLabel}</span>
-                  </motion.div>
+                      <span className="col-start-2 row-start-2 min-w-0 whitespace-nowrap text-sm font-semibold leading-tight tabular-nums text-rose-500 dark:text-rose-400">-{expenseAmountLabel}</span>
+                  </div>
                 );
              })
           )}
-        </motion.div>
+        </div>
       </div>
+      )}
     </div>
+    <dialog
+      ref={dashboardDialogRef}
+      aria-labelledby="dashboard-customize-title"
+      className="m-0 ml-auto h-dvh max-h-none w-full max-w-sm border-0 border-l border-[#E6E2DC] bg-white p-0 text-[#1F1E1B] shadow-xl backdrop:bg-black/30 dark:border-[#34312D] dark:bg-[#1C1B19] dark:text-white max-sm:mt-auto max-sm:h-auto max-sm:max-h-[85dvh] max-sm:max-w-none max-sm:rounded-t-2xl max-sm:border-l-0 max-sm:border-t"
+    >
+      <div className="flex h-full flex-col">
+        <div className="flex items-start justify-between gap-4 border-b border-[#E6E2DC] p-5 dark:border-[#34312D]">
+          <div>
+            <h2 id="dashboard-customize-title" className="text-lg font-semibold">{t('dashboard.customizeTitle')}</h2>
+            <p className="mt-1 text-sm text-[#6F6B64] dark:text-[#B8B2A9]">{t('dashboard.customizeDescription')}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => dashboardDialogRef.current?.close()}
+            aria-label={t('common.cancel')}
+            className="flex size-10 shrink-0 items-center justify-center rounded-xl hover:bg-[#F1EFEB] dark:hover:bg-[#292723]"
+          >
+            {getIcon('X', 18)}
+          </button>
+        </div>
+        <div className="flex-1 space-y-2 overflow-y-auto p-5">
+          {([
+            ['monthlySummary', t('dashboard.monthlySummaryBlock')],
+            ['recentTransactions', t('dashboard.recentTransactionsBlock')],
+            ['personalInsights', t('dashboard.personalInsightsBlock')],
+            ['categoryAnalysis', t('dashboard.categoryAnalysisBlock')],
+          ] as Array<[DashboardBlockId, string]>).map(([blockId, label]) => (
+            <label key={blockId} className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#E6E2DC] px-4 py-3 text-sm font-medium dark:border-[#34312D]">
+              <span>{label}</span>
+              <input
+                type="checkbox"
+                checked={dashboardVisibility[blockId]}
+                onChange={event => updateDashboardBlock(blockId, event.target.checked)}
+                className="size-4 accent-[var(--accent-color)]"
+              />
+            </label>
+          ))}
+        </div>
+        <div className="border-t border-[#E6E2DC] p-5 dark:border-[#34312D]">
+          <button type="button" onClick={restoreDashboardBlocks} className="w-full rounded-xl border border-[#E6E2DC] px-4 py-3 text-sm font-medium hover:bg-[#F1EFEB] dark:border-[#34312D] dark:hover:bg-[#292723]">
+            {t('dashboard.resetBlocks')}
+          </button>
+        </div>
+      </div>
+    </dialog>
     <AnimatePresence>
       {editingExpense && (
         <motion.div
@@ -1755,6 +1859,6 @@ export function Dashboard() {
         </motion.div>
       )}
     </AnimatePresence>
-  </motion.div>
+  </div>
   );
 }

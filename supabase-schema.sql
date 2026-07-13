@@ -1,4 +1,6 @@
 create extension if not exists pgcrypto;
+create schema if not exists extensions;
+create extension if not exists unaccent with schema extensions;
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -667,6 +669,104 @@ begin
 end;
 $$;
 
+create or replace function public.search_expenses(
+  p_query text,
+  p_amount numeric,
+  p_limit integer,
+  p_offset integer
+)
+returns table (
+  id uuid,
+  user_id uuid,
+  category_id uuid,
+  amount numeric,
+  date date,
+  "timestamp" bigint,
+  note text,
+  created_at timestamptz,
+  updated_at timestamptz,
+  deleted_at timestamptz,
+  category_name text,
+  category_icon text,
+  category_color text,
+  match_reason text,
+  total_count bigint
+)
+language sql
+stable
+security invoker
+set search_path = public, extensions
+as $$
+  with params as (
+    select
+      extensions.unaccent(lower(btrim(coalesce(p_query, '')))) as query,
+      p_amount as search_amount
+  ), matches as (
+    select
+      expense.id,
+      expense.user_id,
+      expense.category_id,
+      expense.amount,
+      expense.date,
+      expense.timestamp,
+      expense.note,
+      expense.created_at,
+      expense.updated_at,
+      expense.deleted_at,
+      category.name as category_name,
+      category.icon as category_icon,
+      category.color as category_color,
+      case
+        when params.search_amount is not null and expense.amount = params.search_amount then 'amount'
+        when strpos(extensions.unaccent(lower(expense.note)), params.query) = 1 then 'note'
+        when strpos(extensions.unaccent(lower(coalesce(category.name, ''))), params.query) = 1 then 'category'
+        when strpos(extensions.unaccent(lower(expense.note)), params.query) > 0 then 'note'
+        else 'category'
+      end as match_reason,
+      case
+        when params.search_amount is not null and expense.amount = params.search_amount then 1
+        when strpos(extensions.unaccent(lower(expense.note)), params.query) = 1 then 2
+        when strpos(extensions.unaccent(lower(coalesce(category.name, ''))), params.query) = 1 then 3
+        else 4
+      end as match_rank
+    from public.expenses expense
+    left join public.categories category
+      on category.id = expense.category_id and category.user_id = expense.user_id
+    cross join params
+    where expense.user_id = auth.uid()
+      and expense.deleted_at is null
+      and (
+        (params.search_amount is not null and expense.amount = params.search_amount)
+        or (
+          params.query <> '' and (
+            strpos(extensions.unaccent(lower(expense.note)), params.query) > 0
+            or strpos(extensions.unaccent(lower(coalesce(category.name, ''))), params.query) > 0
+          )
+        )
+      )
+  )
+  select
+    matches.id,
+    matches.user_id,
+    matches.category_id,
+    matches.amount,
+    matches.date,
+    matches.timestamp,
+    matches.note,
+    matches.created_at,
+    matches.updated_at,
+    matches.deleted_at,
+    matches.category_name,
+    matches.category_icon,
+    matches.category_color,
+    matches.match_reason,
+    count(*) over() as total_count
+  from matches
+  order by matches.match_rank, matches.timestamp desc, matches.created_at desc, matches.id desc
+  limit least(greatest(coalesce(p_limit, 20), 1), 50)
+  offset greatest(coalesce(p_offset, 0), 0);
+$$;
+
 revoke all on function public.bootstrap_user_data() from public;
 revoke all on function public.restore_starter_categories() from public;
 revoke all on function public.merge_category(uuid, uuid) from public;
@@ -675,6 +775,7 @@ revoke all on function public.preview_expense_import(text, jsonb) from public;
 revoke all on function public.commit_expense_import(uuid, text, text, jsonb, text) from public;
 revoke all on function public.sync_offline_expense_draft(uuid, numeric, uuid, date, bigint, text) from public;
 revoke all on function public.discard_offline_expense_draft(uuid) from public;
+revoke all on function public.search_expenses(text, numeric, integer, integer) from public;
 grant execute on function public.bootstrap_user_data() to authenticated;
 grant execute on function public.restore_starter_categories() to authenticated;
 grant execute on function public.merge_category(uuid, uuid) to authenticated;
@@ -683,6 +784,7 @@ grant execute on function public.preview_expense_import(text, jsonb) to authenti
 grant execute on function public.commit_expense_import(uuid, text, text, jsonb, text) to authenticated;
 grant execute on function public.sync_offline_expense_draft(uuid, numeric, uuid, date, bigint, text) to authenticated;
 grant execute on function public.discard_offline_expense_draft(uuid) to authenticated;
+grant execute on function public.search_expenses(text, numeric, integer, integer) to authenticated;
 
 do $$
 begin

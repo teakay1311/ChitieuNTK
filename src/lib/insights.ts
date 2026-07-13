@@ -1,6 +1,7 @@
 import type { CategoryLike, ExpenseLike } from './analytics';
 import { getWeekdayTotals, sumByCategory, sumExpenses } from './analytics';
 import type { Locale } from 'date-fns';
+import { detectSpendingAnomaly } from './spendingAnomaly';
 
 export type PersonalInsight = {
   id: string;
@@ -11,17 +12,10 @@ export type PersonalInsight = {
 };
 
 export const INSIGHTS_ENABLED_STORAGE_KEY = 'chi-tieu-ntk-insights-enabled';
-export const INSIGHTS_PREFERENCE_EVENT = 'chi-tieu-ntk-insights-preference-change';
 
 export function areInsightsEnabled() {
   if (typeof window === 'undefined') return true;
   return window.localStorage.getItem(INSIGHTS_ENABLED_STORAGE_KEY) !== 'false';
-}
-
-export function setInsightsEnabledPreference(enabled: boolean) {
-  if (typeof window === 'undefined') return;
-  window.localStorage.setItem(INSIGHTS_ENABLED_STORAGE_KEY, String(enabled));
-  window.dispatchEvent(new CustomEvent(INSIGHTS_PREFERENCE_EVENT));
 }
 
 type BuildInsightsOptions = {
@@ -137,30 +131,22 @@ export function buildPersonalInsights({
     });
   }
 
-  const largestCurrent = currentMonthExpenses.reduce<ExpenseLike | null>((largest, expense) => {
-    if (!largest || expense.amount > largest.amount) return expense;
-    return largest;
-  }, null);
-  if (largestCurrent && historicalExpenses.length >= 8) {
-    const sameCategoryHistory = historicalExpenses.filter(expense =>
-      expense.categoryId === largestCurrent.categoryId && expense.amount > 0
-    );
-    const average = sameCategoryHistory.length > 0
-      ? sumExpenses(sameCategoryHistory) / sameCategoryHistory.length
-      : 0;
-    if (average > 0 && largestCurrent.amount >= average * 2.25) {
-      const category = categories.find(item => item.id === largestCurrent.categoryId);
-      pushUnique(insights, {
-        id: 'unusual-largest',
-        severity: 'warning',
-        icon: 'AlertTriangle',
-        title: t('insights.unusualTitle'),
-        message: t('insights.unusualMessage', {
-          category: category?.name || t('dashboard.unknownCategory'),
-          amount: formatCurrency(largestCurrent.amount),
-        }),
-      });
-    }
+  const unusualCurrent = currentMonthExpenses
+    .map(expense => detectSpendingAnomaly(expense, historicalExpenses))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    .sort((left, right) => right.multiple - left.multiple || right.amount - left.amount)[0];
+  if (unusualCurrent) {
+    const category = categories.find(item => item.id === unusualCurrent.categoryId);
+    pushUnique(insights, {
+      id: 'unusual-largest',
+      severity: unusualCurrent.severity,
+      icon: 'AlertTriangle',
+      title: t('insights.unusualTitle'),
+      message: t('insights.unusualMessage', {
+        category: category?.name || t('dashboard.unknownCategory'),
+        amount: formatCurrency(unusualCurrent.amount),
+      }),
+    });
   }
 
   const weekday = getWeekdayTotals(currentMonthExpenses, locale)[0];

@@ -62,7 +62,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
     <UndoContext.Provider value={{ canUndo: Boolean(lastAction), registerUndo, undoLastAction }}>
       {children}
       {message && (
-        <div className="fixed left-1/2 bottom-24 md:bottom-8 z-[70] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-2xl backdrop-blur dark:border-gray-700 dark:bg-gray-900/95">
+        <div role="status" aria-live="polite" className="fixed bottom-24 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border border-[#E6E2DC] bg-white px-4 py-3 shadow-lg dark:border-[#34312D] dark:bg-[#1C1B19] md:bottom-8">
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm font-black text-gray-900 dark:text-white">{message}</p>
             {lastAction && (

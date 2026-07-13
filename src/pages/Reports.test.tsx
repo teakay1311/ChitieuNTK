@@ -1,0 +1,110 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { format, startOfMonth } from 'date-fns';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Reports } from './Reports';
+
+const state = vi.hoisted(() => ({ user: { id: 'user-1' }, expenses: [] as any[], drafts: [] as any[] }));
+
+vi.mock('../contexts/AuthContext', () => ({ useAuth: () => ({ user: state.user }) }));
+vi.mock('../contexts/LanguageContext', () => ({
+  useLanguage: () => ({
+    language: 'en',
+    t: (key: string, values?: Record<string, string | number>) => {
+      const labels: Record<string, string> = {
+        'common.edit': 'Edit',
+        'common.delete': 'Delete',
+        'reports.thisMonth': 'This Month',
+        'reports.customRangeTitle': 'Custom Date Range',
+        'reports.fromDate': 'From Date',
+        'reports.toDate': 'To Date',
+        'reports.invalidDateRange': 'Invalid date range',
+        'reports.openPendingDraft': 'Open pending transaction',
+        'reports.nextPage': 'Next page',
+        'reports.previousPage': 'Previous page',
+        'reports.pageStatus': 'Page {current}/{total}',
+        'reports.paginationLabel': 'Transaction pages',
+        'reports.pendingIncluded': 'Including {count} pending transaction(s).',
+        'globalTools.pending': 'Pending sync',
+      };
+      return Object.entries(values || {}).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), labels[key] || key);
+    },
+  }),
+}));
+vi.mock('../contexts/PrivacyContext', () => ({ usePrivacy: () => ({ privacyMode: false, formatPrivateCurrency: (value: number) => `${value} VND` }) }));
+vi.mock('../contexts/ThemeContext', () => ({ useTheme: () => ({ actualTheme: 'light' }) }));
+vi.mock('../contexts/UndoContext', () => ({ useUndo: () => ({ registerUndo: vi.fn() }) }));
+vi.mock('../contexts/FeedbackContext', () => ({ useFeedback: () => ({ notify: vi.fn() }) }));
+vi.mock('../contexts/OfflineSyncContext', () => ({ useOfflineSync: () => ({ drafts: state.drafts }) }));
+vi.mock('../lib/supabase', () => ({
+  deleteExpense: vi.fn(),
+  fetchExpenseById: vi.fn(),
+  isCategorySelectable: () => true,
+  logSupabaseError: vi.fn(),
+  OperationType: { GET: 'GET' },
+  restoreExpense: vi.fn(),
+  subscribeToCategories: (_userId: string, onData: (items: any[]) => void) => {
+    onData([{ id: 'food', name: 'Food', color: '#ef4444', icon: 'Utensils' }]);
+    return vi.fn();
+  },
+  subscribeToExpenses: (_userId: string, _options: unknown, onData: (items: any[]) => void) => {
+    onData(state.expenses);
+    return vi.fn();
+  },
+  updateExpense: vi.fn(),
+}));
+
+const LocationProbe = () => {
+  const location = useLocation();
+  return <output data-testid="location">{location.pathname}{location.search}{location.hash}</output>;
+};
+
+const renderReports = () => render(<MemoryRouter><Reports /><LocationProbe /></MemoryRouter>);
+
+describe('Reports data states', () => {
+  beforeEach(() => {
+    state.expenses = [];
+    state.drafts = [];
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn().mockImplementation(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    });
+  });
+  afterEach(cleanup);
+
+  it('hides the previous range as soon as the custom date range becomes invalid', async () => {
+    state.expenses = [{ id: 'saved', amount: 123, categoryId: 'food', date: format(startOfMonth(new Date()), 'yyyy-MM-dd'), timestamp: Date.now(), note: 'Old range expense' }];
+    renderReports();
+    expect(await screen.findByText('Old range expense')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'This Month' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Custom Date Range' }));
+    fireEvent.change(screen.getByLabelText('From Date'), { target: { value: '2099-12-31' } });
+
+    expect(screen.getAllByText('Invalid date range').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Old range expense')).not.toBeInTheDocument();
+  });
+
+  it('renders one desktop table with at most 50 expenses per page', async () => {
+    const date = format(startOfMonth(new Date()), 'yyyy-MM-dd');
+    state.expenses = Array.from({ length: 51 }, (_, index) => ({ id: `expense-${index}`, amount: index + 1, categoryId: 'food', date, timestamp: index, note: `Expense ${index}` }));
+    renderReports();
+
+    const table = await screen.findByRole('table');
+    expect(within(table).getAllByRole('row')).toHaveLength(52);
+    expect(screen.getByText('Page 1/2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(3));
+  });
+
+  it('shows a pending draft without Supabase edit or delete actions', async () => {
+    state.drafts = [{ id: 'draft-1', userId: 'user-1', amount: 200, categoryId: 'food', date: format(startOfMonth(new Date()), 'yyyy-MM-dd'), timestamp: Date.now(), note: 'Pending expense' }];
+    renderReports();
+
+    const openDraft = await screen.findByRole('button', { name: 'Open pending transaction' });
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    fireEvent.click(openDraft);
+    expect(screen.getByTestId('location')).toHaveTextContent('/?draft=draft-1#offline-drafts');
+  });
+});

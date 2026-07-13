@@ -1,4 +1,5 @@
 import { createClient, type User } from '@supabase/supabase-js';
+import type { GlobalSearchPage, SearchMatchReason } from './globalSearch';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -409,6 +410,49 @@ export async function fetchExpenses(
   }
 
   return rows.map(mapExpense);
+}
+
+export async function fetchExpenseById(userId: string, id: string) {
+  const { data, error } = await supabase
+    .from('expenses')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('id', id)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? mapExpense(data) : null;
+}
+
+export async function searchExpenses(
+  query: string,
+  amount: number,
+  limit = 20,
+  offset = 0
+): Promise<GlobalSearchPage> {
+  const { data, error } = await supabase.rpc('search_expenses', {
+    p_query: query,
+    p_amount: amount > 0 ? amount : null,
+    p_limit: limit,
+    p_offset: offset,
+  });
+  if (error) throw error;
+
+  const rows = data || [];
+  const items = rows.map((row: any) => ({
+    kind: 'expense' as const,
+    expense: mapExpense(row),
+    category: row.category_id ? {
+      id: row.category_id,
+      name: row.category_name || '',
+      icon: row.category_icon || 'HelpCircle',
+      color: row.category_color || '#94a3b8',
+    } : null,
+    matchReason: row.match_reason as SearchMatchReason,
+  }));
+  const totalCount = Number(rows[0]?.total_count || 0);
+  const nextOffset = offset + items.length < totalCount ? offset + items.length : null;
+  return { items, totalCount, nextOffset };
 }
 
 export async function createExpense(
