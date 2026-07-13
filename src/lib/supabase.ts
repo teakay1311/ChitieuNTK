@@ -174,6 +174,12 @@ export async function signInWithEmail(email: string, password: string) {
   if (error) throw error;
 }
 
+export async function signInDemo() {
+  requireSupabaseConfig();
+  const { error } = await supabase.auth.signInAnonymously();
+  if (error) throw error;
+}
+
 export async function signUpWithEmail(email: string, password: string) {
   requireSupabaseConfig();
   const { data, error } = await supabase.auth.signUp({

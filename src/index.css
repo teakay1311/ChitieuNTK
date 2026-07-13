@@ -103,11 +103,20 @@ summary {
 }
 
 [data-auth-layout] label {
+  color: #6F6B64 !important;
   margin-left: 0 !important;
   font-size: 0.75rem !important;
   font-weight: 500 !important;
   letter-spacing: normal !important;
   text-transform: none !important;
+}
+
+.dark [data-auth-layout] label {
+  color: #B8B2A9 !important;
+}
+
+.dark [data-auth-layout] input::placeholder {
+  color: #9CA3AF !important;
 }
 
 [data-auth-layout] input,

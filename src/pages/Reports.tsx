@@ -363,6 +363,8 @@ export function Reports() {
     setEditNote('');
   };
   const { dialogRef: editDialogRef, captureTrigger: captureEditTrigger } = useDialogFocus<HTMLFormElement>(Boolean(editingExpense), cancelEditingExpense);
+  const closePeriodFilter = () => setShowFilterDropdown(false);
+  const { dialogRef: periodDialogRef, captureTrigger: capturePeriodTrigger } = useDialogFocus<HTMLDivElement>(showFilterDropdown, closePeriodFilter);
   const closeMobileFilters = () => setShowMobileFilters(false);
   const { dialogRef: mobileFiltersDialogRef, captureTrigger: captureMobileFiltersTrigger } = useDialogFocus<HTMLDivElement>(showMobileFilters, closeMobileFilters);
 
@@ -631,22 +633,17 @@ export function Reports() {
         </div>
 
         {/* Smart Date Filter */}
-        <div
-          className="relative"
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || !showFilterDropdown) return;
-            event.preventDefault();
-            setShowFilterDropdown(false);
-            filterTriggerRef.current?.focus();
-          }}
-        >
+        <div className="relative">
           <button
             ref={filterTriggerRef}
             type="button"
             aria-haspopup="dialog"
             aria-expanded={showFilterDropdown}
             aria-controls="reports-period-menu"
-            onClick={() => setShowFilterDropdown(!showFilterDropdown)}
+            onClick={(event) => {
+              if (!showFilterDropdown) capturePeriodTrigger(event.currentTarget);
+              setShowFilterDropdown(!showFilterDropdown);
+            }}
             className="flex min-h-10 items-center space-x-2 rounded-xl border border-[#E6E2DC] bg-white px-4 py-2.5 text-sm font-medium text-[#4F4B45] hover:bg-[#F1EFEB] focus:outline-none focus:ring-2 focus:ring-primary dark:border-[#34312D] dark:bg-[#1C1B19] dark:text-[#D4CEC5] dark:hover:bg-[#292723]"
           >
             <CalendarIcon className="w-4 h-4 text-gray-500 dark:text-gray-400" />
@@ -667,15 +664,15 @@ export function Reports() {
                    tabIndex={-1}
                    aria-label={t('common.cancel')}
                    className="fixed inset-0 z-40 bg-black/5 md:bg-transparent"
-                   onClick={() => {
-                     setShowFilterDropdown(false);
-                     filterTriggerRef.current?.focus();
-                   }}
+                   onClick={closePeriodFilter}
                  />
                  <motion.div
+                   ref={periodDialogRef}
                    id="reports-period-menu"
                    role="dialog"
+                   aria-modal="true"
                    aria-label={t('reports.customRangeTitle')}
+                   tabIndex={-1}
                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
                    animate={{ opacity: 1, y: 0, scale: 1 }}
                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
@@ -1030,7 +1027,7 @@ export function Reports() {
                      </div>
                    ) : (
                      <div className="flex-1 w-full flex items-center justify-center pb-8 border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-3xl mt-4">
-                       <p className="text-gray-400 dark:text-gray-500 font-medium italic">{t('reports.noReports')}</p>
+                       <p className="text-gray-400 dark:text-gray-400 font-medium italic">{t('reports.noReports')}</p>
                      </div>
                    )}
                  </>
@@ -1076,7 +1073,7 @@ export function Reports() {
                      </div>
                    ) : (
                      <div className="flex-1 w-full flex items-center justify-center pb-8 border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-3xl mt-4">
-                       <p className="text-gray-400 dark:text-gray-500 font-medium italic">{t('reports.noReports')}</p>
+                       <p className="text-gray-400 dark:text-gray-400 font-medium italic">{t('reports.noReports')}</p>
                      </div>
                    )}
                  </>
@@ -1128,7 +1125,7 @@ export function Reports() {
                      </div>
                    ) : (
                      <div className="flex-1 w-full flex items-center justify-center pb-8 border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-3xl mt-4">
-                       <p className="text-gray-400 dark:text-gray-500 font-medium italic">{t('reports.noReports')}</p>
+                       <p className="text-gray-400 dark:text-gray-400 font-medium italic">{t('reports.noReports')}</p>
                      </div>
                    )}
                  </>
@@ -1341,7 +1338,7 @@ export function Reports() {
                     </>
                   ) : (
                     <div className="flex-1 w-full flex items-center justify-center pb-8 border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-3xl mt-4">
-                      <p className="text-gray-400 dark:text-gray-500 font-medium italic">{t('reports.noReports')}</p>
+                      <p className="text-gray-400 dark:text-gray-400 font-medium italic">{t('reports.noReports')}</p>
                     </div>
                   )}
                 </>
@@ -1392,7 +1389,7 @@ export function Reports() {
               </motion.div>
             ))}
            {categoryTotals.length === 0 && (
-              <motion.div variants={itemVariants} className="text-gray-400 dark:text-gray-500 italic text-sm col-span-1 lg:col-span-2 py-12 text-center border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-3xl">
+              <motion.div variants={itemVariants} className="text-gray-400 dark:text-gray-400 italic text-sm col-span-1 lg:col-span-2 py-12 text-center border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-3xl">
                 {t('reports.noReports')}
               </motion.div>
            )}

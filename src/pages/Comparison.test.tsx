@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { format, startOfMonth } from 'date-fns';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +15,7 @@ vi.mock('../contexts/LanguageContext', () => ({
         'reports.thisMonth': 'This Month',
         'reports.customRangeTitle': 'Custom Date Range',
         'reports.fromDate': 'From Date',
+        'reports.toDate': 'To Date',
         'reports.invalidDateRange': 'Invalid date range',
         'reports.pendingIncluded': 'Including {count} pending transaction(s).',
       };
@@ -76,5 +77,22 @@ describe('Comparison data states', () => {
 
     expect(await screen.findByText('Including 1 pending transaction(s).')).toBeInTheDocument();
     expect(screen.getAllByText('200 VND').length).toBeGreaterThan(0);
+  });
+
+  it('keeps keyboard focus inside the period dialog and restores the trigger', async () => {
+    render(<Comparison />);
+    const trigger = screen.getByRole('button', { name: 'This Month' });
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Custom Date Range' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Custom Date Range' }));
+
+    const lastInput = within(dialog).getByLabelText('To Date');
+    lastInput.focus();
+    fireEvent.keyDown(lastInput, { key: 'Tab' });
+    expect(within(dialog).getByRole('button', { name: 'This Month' })).toHaveFocus();
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Custom Date Range' })).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
   });
 });

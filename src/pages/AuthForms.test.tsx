@@ -1,17 +1,30 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../contexts/LanguageContext';
 import { ForgotPassword } from './ForgotPassword';
 import { Login } from './Login';
 import { Register } from './Register';
+
+const authMocks = vi.hoisted(() => ({
+  signInWithEmail: vi.fn(),
+  signInDemo: vi.fn(),
+  signUpWithEmail: vi.fn(),
+  sendPasswordReset: vi.fn(),
+}));
+
+vi.mock('../lib/supabase', () => authMocks);
 
 const renderAuthPage = (page: ReactNode) => render(
   <MemoryRouter>
     <LanguageProvider>{page}</LanguageProvider>
   </MemoryRouter>
 );
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 afterEach(cleanup);
 
@@ -31,5 +44,17 @@ describe('auth form accessibility', () => {
   it('associates the reset-request label with its input', () => {
     renderAuthPage(<ForgotPassword />);
     expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'email');
+  });
+
+  it('starts an isolated anonymous demo instead of creating an email account', async () => {
+    authMocks.signInDemo.mockRejectedValueOnce({ code: 'anonymous_provider_disabled', message: 'Anonymous sign-ins are disabled' });
+    renderAuthPage(<Login />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dùng thử tài khoản Demo' }));
+
+    await waitFor(() => expect(authMocks.signInDemo).toHaveBeenCalledTimes(1));
+    expect(authMocks.signInWithEmail).not.toHaveBeenCalled();
+    expect(authMocks.signUpWithEmail).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Chế độ demo chưa được bật trong Supabase.');
   });
 });

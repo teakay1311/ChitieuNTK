@@ -23,7 +23,7 @@ describe('accent foreground contrast', () => {
     expect(getReadableForeground('not-a-color')).toBe(getReadableForeground('#DF6247'));
   });
 
-  it('keeps accent text readable on both application canvases', () => {
+  it('keeps accent text readable on application canvases and selected surfaces', () => {
     const lightText = getReadableAccentText('#DF6247', 'light');
     const darkText = getReadableAccentText('#DF6247', 'dark');
     const contrast = (first: string, second: string) => {
@@ -32,7 +32,11 @@ describe('accent foreground contrast', () => {
       return (lighter + 0.05) / (darker + 0.05);
     };
 
-    expect(contrast(lightText, '#ffffff')).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(darkText, '#151412')).toBeGreaterThanOrEqual(4.5);
+    ['#ffffff', '#F7F6F3', '#F1EFEB'].forEach(background => {
+      expect(contrast(lightText, background)).toBeGreaterThanOrEqual(4.5);
+    });
+    ['#151412', '#1C1B19', '#292723'].forEach(background => {
+      expect(contrast(darkText, background)).toBeGreaterThanOrEqual(4.5);
+    });
   });
 });

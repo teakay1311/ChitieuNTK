@@ -4,14 +4,20 @@ import { Settings } from './Settings';
 import { commitExpenseImport } from '../lib/supabase';
 
 const contextState = vi.hoisted(() => ({
-  auth: { user: { id: 'user-1', email: 'user@example.com' }, logout: vi.fn() },
+  auth: { user: { id: 'user-1', email: 'user@example.com' as string | undefined }, logout: vi.fn() },
 }));
 
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => contextState.auth,
 }));
 vi.mock('../contexts/LanguageContext', () => ({
-  useLanguage: () => ({ t: (key: string) => key }),
+  useLanguage: () => ({
+    t: (key: string, values?: Record<string, string | number>) => {
+      if (key === 'settings.demoAccount') return 'Demo account';
+      if (key === 'settings.loggedInAs') return `Logged in as ${values?.email}`;
+      return key;
+    },
+  }),
 }));
 vi.mock('../contexts/ThemeContext', async importOriginal => {
   const original = await importOriginal<typeof import('../contexts/ThemeContext')>();
@@ -56,6 +62,7 @@ vi.mock('../lib/supabase', () => ({
 describe('Settings CSV import', () => {
   beforeEach(() => {
     localStorage.clear();
+    contextState.auth.user.email = 'user@example.com';
     vi.mocked(commitExpenseImport).mockResolvedValue({
       operationId: 'operation-1', insertedCount: 1, skippedCount: 0, alreadyCompleted: false,
     });
@@ -85,5 +92,12 @@ describe('Settings CSV import', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'settings.importConfirm' }));
     await waitFor(() => expect(commitExpenseImport).toHaveBeenCalledTimes(1));
     expect(vi.mocked(commitExpenseImport).mock.calls[0][4]).toBe('import_all');
+  });
+
+  it('labels an anonymous session as a demo account instead of showing undefined', () => {
+    contextState.auth.user.email = undefined;
+    render(<Settings />);
+
+    expect(screen.getByText('Logged in as Demo account')).toBeInTheDocument();
   });
 });

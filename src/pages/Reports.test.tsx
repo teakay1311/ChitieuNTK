@@ -107,4 +107,21 @@ describe('Reports data states', () => {
     fireEvent.click(openDraft);
     expect(screen.getByTestId('location')).toHaveTextContent('/?draft=draft-1#offline-drafts');
   });
+
+  it('keeps keyboard focus inside the period dialog and restores the trigger', async () => {
+    renderReports();
+    const trigger = screen.getByRole('button', { name: 'This Month' });
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Custom Date Range' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Custom Date Range' }));
+
+    const lastInput = within(dialog).getByLabelText('To Date');
+    lastInput.focus();
+    fireEvent.keyDown(lastInput, { key: 'Tab' });
+    expect(within(dialog).getByRole('button', { name: 'This Month' })).toHaveFocus();
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Custom Date Range' })).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
 });

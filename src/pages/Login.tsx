@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { signInWithEmail, signUpWithEmail } from '../lib/supabase';
+import { signInDemo, signInWithEmail } from '../lib/supabase';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { useLanguage } from '../contexts/LanguageContext';
 
@@ -27,6 +27,10 @@ export function Login() {
       return t('auth.invalidCredentials') || 'Invalid email or password.';
     }
 
+    if (code === 'anonymous_provider_disabled') {
+      return t('auth.demoUnavailable');
+    }
+
     if (message.includes('vite_supabase') || message.includes('environment variables') || message.includes('api key') || message.includes('invalid jwt') || message.includes('jwt')) {
       return t('auth.invalidApiKey');
     }
@@ -38,32 +42,12 @@ export function Login() {
     setLoading(true);
     setError('');
     setSearchParams({});
-    const testEmail = 'demo@example.com';
-    const testPass = '123456';
-    
+
     try {
-      await signInWithEmail(testEmail, testPass);
+      await signInDemo();
       navigate(returnPath, { replace: true });
     } catch (err: any) {
-      if (err.code === 'invalid_credentials' || err.message?.toLowerCase().includes('invalid')) {
-        try {
-          const result = await signUpWithEmail(testEmail, testPass);
-          const identities = result.user?.identities;
-          if (Array.isArray(identities) && identities.length === 0) {
-            setError(t('auth.emailInUse') || 'Email already in use.');
-            return;
-          }
-          if (result.session) {
-            navigate(returnPath, { replace: true });
-          } else {
-            setError(t('auth.demoConfirmationRequired'));
-          }
-        } catch (createErr: any) {
-          setError(getLoginErrorMessage(createErr) || t('auth.testCreateError') || 'Cannot create test account.');
-        }
-      } else {
-        setError(getLoginErrorMessage(err));
-      }
+      setError(getLoginErrorMessage(err));
     } finally {
       setLoading(false);
     }

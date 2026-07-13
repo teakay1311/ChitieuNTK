@@ -36,7 +36,7 @@ const mixHex = (color: string, target: '#000000' | '#ffffff', amount: number) =>
 
 export function getReadableAccentText(color: string, theme: 'light' | 'dark') {
   const normalized = normalizeAccentColor(color);
-  const background = theme === 'dark' ? '#151412' : '#ffffff';
+  const background = theme === 'dark' ? '#292723' : '#F1EFEB';
   if (getContrastRatio(normalized, background) >= 4.5) return normalized;
 
   const target = theme === 'dark' ? '#ffffff' : '#000000';

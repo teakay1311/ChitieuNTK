@@ -761,8 +761,8 @@ export function Settings() {
                 aria-pressed={insightsEnabled}
               >
                 <span className={cn(
-                  "absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all",
-                  insightsEnabled ? "left-7" : "left-1"
+                  "absolute left-1 top-1 h-6 w-6 rounded-full bg-white shadow transition-transform",
+                  insightsEnabled && "translate-x-6"
                 )} />
               </button>
             </div>
@@ -967,7 +967,7 @@ export function Settings() {
              );
            })}
            {categories.length === 0 && (
-             <div className="col-span-full py-12 text-center text-gray-400 dark:text-gray-600 font-bold italic border-2 border-dashed border-gray-50 dark:border-gray-900 rounded-3xl">{t('settings.noCategories')}</div>
+             <div className="col-span-full py-12 text-center text-gray-400 dark:text-gray-400 font-bold italic border-2 border-dashed border-gray-50 dark:border-gray-900 rounded-3xl">{t('settings.noCategories')}</div>
            )}
          </div>
       </div>
@@ -1230,7 +1230,7 @@ export function Settings() {
       )}
 
       <div className="p-8 flex flex-col items-center">
-          <p className="text-sm font-bold text-gray-400 dark:text-gray-300 mb-4">{t('settings.loggedInAs', { email: user?.email })}</p>
+          <p className="text-sm font-bold text-gray-400 dark:text-gray-300 mb-4">{t('settings.loggedInAs', { email: user?.email || t('settings.demoAccount') })}</p>
           <button 
              onClick={logout}
              className="px-8 py-3 font-black text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 rounded-2xl transition-all"

@@ -391,7 +391,7 @@ export function AppLayout() {
         <div className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
           <button type="button" onClick={(event) => openSearch(event.currentTarget)} aria-label={t('globalTools.searchShortcut')} className={utilityButtonClass}>
             <Search className="size-4 shrink-0" />
-            {!isCollapsed && <><span className="flex-1 text-left">{t('globalTools.search')}</span><kbd className="text-[10px] text-[#AAA39A]">⌘K</kbd></>}
+            {!isCollapsed && <><span className="flex-1 text-left">{t('globalTools.search')}</span><kbd className="text-[10px] text-[#777168] dark:text-[#B8B2A9]">⌘K</kbd></>}
           </button>
           <button type="button" onClick={(event) => openAlerts(event.currentTarget)} aria-label={t('globalTools.alerts')} className={utilityButtonClass}>
             <span className="relative">
@@ -481,7 +481,7 @@ export function AppLayout() {
                   placeholder={t('globalTools.searchHint')}
                   aria-controls="global-search-results"
                   aria-activedescendant={combinedSearchItems[selectedResult] ? `global-search-result-${selectedResult}` : undefined}
-                  className="min-h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-[#AAA39A]"
+                  className="min-h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-[#777168] dark:placeholder:text-[#B8B2A9]"
                 />
                 <button type="button" onClick={closeSearch} aria-label={t('globalTools.close')} className="flex size-10 items-center justify-center rounded-xl text-[#777168] hover:bg-[#F1EFEB] dark:text-[#B8B2A9] dark:hover:bg-[#292723]">
                   <X className="size-4" />

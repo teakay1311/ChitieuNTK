@@ -1116,7 +1116,7 @@ export function Dashboard() {
                  value={amountStr}
                  onChange={(e) => setAmountStr(e.target.value)}
                  onPaste={handleQuickEntryPaste}
-                 className="block w-full rounded-xl border border-[#E6E2DC] bg-white px-4 py-3.5 text-2xl font-semibold tabular-nums text-[#1F1E1B] outline-none placeholder:text-[#AAA39A] focus:border-primary focus:ring-2 focus:ring-primary/20 dark:border-[#34312D] dark:bg-[#151412] dark:text-white"
+                 className="block w-full rounded-xl border border-[#E6E2DC] bg-white px-4 py-3.5 text-2xl font-semibold tabular-nums text-[#1F1E1B] outline-none placeholder:text-[#777168] focus:border-primary focus:ring-2 focus:ring-primary/20 dark:border-[#34312D] dark:bg-[#151412] dark:text-white dark:placeholder:text-[#B8B2A9]"
                />
                {amountStr && currentAmount > 0 && (
                  <p className="mt-2 px-1 text-xs font-medium text-primary">
@@ -1204,7 +1204,7 @@ export function Dashboard() {
                    value={note}
                    onChange={(e) => handleNoteChange(e.target.value)}
                    onPaste={handleQuickEntryPaste}
-                   className="block w-full resize-none px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none placeholder-gray-300 dark:placeholder-gray-700 transition-all text-base sm:text-sm"
+                   className="block w-full resize-none px-4 py-3 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl focus:ring-2 focus:ring-primary outline-none placeholder-gray-300 dark:placeholder-gray-400 transition-all text-base sm:text-sm"
                    maxLength={100}
                  />
                  {noteCategorySuggestion && (

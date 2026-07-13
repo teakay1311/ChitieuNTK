@@ -1,14 +1,42 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#F7F6F3" />
     <link rel="icon" href="/app-icon.svg" type="image/svg+xml" />
     <title>Chi Tiêu NTK</title>
+    <script>
+      try {
+        const savedLanguage = localStorage.getItem('app_lang');
+        if (savedLanguage === 'vi' || savedLanguage === 'en') document.documentElement.lang = savedLanguage;
+        const savedTheme = localStorage.getItem('vite-ui-theme');
+        const systemIsDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+        const useDark = savedTheme === 'dark' || ((savedTheme === 'system' || !savedTheme) && systemIsDark);
+        document.documentElement.classList.toggle('dark', Boolean(useDark));
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', useDark ? '#151412' : '#F7F6F3');
+      } catch {}
+    </script>
+    <style>
+      #app-loading-shell { min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#F7F6F3;color:#1F1E1B;font:500 14px Inter,system-ui,sans-serif }
+      #app-loading-en { display:none }
+      html[lang="en"] #app-loading-vi { display:none }
+      html[lang="en"] #app-loading-en { display:inline }
+      html.dark #app-loading-shell { background:#151412;color:#F4F1EC }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div
+        id="app-loading-shell"
+        role="status"
+        aria-live="polite"
+      >
+        <img src="/app-icon.svg" alt="" width="48" height="48" style="border-radius:12px" />
+        <span id="app-loading-vi">Đang tải ứng dụng…</span>
+        <span id="app-loading-en">Loading application…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
