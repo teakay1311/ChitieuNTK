@@ -9,6 +9,7 @@ import {
   enqueueOfflineDrafts,
   getOfflineExpenseDiscards,
   getOfflineDrafts,
+  isNetworkLikeError,
   removeOfflineDrafts,
   syncOfflineDrafts,
   updateOfflineDraft,
@@ -87,5 +88,11 @@ describe('offline expense queue', () => {
     syncOfflineExpenseDraft.mockResolvedValue('cancelled');
 
     await expect(syncOfflineDrafts(USER_ID)).resolves.toMatchObject({ synced: 0, failed: 0, remaining: [] });
+  });
+
+  it('does not treat navigator.onLine as proof that an unrelated error is a network failure', () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    expect(isNetworkLikeError(new Error('permission denied'))).toBe(false);
+    expect(isNetworkLikeError(new TypeError('Failed to fetch'))).toBe(true);
   });
 });

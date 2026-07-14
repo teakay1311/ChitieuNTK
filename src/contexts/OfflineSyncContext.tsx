@@ -34,7 +34,6 @@ type OfflineSyncContextValue = {
 const OfflineSyncContext = createContext<OfflineSyncContextValue | undefined>(undefined);
 
 const getInitialStatus = (draftCount: number): SyncStatus => {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
   return draftCount > 0 ? 'queued' : 'synced';
 };
 
@@ -50,7 +49,6 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     setDrafts(next);
     if (!syncingRef.current) {
       setStatus(current => {
-        if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
         if (next.length === 0) return 'synced';
         return next.some(draft => draft.lastError) && current === 'error' ? 'error' : 'queued';
       });
@@ -59,11 +57,6 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
 
   const syncNow = useCallback(async (ids?: string[]) => {
     if (!user || syncingRef.current) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setStatus('offline');
-      refreshDrafts();
-      return;
-    }
 
     syncingRef.current = true;
     setIsSyncing(true);
@@ -110,9 +103,7 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     const next = enqueueOfflineDrafts(user.id, newDrafts);
     setDrafts(next);
     setStatus(getInitialStatus(next.length));
-    if (typeof navigator === 'undefined' || navigator.onLine) {
-      void syncNow(newDrafts.map(draft => draft.id));
-    }
+    void syncNow(newDrafts.map(draft => draft.id));
   }, [syncNow, user]);
 
   const waitForIdle = useCallback(async () => {
@@ -127,13 +118,11 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     const next = removeOfflineDrafts(user.id, [id]);
     setDrafts(next);
     setStatus(getInitialStatus(next.length));
-    if (typeof navigator !== 'undefined' && navigator.onLine) {
-      try {
-        await discardOfflineExpenseDraft(user.id, id);
-        removeOfflineExpenseDiscards(user.id, [id]);
-      } catch (error) {
-        console.error('Failed to discard offline draft:', error);
-      }
+    try {
+      await discardOfflineExpenseDraft(user.id, id);
+      removeOfflineExpenseDiscards(user.id, [id]);
+    } catch (error) {
+      console.error('Failed to discard offline draft:', error);
     }
   }, [user]);
 
@@ -160,17 +149,14 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     const handleOnline = () => void syncNow();
-    const handleOffline = () => setStatus('offline');
     window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
     return () => {
       window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
     };
   }, [syncNow]);
 
   useEffect(() => {
-    if (!user || typeof navigator === 'undefined' || !navigator.onLine || syncingRef.current) return;
+    if (!user || syncingRef.current) return;
     const readyDraftIds = drafts.filter(draft => !draft.lastError).map(draft => draft.id);
     if (readyDraftIds.length > 0 || getOfflineExpenseDiscards(user.id).length > 0) void syncNow(readyDraftIds);
   }, [drafts, syncNow, user]);

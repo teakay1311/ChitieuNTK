@@ -28,4 +28,11 @@ describe('Supabase import schema', () => {
     expect(body).toContain('least(greatest(coalesce(p_limit, 20), 1), 50)');
     expect(schema).toContain('grant execute on function public.search_expenses(text, numeric, integer, integer) to authenticated');
   });
+
+  it('rejects category merge targets owned by another account', () => {
+    const body = functionBody('enforce_category_merge_owner');
+    expect(body).toContain('target.id = new.merged_into_category_id');
+    expect(body).toContain('target.user_id = new.user_id');
+    expect(schema).toContain('before insert or update of merged_into_category_id, user_id');
+  });
 });

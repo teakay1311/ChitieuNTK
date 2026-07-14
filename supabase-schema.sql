@@ -48,6 +48,42 @@ alter table public.categories
   add column if not exists archived_at timestamptz,
   add column if not exists merged_into_category_id uuid references public.categories(id) on delete set null;
 
+-- A category may only point to a merge target owned by the same account. The
+-- existing foreign key still handles target deletion by clearing the pointer.
+update public.categories as source
+set merged_into_category_id = null
+from public.categories as target
+where source.merged_into_category_id = target.id
+  and source.user_id <> target.user_id;
+
+create or replace function public.enforce_category_merge_owner()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if new.merged_into_category_id is not null and not exists (
+    select 1
+    from public.categories as target
+    where target.id = new.merged_into_category_id
+      and target.user_id = new.user_id
+  ) then
+    raise exception 'CATEGORY_MERGE_TARGET_OWNER_MISMATCH';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists categories_enforce_merge_owner on public.categories;
+create trigger categories_enforce_merge_owner
+  before insert or update of merged_into_category_id, user_id
+  on public.categories
+  for each row execute function public.enforce_category_merge_owner();
+
+revoke all on function public.enforce_category_merge_owner() from public, anon, authenticated;
+
 create table if not exists public.expense_imports (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,

@@ -80,8 +80,10 @@ vi.mock('../lib/supabase', () => ({
 
 describe('Dashboard expense editor', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     localStorage.clear();
     contexts.offline.drafts = [];
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
     vi.mocked(createExpense).mockImplementation(async (_userId, data, id) => ({
       ...expense,
       ...data,
@@ -121,6 +123,16 @@ describe('Dashboard expense editor', () => {
 
     await waitFor(() => expect(createExpense).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByLabelText('dashboard.syncSaving')).not.toBeInTheDocument());
+  });
+
+  it('still attempts to save when navigator.onLine is a false negative', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    fireEvent.change(await screen.findByLabelText('dashboard.amountLabel'), { target: { value: '75000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'dashboard.saveTransaction' }));
+
+    await waitFor(() => expect(createExpense).toHaveBeenCalledTimes(1));
+    expect(contexts.offline.queueDrafts).not.toHaveBeenCalled();
   });
 
   it('links a persisted offline draft into monthly totals without exposing server edit actions', async () => {

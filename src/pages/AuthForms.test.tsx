@@ -57,4 +57,34 @@ describe('auth form accessibility', () => {
     expect(authMocks.signUpWithEmail).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('Chế độ demo chưa được bật trong Supabase.');
   });
+
+  it('does not reveal an existing email through the obfuscated signup response', async () => {
+    authMocks.signUpWithEmail.mockResolvedValueOnce({
+      user: { identities: [] },
+      session: null,
+    });
+    renderAuthPage(<Register />);
+
+    fireEvent.change(screen.getByLabelText('Địa chỉ Email'), { target: { value: 'existing@example.com' } });
+    fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Tài khoản đã được tạo. Vui lòng kiểm tra email');
+    expect(screen.queryByText('Email này đã được sử dụng.')).not.toBeInTheDocument();
+  });
+
+  it('does not reveal an existing email through an explicit duplicate error', async () => {
+    authMocks.signUpWithEmail.mockRejectedValueOnce({
+      code: 'user_already_exists',
+      message: 'User already registered',
+    });
+    renderAuthPage(<Register />);
+
+    fireEvent.change(screen.getByLabelText('Địa chỉ Email'), { target: { value: 'existing@example.com' } });
+    fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Tài khoản đã được tạo. Vui lòng kiểm tra email');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

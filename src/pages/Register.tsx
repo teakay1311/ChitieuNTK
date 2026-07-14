@@ -16,11 +16,6 @@ export function Register() {
 
   const getRegisterErrorMessage = (err: any) => {
     const message = String(err?.message || '').toLowerCase();
-    const code = String(err?.code || '').toLowerCase();
-
-    if (code === 'user_already_exists' || message.includes('already registered') || message.includes('already exists')) {
-      return t('auth.emailInUse') || 'Email already in use.';
-    }
 
     if (message.includes('signup') && (message.includes('disabled') || message.includes('not allowed'))) {
       return t('auth.signupDisabled');
@@ -37,9 +32,17 @@ export function Register() {
     return err?.message || t('auth.error') || 'An error occurred.';
   };
 
-  const isDuplicateSignup = (data: Awaited<ReturnType<typeof signUpWithEmail>>) => {
-    const identities = data.user?.identities;
-    return Array.isArray(identities) && identities.length === 0;
+  const isDuplicateSignupError = (err: any) => {
+    const message = String(err?.message || '').toLowerCase();
+    const code = String(err?.code || '').toLowerCase();
+    return code === 'user_already_exists'
+      || message.includes('already registered')
+      || message.includes('already exists');
+  };
+
+  const showGenericConfirmation = () => {
+    setMessage(t('auth.confirmEmailMessage'));
+    setPassword('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -56,20 +59,19 @@ export function Register() {
 
     try {
       const result = await signUpWithEmail(email.trim(), password);
-      if (isDuplicateSignup(result)) {
-        setError(t('auth.emailInUse') || 'Email already in use.');
-        return;
-      }
 
       if (result.session) {
         navigate('/');
         return;
       }
 
-      setMessage(t('auth.confirmEmailMessage'));
-      setPassword('');
+      showGenericConfirmation();
     } catch (err: any) {
-      setError(getRegisterErrorMessage(err));
+      if (isDuplicateSignupError(err)) {
+        showGenericConfirmation();
+      } else {
+        setError(getRegisterErrorMessage(err));
+      }
     } finally {
       setLoading(false);
     }

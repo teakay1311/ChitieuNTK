@@ -242,7 +242,7 @@ export function Settings() {
         };
       });
       
-      const csv = Papa.unparse(data);
+      const csv = Papa.unparse(data, { escapeFormulae: true });
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');

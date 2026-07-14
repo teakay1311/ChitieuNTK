@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Settings } from './Settings';
-import { commitExpenseImport } from '../lib/supabase';
+import Papa from 'papaparse';
+import { commitExpenseImport, fetchExpenses } from '../lib/supabase';
 
 const contextState = vi.hoisted(() => ({
   auth: { user: { id: 'user-1', email: 'user@example.com' as string | undefined }, logout: vi.fn() },
@@ -99,5 +100,23 @@ describe('Settings CSV import', () => {
     render(<Settings />);
 
     expect(screen.getByText('Logged in as Demo account')).toBeInTheDocument();
+  });
+
+  it('escapes spreadsheet formulas when exporting CSV', async () => {
+    const downloadClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    vi.mocked(fetchExpenses).mockResolvedValueOnce([{
+      id: 'expense-1', userId: 'user-1', amount: 50000, categoryId: 'category-1',
+      date: '2026-07-01', timestamp: 1, note: '=HYPERLINK("https://example.invalid")',
+      createdAt: '2026-07-01T00:00:00Z', updatedAt: '2026-07-01T00:00:00Z', deletedAt: null,
+    }]);
+    render(<Settings />);
+    fireEvent.click(screen.getByRole('button', { name: 'settings.data' }));
+    fireEvent.click(screen.getByRole('button', { name: 'settings.exportCSV' }));
+
+    await waitFor(() => expect(Papa.unparse).toHaveBeenCalledWith(
+      expect.any(Array),
+      { escapeFormulae: true },
+    ));
+    downloadClick.mockRestore();
   });
 });

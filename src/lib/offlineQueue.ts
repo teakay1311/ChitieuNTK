@@ -163,7 +163,6 @@ export function replaceOfflineDraftCategory(userId: string, sourceCategoryId: st
 }
 
 export function isNetworkLikeError(error: unknown) {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
   const message = error instanceof Error ? error.message : String(error);
   return /failed to fetch|network|fetch|timeout|timed out|offline/i.test(message);
 }

@@ -526,11 +526,6 @@ export function Dashboard() {
     setMutationStatus('saving');
     applyOptimisticExpenses([optimisticExpense]);
 
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      queueOfflineExpenses([optimisticExpense], t('undo.addedExpense'));
-      return;
-    }
-
     try {
       const savedExpense = await createExpense(user.id, {
         amount: optimisticExpense.amount,
@@ -690,12 +685,6 @@ export function Dashboard() {
     setQueuedExpenses([]);
     setMutationStatus('saving');
     applyOptimisticExpenses(itemsToSave);
-
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      queueOfflineExpenses(itemsToSave, t('undo.addedBatch', { count: itemsToSave.length }));
-      setBatchSaving(false);
-      return;
-    }
 
     try {
       const savedExpenses = await createExpenses(user.id, itemsToSave.map(item => ({
@@ -1029,7 +1018,7 @@ export function Dashboard() {
             <button
               type="button"
               onClick={() => void syncNow()}
-              disabled={offlineSyncing || (typeof navigator !== 'undefined' && !navigator.onLine)}
+              disabled={offlineSyncing}
               className="rounded-2xl bg-primary px-5 py-3 text-xs font-black uppercase tracking-widest text-primary-foreground disabled:opacity-50"
             >
               {offlineSyncing ? t('dashboard.offlineSyncing') : t('dashboard.offlineSyncNow')}
