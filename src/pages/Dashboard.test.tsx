@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dashboard } from './Dashboard';
-import { createExpense, createExpenses } from '../lib/supabase';
+import { createCategory, createExpense, createExpenses } from '../lib/supabase';
 
 const expense = {
   id: 'expense-1',
@@ -82,6 +82,7 @@ describe('Dashboard expense editor', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
     contexts.offline.drafts = [];
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
     vi.mocked(createExpense).mockImplementation(async (_userId, data, id) => ({
@@ -116,8 +117,59 @@ describe('Dashboard expense editor', () => {
     expect(await screen.findByLabelText('dashboard.categoryLabel')).toHaveValue('category-2');
   });
 
+  it('falls back when a restored category is no longer selectable', async () => {
+    sessionStorage.setItem('chi-tieu-ntk-tab-state-v1:user-1:dashboard', JSON.stringify({ selectedCategory: 'removed-category' }));
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+
+    expect(await screen.findByLabelText('dashboard.categoryLabel')).toHaveValue('category-2');
+  });
+
+  it('provides touch-friendly save and cancel controls for quick category creation', async () => {
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'dashboard.newCategory' }));
+
+    const input = screen.getByLabelText('dashboard.categoryName');
+    expect(input).toHaveClass('min-h-12', 'text-base');
+    expect(screen.getByRole('button', { name: 'settings.saveCategory' })).toHaveClass('size-12');
+    expect(screen.getByRole('button', { name: 'common.cancel' })).toHaveClass('size-12');
+
+    fireEvent.change(input, { target: { value: 'Danh mục mới' } });
+    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+    expect(screen.queryByLabelText('dashboard.categoryName')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'dashboard.newCategory' }));
+    fireEvent.change(screen.getByLabelText('dashboard.categoryName'), { target: { value: 'Danh mục khác' } });
+    fireEvent.keyDown(screen.getByLabelText('dashboard.categoryName'), { key: 'Escape' });
+    expect(screen.queryByLabelText('dashboard.categoryName')).not.toBeInTheDocument();
+  });
+
+  it('keeps the category name available when creation fails', async () => {
+    vi.mocked(createCategory).mockRejectedValueOnce(new Error('network'));
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'dashboard.newCategory' }));
+    fireEvent.change(screen.getByLabelText('dashboard.categoryName'), { target: { value: 'Chưa lưu' } });
+    fireEvent.click(screen.getByRole('button', { name: 'settings.saveCategory' }));
+
+    await waitFor(() => expect(createCategory).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText('dashboard.categoryName')).toHaveValue('Chưa lưu');
+  });
+
+  it('restores an unfinished quick entry after the page remounts', async () => {
+    const firstRender = render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    fireEvent.change(await screen.findByLabelText('dashboard.amountLabel'), { target: { value: '125k' } });
+    fireEvent.change(screen.getByLabelText('dashboard.noteLabel'), { target: { value: 'Cà phê với khách' } });
+
+    await waitFor(() => expect(sessionStorage.getItem('chi-tieu-ntk-tab-state-v1:user-1:dashboard')).toContain('125k'));
+    firstRender.unmount();
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+
+    expect(await screen.findByLabelText('dashboard.amountLabel')).toHaveValue('125k');
+    expect(screen.getByLabelText('dashboard.noteLabel')).toHaveValue('Cà phê với khách');
+  });
+
   it('replaces the optimistic pending row with the saved expense immediately', async () => {
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    expect(await screen.findByRole('status')).toHaveTextContent('dashboard.syncSynced');
     fireEvent.change(await screen.findByLabelText('dashboard.amountLabel'), { target: { value: '75000' } });
     fireEvent.click(screen.getByRole('button', { name: 'dashboard.saveTransaction' }));
 

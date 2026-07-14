@@ -34,6 +34,7 @@ const translations: Record<Language, Translation> = {
       switchLanguage: 'Đổi ngôn ngữ',
       switchTheme: 'Đổi giao diện sáng tối',
       skipToContent: 'Chuyển đến nội dung chính',
+      primaryNavigation: 'Điều hướng chính',
     },
     globalTools: {
       search: 'Tìm kiếm toàn cục',
@@ -415,6 +416,7 @@ const translations: Record<Language, Translation> = {
       switchLanguage: 'Switch language',
       switchTheme: 'Toggle light and dark theme',
       skipToContent: 'Skip to main content',
+      primaryNavigation: 'Primary navigation',
     },
     globalTools: {
       search: 'Global search',

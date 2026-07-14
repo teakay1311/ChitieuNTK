@@ -50,6 +50,7 @@ vi.mock('recharts', () => ({
 
 describe('Comparison data states', () => {
   beforeEach(() => {
+    sessionStorage.clear();
     state.current = [];
     state.previous = [];
     state.drafts = [];
@@ -68,6 +69,7 @@ describe('Comparison data states', () => {
     fireEvent.change(screen.getByLabelText('From Date'), { target: { value: '2099-12-31' } });
 
     expect(screen.getAllByText('Invalid date range').length).toBeGreaterThan(0);
+    expect(screen.getByLabelText('From Date')).toHaveAttribute('aria-describedby', 'comparison-date-range-error');
     expect(screen.queryByText('123 VND')).not.toBeInTheDocument();
   });
 
@@ -77,6 +79,23 @@ describe('Comparison data states', () => {
 
     expect(await screen.findByText('Including 1 pending transaction(s).')).toBeInTheDocument();
     expect(screen.getAllByText('200 VND').length).toBeGreaterThan(0);
+  });
+
+  it('restores comparison filters after remounting', async () => {
+    const firstRender = render(<Comparison />);
+    fireEvent.change(screen.getByLabelText('common.search'), { target: { value: 'xăng xe' } });
+    await waitFor(() => expect(sessionStorage.getItem('chi-tieu-ntk-tab-state-v1:user-1:comparison')).toContain('xăng xe'));
+
+    firstRender.unmount();
+    render(<Comparison />);
+
+    expect(screen.getByLabelText('common.search')).toHaveValue('xăng xe');
+  });
+
+  it('keeps the mobile filter sheet within the visual viewport', () => {
+    render(<Comparison />);
+    fireEvent.click(screen.getByRole('button', { name: /^reports\.filters/ }));
+    expect(screen.getByRole('dialog', { name: 'reports.filters' })).toHaveClass('max-h-full', 'overflow-y-auto');
   });
 
   it('keeps keyboard focus inside the period dialog and restores the trigger', async () => {

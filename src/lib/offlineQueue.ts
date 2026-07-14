@@ -192,7 +192,10 @@ export function replaceOfflineDraftCategory(userId: string, sourceCategoryId: st
 }
 
 export function isNetworkLikeError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
+  const details = isRecord(error)
+    ? [error.message, error.details, error.hint].filter(value => typeof value === 'string').join(' ')
+    : String(error);
+  const message = error instanceof Error ? `${error.message} ${details}` : details;
   return /failed to fetch|network|fetch|timeout|timed out|offline/i.test(message);
 }
 

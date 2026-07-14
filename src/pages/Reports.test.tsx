@@ -63,6 +63,7 @@ const renderReports = () => render(<MemoryRouter><Reports /><LocationProbe /></M
 
 describe('Reports data states', () => {
   beforeEach(() => {
+    sessionStorage.clear();
     state.expenses = [];
     state.drafts = [];
     Object.defineProperty(window, 'matchMedia', {
@@ -82,7 +83,33 @@ describe('Reports data states', () => {
     fireEvent.change(screen.getByLabelText('From Date'), { target: { value: '2099-12-31' } });
 
     expect(screen.getAllByText('Invalid date range').length).toBeGreaterThan(0);
+    expect(screen.getByLabelText('From Date')).toHaveAttribute('aria-describedby', 'reports-date-range-error');
     expect(screen.queryByText('Old range expense')).not.toBeInTheDocument();
+  });
+
+  it('announces the selected chart view', () => {
+    renderReports();
+    expect(screen.getByRole('button', { name: 'reports.table' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'reports.barChart' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('keeps the mobile filter sheet within the visual viewport', () => {
+    renderReports();
+    fireEvent.click(screen.getByRole('button', { name: /^reports\.filters/ }));
+    expect(screen.getByRole('dialog', { name: 'reports.filters' })).toHaveClass('max-h-full', 'overflow-y-auto');
+  });
+
+  it('restores report filters and the selected chart after remounting', async () => {
+    const firstRender = renderReports();
+    fireEvent.change(screen.getByLabelText('common.search'), { target: { value: 'cafe' } });
+    fireEvent.click(screen.getByRole('button', { name: 'reports.barChart' }));
+    await waitFor(() => expect(sessionStorage.getItem('chi-tieu-ntk-tab-state-v1:user-1:reports')).toContain('cafe'));
+
+    firstRender.unmount();
+    renderReports();
+
+    expect(screen.getByLabelText('common.search')).toHaveValue('cafe');
+    expect(screen.getByRole('button', { name: 'reports.barChart' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('renders one desktop table with at most 50 expenses per page', async () => {

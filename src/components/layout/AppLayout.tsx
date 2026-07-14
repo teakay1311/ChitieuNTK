@@ -188,13 +188,6 @@ export function AppLayout() {
     if (!searchOpen || combinedSearchItems.length === 0) return;
     document.getElementById(`global-search-result-${selectedResult}`)?.scrollIntoView({ block: 'nearest' });
   }, [combinedSearchItems.length, searchOpen, selectedResult]);
-  React.useEffect(() => {
-    if (!searchOpen && !alertsOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = previous; };
-  }, [alertsOpen, searchOpen]);
-
   const openSearch = (trigger?: HTMLElement | null) => {
     const restoreTarget = trigger || (alertsOpen ? lastToolTriggerRef.current : null);
     if (trigger) lastToolTriggerRef.current = trigger;
@@ -359,9 +352,10 @@ export function AppLayout() {
             <Link
               key={item.path}
               to={item.path}
+              aria-current={isActive ? 'page' : undefined}
               className={cn(
                 'flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium',
-                isActive ? 'bg-[#F1EFEB] text-primary dark:bg-[#292723]' : 'text-[#777168] dark:text-[#B8B2A9]'
+                isActive ? 'bg-[#F1EFEB] text-primary dark:bg-[#292723]' : 'text-[#6F6B64] dark:text-[#B8B2A9]'
               )}
             >
               <item.icon className="size-5" strokeWidth={isActive ? 2.25 : 1.75} />
@@ -382,16 +376,16 @@ export function AppLayout() {
             type="button"
             onClick={toggleSidebar}
             aria-label={isCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
-            className="absolute -right-3 top-7 flex size-6 items-center justify-center rounded-full border border-[#E6E2DC] bg-white text-[#777168] shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] dark:text-[#B8B2A9]"
+            className="absolute -right-3 top-7 flex size-6 items-center justify-center rounded-full border border-[#E6E2DC] bg-white text-[#6F6B64] shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] dark:text-[#B8B2A9]"
           >
             {isCollapsed ? <ChevronRight className="size-3.5" /> : <ChevronLeft className="size-3.5" />}
           </button>
         </div>
 
-        <div className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
+        <nav aria-label={t('nav.primaryNavigation')} className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
           <button type="button" onClick={(event) => openSearch(event.currentTarget)} aria-label={t('globalTools.searchShortcut')} className={utilityButtonClass}>
             <Search className="size-4 shrink-0" />
-            {!isCollapsed && <><span className="flex-1 text-left">{t('globalTools.search')}</span><kbd className="text-[10px] text-[#777168] dark:text-[#B8B2A9]">⌘K</kbd></>}
+            {!isCollapsed && <><span className="flex-1 text-left">{t('globalTools.search')}</span><kbd className="text-[10px] text-[#6F6B64] dark:text-[#B8B2A9]">⌘K</kbd></>}
           </button>
           <button type="button" onClick={(event) => openAlerts(event.currentTarget)} aria-label={t('globalTools.alerts')} className={utilityButtonClass}>
             <span className="relative">
@@ -411,7 +405,7 @@ export function AppLayout() {
                 isCollapsed ? 'justify-center px-3' : 'gap-3 px-3',
                 isActive
                   ? 'bg-[#ECE9E4] text-[#1F1E1B] dark:bg-[#292723] dark:text-white'
-                  : 'text-[#777168] hover:bg-[#F1EFEB] hover:text-[#1F1E1B] dark:text-[#B8B2A9] dark:hover:bg-[#292723] dark:hover:text-white'
+                  : 'text-[#6F6B64] hover:bg-[#F1EFEB] hover:text-[#1F1E1B] dark:text-[#B8B2A9] dark:hover:bg-[#292723] dark:hover:text-white'
               )}
             >
               {({ isActive }) => (
@@ -422,7 +416,7 @@ export function AppLayout() {
               )}
             </NavLink>
           ))}
-        </div>
+        </nav>
 
         <div className="space-y-1 border-t border-[#E6E2DC] p-3 dark:border-[#34312D]">
           <button type="button" onClick={toggleLanguage} aria-label={t('nav.switchLanguage')} className={utilityButtonClass}>
@@ -437,7 +431,7 @@ export function AppLayout() {
             {actualTheme === 'dark' ? <Sun className="size-4 shrink-0" /> : <Moon className="size-4 shrink-0" />}
             {!isCollapsed && <span>{actualTheme === 'dark' ? t('settings.light') : t('settings.dark')}</span>}
           </button>
-          <button type="button" onClick={logout} aria-label={t('nav.logout')} className={cn(utilityButtonClass, 'text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/20')}>
+          <button type="button" onClick={logout} aria-label={t('nav.logout')} className={cn(utilityButtonClass, 'text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/20')}>
             <LogOut className="size-4 shrink-0" />
             {!isCollapsed && <span>{t('nav.logout')}</span>}
           </button>
@@ -470,7 +464,7 @@ export function AppLayout() {
               className="relative flex max-h-[min(42rem,calc(100dvh-2rem))] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E6E2DC] bg-white shadow-xl dark:border-[#34312D] dark:bg-[#1C1B19]"
             >
               <div className="flex items-center gap-3 border-b border-[#E6E2DC] px-4 dark:border-[#34312D]">
-                <Search className="size-5 shrink-0 text-[#777168] dark:text-[#B8B2A9]" />
+                <Search className="size-5 shrink-0 text-[#6F6B64] dark:text-[#B8B2A9]" />
                 <label id="global-search-title" htmlFor="global-search-input" className="sr-only">{t('globalTools.search')}</label>
                 <input
                   id="global-search-input"
@@ -481,24 +475,24 @@ export function AppLayout() {
                   placeholder={t('globalTools.searchHint')}
                   aria-controls="global-search-results"
                   aria-activedescendant={combinedSearchItems[selectedResult] ? `global-search-result-${selectedResult}` : undefined}
-                  className="min-h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-[#777168] dark:placeholder:text-[#B8B2A9]"
+                  className="min-h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-[#6F6B64] dark:placeholder:text-[#B8B2A9]"
                 />
-                <button type="button" onClick={closeSearch} aria-label={t('globalTools.close')} className="flex size-10 items-center justify-center rounded-xl text-[#777168] hover:bg-[#F1EFEB] dark:text-[#B8B2A9] dark:hover:bg-[#292723]">
+                <button type="button" onClick={closeSearch} aria-label={t('globalTools.close')} className="flex size-10 items-center justify-center rounded-xl text-[#6F6B64] hover:bg-[#F1EFEB] dark:text-[#B8B2A9] dark:hover:bg-[#292723]">
                   <X className="size-4" />
                 </button>
               </div>
 
               <div id="global-search-results" role="listbox" className="min-h-36 flex-1 overflow-y-auto p-2">
-                {!searchReady && <p className="px-3 py-10 text-center text-sm text-[#777168] dark:text-[#B8B2A9]">{t('globalTools.searchEmpty')}</p>}
-                {searchLoading && combinedSearchItems.length === 0 && <p role="status" className="px-3 py-10 text-center text-sm text-[#777168] dark:text-[#B8B2A9]">{t('globalTools.searching')}</p>}
+                {!searchReady && <p className="px-3 py-10 text-center text-sm text-[#6F6B64] dark:text-[#B8B2A9]">{t('globalTools.searchEmpty')}</p>}
+                {searchLoading && combinedSearchItems.length === 0 && <p role="status" className="px-3 py-10 text-center text-sm text-[#6F6B64] dark:text-[#B8B2A9]">{t('globalTools.searching')}</p>}
                 {searchError && <p role="alert" className="m-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300">{t('globalTools.searchError')}</p>}
                 {searchReady && !searchLoading && combinedSearchItems.length === 0 && !searchError && (
-                  <p className="px-3 py-10 text-center text-sm text-[#777168] dark:text-[#B8B2A9]">{t('globalTools.noResults')}</p>
+                  <p className="px-3 py-10 text-center text-sm text-[#6F6B64] dark:text-[#B8B2A9]">{t('globalTools.noResults')}</p>
                 )}
 
                 {visibleOfflineSearchItems.length > 0 && (
                   <div className="mb-2">
-                    <p className="px-3 py-2 text-xs font-semibold text-[#777168] dark:text-[#B8B2A9]">{t('globalTools.pendingGroup')}</p>
+                    <p className="px-3 py-2 text-xs font-semibold text-[#6F6B64] dark:text-[#B8B2A9]">{t('globalTools.pendingGroup')}</p>
                     {visibleOfflineSearchItems.map((item, index) => (
                       <button
                         id={`global-search-result-${index}`}
@@ -513,7 +507,7 @@ export function AppLayout() {
                         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/30"><Bell className="size-4" /></span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium">{item.category?.name || t('dashboard.unknownCategory')}</span>
-                          <span className="block truncate text-xs text-[#777168] dark:text-[#B8B2A9]">{item.expense.date} · {item.expense.note || t('reports.noNote')} · {matchLabel(item.matchReason)}</span>
+                          <span className="block truncate text-xs text-[#6F6B64] dark:text-[#B8B2A9]">{item.expense.date} · {item.expense.note || t('reports.noNote')} · {matchLabel(item.matchReason)}</span>
                         </span>
                         <span className="shrink-0 text-sm font-semibold tabular-nums">{formatPrivateCurrency(item.expense.amount)}</span>
                       </button>
@@ -523,7 +517,7 @@ export function AppLayout() {
 
                 {searchItems.length > 0 && (
                   <div>
-                    <p className="flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#777168] dark:text-[#B8B2A9]"><span>{t('globalTools.syncedGroup')}</span><span className="tabular-nums">{searchItems.length}/{searchTotal}</span></p>
+                    <p className="flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#6F6B64] dark:text-[#B8B2A9]"><span>{t('globalTools.syncedGroup')}</span><span className="tabular-nums">{searchItems.length}/{searchTotal}</span></p>
                     {searchItems.map((item, itemIndex) => {
                       const index = visibleOfflineSearchItems.length + itemIndex;
                       return (
@@ -540,7 +534,7 @@ export function AppLayout() {
                           <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.category?.color || '#94a3b8' }} />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-medium">{item.category?.name || t('dashboard.unknownCategory')}</span>
-                            <span className="block truncate text-xs text-[#777168] dark:text-[#B8B2A9]">{item.expense.date} · {item.expense.note || t('reports.noNote')} · {matchLabel(item.matchReason)}</span>
+                            <span className="block truncate text-xs text-[#6F6B64] dark:text-[#B8B2A9]">{item.expense.date} · {item.expense.note || t('reports.noNote')} · {matchLabel(item.matchReason)}</span>
                           </span>
                           <span className="shrink-0 text-sm font-semibold tabular-nums">{formatPrivateCurrency(item.expense.amount)}</span>
                         </button>
@@ -580,14 +574,14 @@ export function AppLayout() {
             >
               <div className="flex min-h-16 items-center justify-between border-b border-[#E6E2DC] px-5 dark:border-[#34312D]">
                 <h2 id="spending-alerts-title" className="text-balance text-lg font-semibold">{t('globalTools.alerts')}</h2>
-                <button type="button" onClick={closeAlerts} aria-label={t('globalTools.close')} className="flex size-10 items-center justify-center rounded-xl text-[#777168] hover:bg-[#F1EFEB] dark:text-[#B8B2A9] dark:hover:bg-[#292723]"><X className="size-4" /></button>
+                <button type="button" onClick={closeAlerts} aria-label={t('globalTools.close')} className="flex size-10 items-center justify-center rounded-xl text-[#6F6B64] hover:bg-[#F1EFEB] dark:text-[#B8B2A9] dark:hover:bg-[#292723]"><X className="size-4" /></button>
               </div>
 
               <div className="flex-1 overflow-y-auto p-3">
                 {visibleAnomalies.length === 0 && (
                   <div className="flex min-h-48 flex-col items-center justify-center px-6 text-center">
-                    <span className="mb-3 flex size-10 items-center justify-center rounded-xl bg-[#F1EFEB] text-[#777168] dark:bg-[#292723] dark:text-[#B8B2A9]"><Bell className="size-4" /></span>
-                    <p className="text-pretty text-sm text-[#777168] dark:text-[#B8B2A9]">{t('globalTools.alertsEmpty')}</p>
+                    <span className="mb-3 flex size-10 items-center justify-center rounded-xl bg-[#F1EFEB] text-[#6F6B64] dark:bg-[#292723] dark:text-[#B8B2A9]"><Bell className="size-4" /></span>
+                    <p className="text-pretty text-sm text-[#6F6B64] dark:text-[#B8B2A9]">{t('globalTools.alertsEmpty')}</p>
                   </div>
                 )}
                 {visibleAnomalies.map(anomaly => {
@@ -597,22 +591,22 @@ export function AppLayout() {
                       <button type="button" onClick={() => openAnomaly(anomaly.expenseId, anomaly.pending)} className="flex min-w-0 flex-1 items-start gap-3 text-left">
                         <span className={cn(
                           'flex size-9 shrink-0 items-center justify-center rounded-xl',
-                          anomaly.severity === 'danger' ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/30 dark:text-rose-300' : 'bg-amber-50 text-amber-600 dark:bg-amber-950/30 dark:text-amber-300'
+                          anomaly.severity === 'danger' ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/30 dark:text-rose-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300'
                         )}><AlertTriangle className="size-4" /></span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center justify-between gap-2">
                             <span className="truncate text-sm font-medium">{category?.name || t('dashboard.unknownCategory')}</span>
                             <span className="shrink-0 text-sm font-semibold tabular-nums">{formatPrivateCurrency(anomaly.amount)}</span>
                           </span>
-                          <span className="mt-1 block text-pretty text-xs text-[#777168] dark:text-[#B8B2A9]">{t('globalTools.alertDescription', { multiple: anomaly.multiple.toFixed(1), baseline: formatPrivateCurrency(anomaly.baseline) })}</span>
-                          <span className="mt-1 block text-xs text-[#777168] dark:text-[#B8B2A9]">{anomaly.date}{anomaly.pending ? ` · ${t('globalTools.pending')}` : ''}</span>
+                          <span className="mt-1 block text-pretty text-xs text-[#6F6B64] dark:text-[#B8B2A9]">{t('globalTools.alertDescription', { multiple: anomaly.multiple.toFixed(1), baseline: formatPrivateCurrency(anomaly.baseline) })}</span>
+                          <span className="mt-1 block text-xs text-[#6F6B64] dark:text-[#B8B2A9]">{anomaly.date}{anomaly.pending ? ` · ${t('globalTools.pending')}` : ''}</span>
                         </span>
                       </button>
                       <button
                         type="button"
                         aria-label={t('globalTools.dismissAlert')}
                         onClick={() => saveAlertPreferences({ ...alertPreferences, dismissed: [...alertPreferences.dismissed, anomaly.fingerprint] })}
-                        className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[#777168] hover:bg-[#F1EFEB] dark:text-[#B8B2A9] dark:hover:bg-[#292723]"
+                        className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[#6F6B64] hover:bg-[#F1EFEB] dark:text-[#B8B2A9] dark:hover:bg-[#292723]"
                       ><X className="size-3.5" /></button>
                     </div>
                   );

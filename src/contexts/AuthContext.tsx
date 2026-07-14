@@ -6,6 +6,7 @@ import {
   signOut as supabaseSignOut,
   supabase,
 } from '../lib/supabase';
+import { clearUserTabStates } from '../lib/tabState';
 
 interface AuthContextType {
   user: AppUser | null;
@@ -91,6 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     await supabaseSignOut();
+    clearUserTabStates(user?.id);
   };
 
   return (

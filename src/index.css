@@ -51,7 +51,7 @@ html:not(.dark) :is(
   .placeholder-gray-200,
   .placeholder-gray-300
 )::placeholder {
-  color: #9ca3af !important;
+  color: #6F6B64 !important;
 }
 
 html:not(.dark) :is(
@@ -60,7 +60,11 @@ html:not(.dark) :is(
   .placeholder-slate-400,
   .placeholder-slate-500
 )::placeholder {
-  color: #6b7280 !important;
+  color: #6F6B64 !important;
+}
+
+html.dark :is(input, textarea)::placeholder {
+  color: #B8B2A9 !important;
 }
 
 html:not(.dark) :is(
@@ -76,8 +80,14 @@ body {
   @apply bg-[#F7F6F3] text-[#1F1E1B] antialiased dark:bg-[#151412] dark:text-[#F4F1EC];
 }
 
-html:not(.dark) .text-gray-400 {
-  color: #6b7280;
+html:not(.dark) :where(p, span, label, small, div, h1, h2, h3, h4, th, td, a, button:not(:disabled)).text-gray-400,
+html:not(.dark) :where(p, span, label, small, div, h1, h2, h3, h4, th, td, a, button:not(:disabled)).text-gray-500 {
+  color: #6F6B64;
+}
+
+html.dark :where(p, span, label, small, div, h1, h2, h3, h4, th, td, a, button:not(:disabled)).dark\:text-gray-400,
+html.dark :where(p, span, label, small, div, h1, h2, h3, h4, th, td, a, button:not(:disabled)).dark\:text-gray-500 {
+  color: #B8B2A9;
 }
 
 .text-primary {

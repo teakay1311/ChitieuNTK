@@ -2,10 +2,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Settings } from './Settings';
 import Papa from 'papaparse';
-import { commitExpenseImport, fetchExpenses } from '../lib/supabase';
+import { commitExpenseImport, deleteCategory, fetchCategoryUsage, fetchExpenses, permanentlyDeleteExpense } from '../lib/supabase';
 
 const contextState = vi.hoisted(() => ({
   auth: { user: { id: 'user-1', email: 'user@example.com' as string | undefined }, logout: vi.fn() },
+  categories: [] as any[],
+  deletedExpenses: [] as any[],
 }));
 
 vi.mock('../contexts/AuthContext', () => ({
@@ -52,8 +54,8 @@ vi.mock('../lib/supabase', () => ({
   fetchCategoryUsage: vi.fn().mockResolvedValue({}),
   isCategorySelectable: () => true,
   subscribeToProfile: (_userId: string, onData: (profile: unknown) => void) => { onData({ monthlyBudget: 0 }); return vi.fn(); },
-  subscribeToCategories: (_userId: string, onData: (items: unknown[]) => void) => { onData([]); return vi.fn(); },
-  subscribeToDeletedExpenses: (_userId: string, onData: (items: unknown[]) => void) => { onData([]); return vi.fn(); },
+  subscribeToCategories: (_userId: string, onData: (items: unknown[]) => void) => { onData(contextState.categories); return vi.fn(); },
+  subscribeToDeletedExpenses: (_userId: string, onData: (items: unknown[]) => void) => { onData(contextState.deletedExpenses); return vi.fn(); },
   createCategory: vi.fn(), deleteExpense: vi.fn(), deleteCategory: vi.fn(), fetchExpenses: vi.fn(),
   isCategoryInUseError: vi.fn(), logSupabaseError: vi.fn(), mergeCategory: vi.fn(), permanentlyDeleteExpense: vi.fn(),
   permanentlyDeleteExpenses: vi.fn(), restoreExpense: vi.fn(), restoreStarterCategories: vi.fn(), runSystemChecks: vi.fn(),
@@ -63,7 +65,12 @@ vi.mock('../lib/supabase', () => ({
 describe('Settings CSV import', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     contextState.auth.user.email = 'user@example.com';
+    contextState.categories = [];
+    contextState.deletedExpenses = [];
+    vi.mocked(fetchCategoryUsage).mockClear();
+    vi.mocked(fetchCategoryUsage).mockResolvedValue({});
     vi.mocked(commitExpenseImport).mockResolvedValue({
       operationId: 'operation-1', insertedCount: 1, skippedCount: 0, alreadyCompleted: false,
     });
@@ -76,7 +83,10 @@ describe('Settings CSV import', () => {
     });
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it('keeps the import action keyboard accessible and passes a valid resolution', async () => {
     render(<Settings />);
@@ -102,6 +112,18 @@ describe('Settings CSV import', () => {
     expect(screen.getByText('Logged in as Demo account')).toBeInTheDocument();
   });
 
+  it('restores an unsaved budget without the profile subscription overwriting it', async () => {
+    const firstRender = render(<Settings />);
+    fireEvent.click(screen.getByRole('button', { name: 'settings.finance' }));
+    fireEvent.change(screen.getByLabelText('settings.monthlyBudgetLabel'), { target: { value: '123456' } });
+    await waitFor(() => expect(sessionStorage.getItem('chi-tieu-ntk-tab-state-v1:user-1:settings')).toContain('123.456'));
+
+    firstRender.unmount();
+    render(<Settings />);
+
+    expect(screen.getByLabelText('settings.monthlyBudgetLabel')).toHaveValue('123.456');
+  });
+
   it('escapes spreadsheet formulas when exporting CSV', async () => {
     const downloadClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
     vi.mocked(fetchExpenses).mockResolvedValueOnce([{
@@ -118,5 +140,31 @@ describe('Settings CSV import', () => {
       { escapeFormulae: true },
     ));
     downloadClick.mockRestore();
+  });
+
+  it('refreshes category usage after permanently deleting an expense', async () => {
+    contextState.categories = [{ id: 'food', name: 'Food', icon: 'Utensils', color: '#ef4444' }];
+    contextState.deletedExpenses = [{ id: 'expense-1', categoryId: 'food', amount: 50000, date: '2026-07-01', note: 'Lunch', deletedAt: '2026-07-02' }];
+    vi.mocked(fetchCategoryUsage).mockResolvedValueOnce({ food: 1 }).mockResolvedValue({ food: 0 });
+    vi.mocked(permanentlyDeleteExpense).mockResolvedValue(undefined);
+    vi.stubGlobal('confirm', () => true);
+
+    render(<Settings />);
+    fireEvent.click(screen.getByRole('button', { name: 'settings.trash' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'settings.deleteForever' }));
+
+    await waitFor(() => expect(fetchCategoryUsage).toHaveBeenCalledTimes(2));
+  });
+
+  it('removes a deleted category without waiting for a realtime delete event', async () => {
+    contextState.categories = [{ id: 'food', name: 'Food', icon: 'Utensils', color: '#ef4444' }];
+    vi.mocked(deleteCategory).mockResolvedValue(undefined);
+    vi.stubGlobal('confirm', () => true);
+
+    render(<Settings />);
+    fireEvent.click(screen.getByRole('button', { name: 'settings.categories' }));
+    fireEvent.click(screen.getByRole('button', { name: 'common.delete' }));
+
+    await waitFor(() => expect(screen.queryByText('Food')).not.toBeInTheDocument());
   });
 });

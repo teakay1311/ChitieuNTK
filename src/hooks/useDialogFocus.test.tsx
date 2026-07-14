@@ -31,6 +31,7 @@ describe('useDialogFocus', () => {
     const close = screen.getByRole('button', { name: 'Close filters' });
     const search = screen.getByRole('textbox', { name: 'Search' });
 
+    expect(document.body.style.overflow).toBe('hidden');
     await waitFor(() => expect(close).toHaveFocus());
     search.focus();
     fireEvent.keyDown(dialog, { key: 'Tab' });
@@ -38,5 +39,6 @@ describe('useDialogFocus', () => {
 
     fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => expect(trigger).toHaveFocus());
+    expect(document.body.style.overflow).toBe('');
   });
 });

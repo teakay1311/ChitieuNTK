@@ -22,7 +22,7 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
           </div>
 
           <div className="mx-6 border-t border-[#EEEAE5] py-5 text-center dark:border-[#34312D] sm:mx-8">
-            <p className="text-xs text-[#8A847B] dark:text-[#918A81]">Chi Tiêu NTK</p>
+            <p className="text-xs text-[#6F6B64] dark:text-[#B8B2A9]">Chi Tiêu NTK</p>
           </div>
         </div>
       </main>

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
+import { isCategorySelectable, logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
 import { cn, getSingleLineCurrencyTextClass, parseAmount } from '../lib/utils';
 import { getIcon } from '../lib/icons';
 import { endOfMonth, endOfYear, format, isValid, parseISO, startOfMonth, startOfYear, subMonths } from 'date-fns';
@@ -25,8 +25,36 @@ import {
 } from '../lib/analytics';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useOfflineSync } from '../contexts/OfflineSyncContext';
+import { readTabState, writeTabState } from '../lib/tabState';
 
 type FilterType = 'month' | 'last_month' | 'year' | 'custom';
+
+const getComparisonTabState = (userId: string | undefined) => {
+  const defaults = {
+    startDate: format(startOfMonth(new Date()), 'yyyy-MM-dd'),
+    endDate: format(endOfMonth(new Date()), 'yyyy-MM-dd'),
+    activeFilter: 'month' as FilterType,
+    comparisonMode: 'previous_period' as ComparisonMode,
+    searchTerm: '',
+    categoryFilter: 'all',
+    minAmount: '',
+    maxAmount: '',
+  };
+  const saved = readTabState(userId, 'comparison', defaults);
+  const filterTypes: FilterType[] = ['month', 'last_month', 'year', 'custom'];
+  const comparisonModes: ComparisonMode[] = ['previous_period', 'previous_month', 'previous_year'];
+
+  return {
+    startDate: typeof saved.startDate === 'string' ? saved.startDate : defaults.startDate,
+    endDate: typeof saved.endDate === 'string' ? saved.endDate : defaults.endDate,
+    activeFilter: filterTypes.includes(saved.activeFilter as FilterType) ? saved.activeFilter : defaults.activeFilter,
+    comparisonMode: comparisonModes.includes(saved.comparisonMode as ComparisonMode) ? saved.comparisonMode : defaults.comparisonMode,
+    searchTerm: typeof saved.searchTerm === 'string' ? saved.searchTerm : '',
+    categoryFilter: typeof saved.categoryFilter === 'string' ? saved.categoryFilter : 'all',
+    minAmount: typeof saved.minAmount === 'string' ? saved.minAmount : '',
+    maxAmount: typeof saved.maxAmount === 'string' ? saved.maxAmount : '',
+  };
+};
 
 const filterExpenses = (
   items: any[],
@@ -58,6 +86,7 @@ export function Comparison() {
   const { privacyMode, formatPrivateCurrency } = usePrivacy();
   const { actualTheme } = useTheme();
   const { drafts } = useOfflineSync();
+  const restoredTabState = useMemo(() => getComparisonTabState(user?.id), [user?.id]);
   const tickColor = actualTheme === 'dark' ? '#e5e7eb' : '#111827';
   const chartTooltipStyle = actualTheme === 'dark'
     ? { borderRadius: '12px', border: '1px solid #34312D', backgroundColor: '#1C1B19', boxShadow: '0 1px 3px rgb(0 0 0 / 0.2)', color: '#f9fafb' }
@@ -67,17 +96,17 @@ export function Comparison() {
   const [categories, setCategories] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
   const [comparisonExpenses, setComparisonExpenses] = useState<any[]>([]);
-  const [startDate, setStartDate] = useState(format(startOfMonth(new Date()), 'yyyy-MM-dd'));
-  const [endDate, setEndDate] = useState(format(endOfMonth(new Date()), 'yyyy-MM-dd'));
-  const [activeFilter, setActiveFilter] = useState<FilterType>('month');
-  const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('previous_period');
+  const [startDate, setStartDate] = useState(restoredTabState.startDate);
+  const [endDate, setEndDate] = useState(restoredTabState.endDate);
+  const [activeFilter, setActiveFilter] = useState<FilterType>(restoredTabState.activeFilter);
+  const [comparisonMode, setComparisonMode] = useState<ComparisonMode>(restoredTabState.comparisonMode);
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('all');
-  const [minAmount, setMinAmount] = useState('');
-  const [maxAmount, setMaxAmount] = useState('');
+  const [searchTerm, setSearchTerm] = useState(restoredTabState.searchTerm);
+  const [categoryFilter, setCategoryFilter] = useState(restoredTabState.categoryFilter);
+  const [minAmount, setMinAmount] = useState(restoredTabState.minAmount);
+  const [maxAmount, setMaxAmount] = useState(restoredTabState.maxAmount);
   const [loadedCurrentQueryKey, setLoadedCurrentQueryKey] = useState('');
   const [loadedComparisonQueryKey, setLoadedComparisonQueryKey] = useState('');
   const [currentLoadErrorKey, setCurrentLoadErrorKey] = useState<string | null>(null);
@@ -100,6 +129,25 @@ export function Comparison() {
   const { dialogRef: periodDialogRef, captureTrigger: capturePeriodTrigger } = useDialogFocus<HTMLDivElement>(showFilterDropdown, closePeriodFilter);
   const closeMobileFilters = () => setShowMobileFilters(false);
   const { dialogRef: mobileFiltersDialogRef, captureTrigger: captureMobileFiltersTrigger } = useDialogFocus<HTMLDivElement>(showMobileFilters, closeMobileFilters);
+
+  useEffect(() => {
+    writeTabState(user?.id, 'comparison', {
+      startDate,
+      endDate,
+      activeFilter,
+      comparisonMode,
+      searchTerm,
+      categoryFilter,
+      minAmount,
+      maxAmount,
+    });
+  }, [activeFilter, categoryFilter, comparisonMode, endDate, maxAmount, minAmount, searchTerm, startDate, user?.id]);
+
+  useEffect(() => {
+    if (categoryFilter !== 'all' && categories.length > 0 && !categories.some(category => isCategorySelectable(category) && category.id === categoryFilter)) {
+      setCategoryFilter('all');
+    }
+  }, [categories, categoryFilter]);
 
   useEffect(() => {
     if (!user) return;
@@ -435,6 +483,7 @@ export function Comparison() {
                               value={startDate}
                               onChange={(event) => setStartDate(event.target.value)}
                               aria-invalid={!dateRangeIsValid}
+                              aria-describedby={!dateRangeIsValid ? 'comparison-date-range-error' : undefined}
                               className="block w-full max-w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
                             />
                           </div>
@@ -446,10 +495,11 @@ export function Comparison() {
                               value={endDate}
                               onChange={(event) => setEndDate(event.target.value)}
                               aria-invalid={!dateRangeIsValid}
+                              aria-describedby={!dateRangeIsValid ? 'comparison-date-range-error' : undefined}
                               className="block w-full max-w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
                             />
                           </div>
-                          {!dateRangeIsValid && <p role="alert" className="text-xs font-bold text-rose-500">{t('reports.invalidDateRange')}</p>}
+                          {!dateRangeIsValid && <p id="comparison-date-range-error" role="alert" className="text-xs font-bold text-rose-700 dark:text-rose-400">{t('reports.invalidDateRange')}</p>}
                         </div>
                       )}
                     </div>
@@ -507,10 +557,10 @@ export function Comparison() {
               initial={{ y: 40, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 40, opacity: 0 }}
-              className="relative w-full rounded-t-3xl border border-gray-200 bg-gray-50 p-4 pb-6 shadow-2xl dark:border-gray-700 dark:bg-gray-950"
+              className="relative max-h-full w-full overflow-y-auto rounded-t-3xl border border-gray-200 bg-gray-50 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl dark:border-gray-700 dark:bg-gray-950"
             >
               <div className="mb-4 flex items-center justify-between gap-3">
-                <h3 id="comparison-mobile-filters-title" className="text-lg font-black text-gray-900 dark:text-white">{t('reports.filters')}</h3>
+                <h2 id="comparison-mobile-filters-title" className="text-lg font-black text-gray-900 dark:text-white">{t('reports.filters')}</h2>
                 <button
                   type="button"
                   aria-label={t('common.cancel')}
@@ -552,7 +602,7 @@ export function Comparison() {
       <div className="rounded-2xl border border-[#E6E2DC] bg-white p-5 shadow-sm dark:border-[#34312D] dark:bg-[#1C1B19] sm:p-6">
         <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h3 className="text-lg font-black text-gray-900 dark:text-white">{t('reports.advancedComparison')}</h3>
+            <h2 className="text-lg font-black text-gray-900 dark:text-white">{t('reports.advancedComparison')}</h2>
             <p className="mt-1 text-sm font-bold text-gray-500 dark:text-gray-300">
               {t('reports.comparingWith', { range: comparisonRangeLabel })}
             </p>
@@ -586,7 +636,7 @@ export function Comparison() {
             <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-300">{t('reports.delta')}</p>
             <p className={cn(
               "mt-2 whitespace-nowrap font-black",
-              comparisonDelta > 0 ? "text-rose-500" : comparisonDelta < 0 ? "text-primary" : "text-gray-900 dark:text-white"
+              comparisonDelta > 0 ? "text-rose-700 dark:text-rose-400" : comparisonDelta < 0 ? "text-primary" : "text-gray-900 dark:text-white"
             )}>
               {privacyMode ? '••••••' : `${comparisonDelta > 0 ? '+' : comparisonDelta < 0 ? '-' : ''}${formatPrivateCurrency(Math.abs(comparisonDelta))}`}
             </p>
@@ -665,7 +715,7 @@ export function Comparison() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className={cn("text-sm font-black", row.delta > 0 ? "text-rose-500" : row.delta < 0 ? "text-primary" : "text-gray-900 dark:text-white")}>
+                    <p className={cn("text-sm font-black", row.delta > 0 ? "text-rose-700 dark:text-rose-400" : row.delta < 0 ? "text-primary" : "text-gray-900 dark:text-white")}>
                       {privacyMode ? '••••••' : `${row.delta > 0 ? '+' : row.delta < 0 ? '-' : ''}${formatPrivateCurrency(Math.abs(row.delta))}`}
                     </p>
                     <p className="text-[10px] font-bold text-gray-500 dark:text-gray-300">

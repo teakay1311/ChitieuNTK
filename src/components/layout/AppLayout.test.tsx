@@ -25,6 +25,7 @@ const labels: Record<string, string> = {
   'nav.switchLanguage': 'Switch language',
   'nav.switchTheme': 'Switch theme',
   'nav.skipToContent': 'Skip to main content',
+  'nav.primaryNavigation': 'Primary navigation',
   'privacy.show': 'Show amounts',
   'privacy.hide': 'Hide amounts',
   'settings.appearance': 'Appearance',
@@ -78,6 +79,8 @@ describe('AppLayout accessibility', () => {
 
     expect(screen.getByRole('link', { name: 'Skip to main content' })).toHaveAttribute('href', '#main-content');
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
+    expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
+    expect(document.querySelector('nav.fixed a[href="/"]')).toHaveAttribute('aria-current', 'page');
     expect(document.querySelector('a[aria-label="Dashboard"]')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Switch language' })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Hide amounts' })).toHaveLength(2);

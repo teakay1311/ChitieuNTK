@@ -94,6 +94,7 @@ describe('offline expense queue', () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
     expect(isNetworkLikeError(new Error('permission denied'))).toBe(false);
     expect(isNetworkLikeError(new TypeError('Failed to fetch'))).toBe(true);
+    expect(isNetworkLikeError({ message: 'TypeError: Failed to fetch', details: '', hint: '', code: '' })).toBe(true);
   });
 
   it('ignores malformed stored drafts instead of crashing the authenticated app', () => {

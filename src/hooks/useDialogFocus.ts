@@ -25,6 +25,8 @@ export function useDialogFocus<T extends HTMLElement>(isOpen: boolean, onDismiss
     if (!dialog) return;
 
     const focusables = () => Array.from(dialog.querySelectorAll(FOCUSABLE_SELECTOR)) as HTMLElement[];
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const timer = window.setTimeout(() => {
       const preferred = dialog.querySelector<HTMLElement>('[autofocus]');
       (preferred || focusables()[0] || dialog).focus();
@@ -58,6 +60,7 @@ export function useDialogFocus<T extends HTMLElement>(isOpen: boolean, onDismiss
     return () => {
       window.clearTimeout(timer);
       dialog.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousBodyOverflow;
       triggerRef.current?.focus();
       triggerRef.current = null;
     };

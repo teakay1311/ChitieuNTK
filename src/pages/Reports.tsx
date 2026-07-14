@@ -27,6 +27,7 @@ import { useFeedback } from '../contexts/FeedbackContext';
 import { isValidDateRange, mergeExpensesWithPendingDrafts } from '../lib/analytics';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useOfflineSync } from '../contexts/OfflineSyncContext';
+import { readTabState, writeTabState } from '../lib/tabState';
 
 type FilterType = 'month' | 'last_month' | 'year' | 'custom';
 type ChartType = 'area' | 'pie' | 'bar' | 'table';
@@ -34,6 +35,36 @@ type SortMode = 'newest' | 'oldest' | 'amount_desc' | 'amount_asc' | 'category_a
 
 const DEFAULT_CHART_ORDER: ChartType[] = ['table', 'bar', 'pie', 'area'];
 const REPORT_PAGE_SIZE = 50;
+
+const getReportsTabState = (userId: string | undefined) => {
+  const defaults = {
+    startDate: format(startOfMonth(new Date()), 'yyyy-MM-dd'),
+    endDate: format(endOfMonth(new Date()), 'yyyy-MM-dd'),
+    activeFilter: 'month' as FilterType,
+    activeChart: 'table' as ChartType,
+    searchTerm: '',
+    categoryFilter: 'all',
+    minAmount: '',
+    maxAmount: '',
+    sortMode: 'newest' as SortMode,
+  };
+  const saved = readTabState(userId, 'reports', defaults);
+  const filterTypes: FilterType[] = ['month', 'last_month', 'year', 'custom'];
+  const chartTypes: ChartType[] = ['area', 'pie', 'bar', 'table'];
+  const sortModes: SortMode[] = ['newest', 'oldest', 'amount_desc', 'amount_asc', 'category_az', 'note_az'];
+
+  return {
+    startDate: typeof saved.startDate === 'string' ? saved.startDate : defaults.startDate,
+    endDate: typeof saved.endDate === 'string' ? saved.endDate : defaults.endDate,
+    activeFilter: filterTypes.includes(saved.activeFilter as FilterType) ? saved.activeFilter : defaults.activeFilter,
+    activeChart: chartTypes.includes(saved.activeChart as ChartType) ? saved.activeChart : defaults.activeChart,
+    searchTerm: typeof saved.searchTerm === 'string' ? saved.searchTerm : '',
+    categoryFilter: typeof saved.categoryFilter === 'string' ? saved.categoryFilter : 'all',
+    minAmount: typeof saved.minAmount === 'string' ? saved.minAmount : '',
+    maxAmount: typeof saved.maxAmount === 'string' ? saved.maxAmount : '',
+    sortMode: sortModes.includes(saved.sortMode as SortMode) ? saved.sortMode : defaults.sortMode,
+  };
+};
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -94,6 +125,7 @@ export function Reports() {
   const { registerUndo } = useUndo();
   const { notify } = useFeedback();
   const { drafts } = useOfflineSync();
+  const restoredTabState = useMemo(() => getReportsTabState(user?.id), [user?.id]);
   const tickColor = actualTheme === 'dark' ? '#e5e7eb' : '#111827';
   const chartTooltipStyle = actualTheme === 'dark'
     ? { borderRadius: '12px', border: '1px solid #34312D', backgroundColor: '#1C1B19', boxShadow: '0 1px 3px rgb(0 0 0 / 0.2)', color: '#f9fafb' }
@@ -101,12 +133,12 @@ export function Reports() {
   const [categories, setCategories] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
 
-  const [startDate, setStartDate] = useState(format(startOfMonth(new Date()), 'yyyy-MM-dd'));
-  const [endDate, setEndDate] = useState(format(endOfMonth(new Date()), 'yyyy-MM-dd'));
-  const [activeFilter, setActiveFilter] = useState<FilterType>('month');
+  const [startDate, setStartDate] = useState(restoredTabState.startDate);
+  const [endDate, setEndDate] = useState(restoredTabState.endDate);
+  const [activeFilter, setActiveFilter] = useState<FilterType>(restoredTabState.activeFilter);
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
-  const [activeChart, setActiveChart] = useState<ChartType>('table');
+  const [activeChart, setActiveChart] = useState<ChartType>(restoredTabState.activeChart);
   const [chartOrder, setChartOrder] = useState<ChartType[]>(() => {
     const saved = localStorage.getItem('reports-chart-order');
     if (!saved) return DEFAULT_CHART_ORDER;
@@ -117,11 +149,11 @@ export function Reports() {
       return DEFAULT_CHART_ORDER;
     }
   });
-  const [searchTerm, setSearchTerm] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('all');
-  const [minAmount, setMinAmount] = useState('');
-  const [maxAmount, setMaxAmount] = useState('');
-  const [sortMode, setSortMode] = useState<SortMode>('newest');
+  const [searchTerm, setSearchTerm] = useState(restoredTabState.searchTerm);
+  const [categoryFilter, setCategoryFilter] = useState(restoredTabState.categoryFilter);
+  const [minAmount, setMinAmount] = useState(restoredTabState.minAmount);
+  const [maxAmount, setMaxAmount] = useState(restoredTabState.maxAmount);
+  const [sortMode, setSortMode] = useState<SortMode>(restoredTabState.sortMode);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [draggingChart, setDraggingChart] = useState<ChartType | null>(null);
   const [editingExpense, setEditingExpense] = useState<any | null>(null);
@@ -143,7 +175,25 @@ export function Reports() {
   const expenseLoadError = expenseLoadErrorKey === expenseQueryKey;
 
   const currentLocale = language === 'vi' ? vi : enUS;
+  useEffect(() => {
+    writeTabState(user?.id, 'reports', {
+      startDate,
+      endDate,
+      activeFilter,
+      activeChart,
+      searchTerm,
+      categoryFilter,
+      minAmount,
+      maxAmount,
+      sortMode,
+    });
+  }, [activeChart, activeFilter, categoryFilter, endDate, maxAmount, minAmount, searchTerm, sortMode, startDate, user?.id]);
   const activeCategories = useMemo(() => categories.filter(isCategorySelectable), [categories]);
+  useEffect(() => {
+    if (categoryFilter !== 'all' && categories.length > 0 && !activeCategories.some(category => category.id === categoryFilter)) {
+      setCategoryFilter('all');
+    }
+  }, [activeCategories, categories.length, categoryFilter]);
   const editCategoryOptions = useMemo(() => {
     if (!editCategory || activeCategories.some(category => category.id === editCategory)) return activeCategories;
     const currentCategory = categories.find(category => category.id === editCategory);
@@ -722,6 +772,7 @@ export function Reports() {
                                  value={startDate}
                                  onChange={(e) => setStartDate(e.target.value)}
                                  aria-invalid={!dateRangeIsValid}
+                                 aria-describedby={!dateRangeIsValid ? 'reports-date-range-error' : undefined}
                                  className="block w-full max-w-full appearance-none min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-base sm:text-sm focus:ring-blue-500 focus:border-blue-500"
                                />
                             </div>
@@ -733,10 +784,11 @@ export function Reports() {
                                  value={endDate}
                                  onChange={(e) => setEndDate(e.target.value)}
                                  aria-invalid={!dateRangeIsValid}
+                                 aria-describedby={!dateRangeIsValid ? 'reports-date-range-error' : undefined}
                                  className="block w-full max-w-full appearance-none min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-base sm:text-sm focus:ring-blue-500 focus:border-blue-500"
                                />
                             </div>
-                            {!dateRangeIsValid && <p role="alert" className="text-xs font-bold text-rose-500">{t('reports.invalidDateRange')}</p>}
+                            {!dateRangeIsValid && <p id="reports-date-range-error" role="alert" className="text-xs font-bold text-rose-700 dark:text-rose-400">{t('reports.invalidDateRange')}</p>}
                           </div>
                         )}
                       </div>
@@ -794,10 +846,10 @@ export function Reports() {
               initial={{ y: 40, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 40, opacity: 0 }}
-              className="relative w-full rounded-t-3xl border border-gray-200 bg-gray-50 p-4 pb-6 shadow-2xl dark:border-gray-700 dark:bg-gray-950"
+              className="relative max-h-full w-full overflow-y-auto rounded-t-3xl border border-gray-200 bg-gray-50 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl dark:border-gray-700 dark:bg-gray-950"
             >
               <div className="mb-4 flex items-center justify-between gap-3">
-                <h3 id="reports-mobile-filters-title" className="text-lg font-black text-gray-900 dark:text-white">{t('reports.filters')}</h3>
+                <h2 id="reports-mobile-filters-title" className="text-lg font-black text-gray-900 dark:text-white">{t('reports.filters')}</h2>
                 <button
                   type="button"
                   aria-label={t('common.cancel')}
@@ -847,7 +899,7 @@ export function Reports() {
            <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform">
              {getIcon('TrendingUp', 48)}
            </div>
-           <h3 className="text-[11px] font-bold text-gray-500 dark:text-gray-200 mb-2 uppercase tracking-normal leading-tight">{t('reports.totalExpense')}</h3>
+           <h2 className="text-[11px] font-bold text-gray-500 dark:text-gray-200 mb-2 uppercase tracking-normal leading-tight">{t('reports.totalExpense')}</h2>
            <div className={cn("whitespace-nowrap tabular-nums font-black leading-none text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(totalExpenseLabel))}>{totalExpenseLabel}</div>
          </motion.div>
 
@@ -855,7 +907,7 @@ export function Reports() {
            <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform">
              {getIcon('CreditCard', 48)}
            </div>
-           <h3 className="text-[11px] font-bold text-gray-500 dark:text-gray-200 mb-2 uppercase tracking-normal leading-tight">{t('reports.largestTransaction')}</h3>
+           <h2 className="text-[11px] font-bold text-gray-500 dark:text-gray-200 mb-2 uppercase tracking-normal leading-tight">{t('reports.largestTransaction')}</h2>
            {filteredExpenses.length > 0 ? (
              <div className={cn("whitespace-nowrap tabular-nums font-black leading-none text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(largestTransactionLabel))}>
                {largestTransactionLabel}
@@ -869,7 +921,7 @@ export function Reports() {
            <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform">
              {getIcon('LayoutGrid', 48)}
            </div>
-           <h3 className="text-[11px] font-bold text-gray-500 dark:text-gray-200 mb-2 uppercase tracking-normal leading-tight">{t('reports.mostExpensive')}</h3>
+           <h2 className="text-[11px] font-bold text-gray-500 dark:text-gray-200 mb-2 uppercase tracking-normal leading-tight">{t('reports.mostExpensive')}</h2>
            {mostExpensiveCategory ? (
              <div className="flex min-w-0 items-center gap-2.5">
                <div className="w-8 h-8 rounded-xl flex shrink-0 items-center justify-center bg-white dark:bg-gray-900 shadow-sm" style={{ color: mostExpensiveCategory.color }}>
@@ -906,6 +958,7 @@ export function Reports() {
                 key={tab.id}
                 data-chart-id={tab.id}
                 draggable
+                aria-pressed={activeChart === tab.id}
                 aria-describedby="reports-chart-reorder-instructions"
                 aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
                 title={t('reports.chartReorderHint')}
@@ -963,7 +1016,7 @@ export function Reports() {
               {!privacyMode && activeChart === 'area' && (
                  <>
                    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
-                     <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.trendTitle')}</h3>
+                     <h2 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.trendTitle')}</h2>
                      <div className="flex items-center flex-wrap gap-4 text-xs font-semibold text-gray-500 dark:text-gray-300">
                         <div className="flex items-center space-x-2">
                            <div className="w-3 h-3 rounded-full bg-blue-500"></div>
@@ -1035,7 +1088,7 @@ export function Reports() {
 
               {!privacyMode && activeChart === 'pie' && (
                  <>
-                   <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-8 w-full text-left">{t('reports.distributionTitle')}</h3>
+                   <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-8 w-full text-left">{t('reports.distributionTitle')}</h2>
                    {categoryTotals.length > 0 ? (
                      <div className="w-full min-h-[360px] sm:h-[370px] mt-2 flex flex-col sm:block relative">
                        <div className="w-full h-[280px] sm:h-full">
@@ -1082,7 +1135,7 @@ export function Reports() {
               {!privacyMode && activeChart === 'bar' && (
                  <>
                    <div className="mb-8">
-                     <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.barChartTitle')}</h3>
+                     <h2 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.barChartTitle')}</h2>
                    </div>
                    {timeData.length > 0 ? (
                      <div className="w-full h-[290px] sm:h-[350px]">
@@ -1135,7 +1188,7 @@ export function Reports() {
                 <>
                   <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
                     <div>
-                      <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.tableTitle')}</h3>
+                      <h2 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.tableTitle')}</h2>
                       <p className="text-xs font-bold text-gray-500 dark:text-gray-300 mt-1">
                         {t('reports.tableSummary', { count: sortedExpenses.length, total: privacyMode ? '••••••' : formatPrivateCurrency(totalExpense) })}
                       </p>
@@ -1181,7 +1234,7 @@ export function Reports() {
 
                             <div className="min-w-0 self-center text-right">
                               <p className={cn(
-                                "whitespace-nowrap tabular-nums font-black leading-tight text-rose-500",
+                                "whitespace-nowrap tabular-nums font-black leading-tight text-rose-700 dark:text-rose-400",
                                 getCompactTransactionAmountTextClass(amountLabel)
                               )}>
                                 -{amountLabel}
@@ -1221,7 +1274,7 @@ export function Reports() {
                                     disabled={Boolean(deletingExpenseId)}
                                     aria-label={t('common.delete')}
                                     title={t('common.delete')}
-                                    className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-rose-50 hover:text-rose-500 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
+                                    className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
                                   >
                                     {getIcon('Trash2', 16)}
                                   </button>
@@ -1271,7 +1324,7 @@ export function Reports() {
                                     {expense.note || t('reports.noNote')}
                                   </p>
                                 </td>
-                                <td className="px-4 py-3 align-middle text-right font-black text-rose-500">
+                                <td className="px-4 py-3 align-middle text-right font-black text-rose-700 dark:text-rose-400">
                                   -{formatPrivateCurrency(expense.amount)}
                                 </td>
                                 <td className="px-4 py-3 align-middle text-right font-black text-gray-700 dark:text-gray-200">
@@ -1301,7 +1354,7 @@ export function Reports() {
                                           disabled={Boolean(deletingExpenseId)}
                                           aria-label={t('common.delete')}
                                           title={t('common.delete')}
-                                          className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 transition-all hover:bg-rose-50 hover:text-rose-500 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
+                                          className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-500 transition-all hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
                                         >
                                           {getIcon('Trash2', 16)}
                                         </button>
@@ -1316,7 +1369,7 @@ export function Reports() {
                         <tfoot>
                           <tr className="border-t border-gray-200 bg-gray-50/90 text-sm font-black text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                             <td className="px-4 py-3" colSpan={3}>{t('reports.total')}</td>
-                            <td className="px-4 py-3 text-right text-rose-500">-{formatPrivateCurrency(totalExpense)}</td>
+                            <td className="px-4 py-3 text-right text-rose-700 dark:text-rose-400">-{formatPrivateCurrency(totalExpense)}</td>
                             <td className="px-4 py-3 text-right">{privacyMode ? '•••' : '100%'}</td>
                             <td className="px-3 py-3"></td>
                           </tr>
@@ -1354,7 +1407,7 @@ export function Reports() {
         animate="visible"
         className="glass-card p-6 rounded-3xl shadow-sm border border-gray-200 dark:border-gray-700"
       >
-         <h3 className="text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-6 uppercase tracking-widest">{t('reports.detailedAnalysis')}</h3>
+         <h2 className="text-[10px] font-bold text-gray-400 dark:text-gray-200 mb-6 uppercase tracking-widest">{t('reports.detailedAnalysis')}</h2>
          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             {categoryTotals.map(cat => (
               <motion.div
@@ -1425,9 +1478,9 @@ export function Reports() {
               className="relative w-full max-w-lg max-h-[92vh] space-y-4 overflow-y-auto rounded-t-3xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-gray-700 dark:bg-gray-900 sm:rounded-3xl sm:p-6"
             >
               <div className="flex items-center justify-between gap-4">
-                <h3 id="report-edit-expense-title" className="text-xl font-black text-gray-900 dark:text-white">
+                <h2 id="report-edit-expense-title" className="text-xl font-black text-gray-900 dark:text-white">
                   {t('dashboard.editTransaction')}
-                </h3>
+                </h2>
                 <button
                   type="button"
                   onClick={cancelEditingExpense}
@@ -1515,7 +1568,7 @@ export function Reports() {
                       setEditNote('');
                     });
                   }}
-                  className="rounded-xl border border-rose-500 px-5 py-3 text-sm font-black text-rose-500 transition-colors hover:bg-rose-50 disabled:opacity-40 dark:hover:bg-rose-950/20"
+                  className="rounded-xl border border-rose-500 px-5 py-3 text-sm font-black text-rose-700 transition-colors hover:bg-rose-50 disabled:opacity-40 dark:text-rose-400 dark:hover:bg-rose-950/20"
                 >
                   {t('dashboard.deleteAction')}
                 </button>
