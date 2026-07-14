@@ -773,7 +773,7 @@ export function subscribeToProfile(
 
   load();
   const channel = supabase
-    .channel(`profile:${userId}`)
+    .channel(`profile:${userId}:${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` }, load)
     .subscribe();
 
@@ -802,7 +802,7 @@ export function subscribeToCategories(
 
   load();
   const channel = supabase
-    .channel(`categories:${userId}`)
+    .channel(`categories:${userId}:${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'categories', filter: `user_id=eq.${userId}` }, load)
     .subscribe();
 

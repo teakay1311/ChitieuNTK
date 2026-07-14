@@ -32,13 +32,42 @@ type OfflineExpenseDiscard = {
 
 const canUseStorage = () => typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
 
+const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object';
+const isValidDate = (value: unknown) => typeof value === 'string'
+  && /^\d{4}-\d{2}-\d{2}$/.test(value)
+  && Number.isFinite(new Date(`${value}T00:00:00`).getTime());
+const isValidIsoDate = (value: unknown) => typeof value === 'string'
+  && Number.isFinite(new Date(value).getTime());
+
+const isOfflineExpenseDraft = (value: unknown): value is OfflineExpenseDraft => {
+  if (!isRecord(value)) return false;
+  return typeof value.id === 'string' && value.id.length > 0
+    && typeof value.userId === 'string' && value.userId.length > 0
+    && typeof value.categoryId === 'string' && value.categoryId.length > 0
+    && typeof value.amount === 'number' && Number.isFinite(value.amount) && value.amount > 0
+    && isValidDate(value.date)
+    && typeof value.timestamp === 'number' && Number.isFinite(value.timestamp)
+    && typeof value.note === 'string'
+    && isValidIsoDate(value.createdAt)
+    && isValidIsoDate(value.updatedAt)
+    && typeof value.attempts === 'number' && Number.isFinite(value.attempts) && value.attempts >= 0
+    && (value.lastError === undefined || typeof value.lastError === 'string');
+};
+
+const isOfflineExpenseDiscard = (value: unknown): value is OfflineExpenseDiscard => {
+  if (!isRecord(value)) return false;
+  return typeof value.id === 'string' && value.id.length > 0
+    && typeof value.userId === 'string' && value.userId.length > 0
+    && isValidIsoDate(value.createdAt);
+};
+
 const readAllDrafts = (): OfflineExpenseDraft[] => {
   if (!canUseStorage()) return [];
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(isOfflineExpenseDraft) : [];
   } catch {
     return [];
   }
@@ -55,7 +84,7 @@ const readAllDiscards = (): OfflineExpenseDiscard[] => {
   try {
     const raw = window.localStorage.getItem(DISCARD_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(isOfflineExpenseDiscard) : [];
   } catch {
     return [];
   }

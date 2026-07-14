@@ -95,4 +95,27 @@ describe('offline expense queue', () => {
     expect(isNetworkLikeError(new Error('permission denied'))).toBe(false);
     expect(isNetworkLikeError(new TypeError('Failed to fetch'))).toBe(true);
   });
+
+  it('ignores malformed stored drafts instead of crashing the authenticated app', () => {
+    localStorage.setItem('chi-tieu-ntk-offline-expenses-v1', JSON.stringify([
+      null,
+      {},
+      { ...DRAFT, userId: USER_ID, createdAt: 'invalid', updatedAt: 'invalid', attempts: 0 },
+      { ...DRAFT, id: 'valid-expense', userId: USER_ID, createdAt: '2026-07-11T00:00:00.000Z', updatedAt: '2026-07-11T00:00:00.000Z', attempts: 0 },
+    ]));
+
+    expect(getOfflineDrafts(USER_ID).map(draft => draft.id)).toEqual(['valid-expense']);
+  });
+
+  it('ignores malformed stored discard markers instead of crashing sync startup', () => {
+    localStorage.setItem('chi-tieu-ntk-offline-expense-discards-v1', JSON.stringify([
+      null,
+      {},
+      { id: 'valid-expense', userId: USER_ID, createdAt: '2026-07-11T00:00:00.000Z' },
+    ]));
+
+    expect(getOfflineExpenseDiscards(USER_ID)).toEqual([
+      { id: 'valid-expense', userId: USER_ID, createdAt: '2026-07-11T00:00:00.000Z' },
+    ]);
+  });
 });
