@@ -1165,16 +1165,21 @@ export function Dashboard() {
             <div>
                <label htmlFor="quick-entry-category" className="mb-2 block text-xs font-medium text-[#6F6B64] dark:text-[#B8B2A9]">{t('dashboard.categoryLabel')}</label>
                <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
-                 <select
-                   id="quick-entry-category"
-                   required
-                   value={selectedCategory}
-                   onChange={event => chooseCategory(event.target.value)}
-                   className="h-[50px] min-h-[50px] min-w-0 flex-1 rounded-xl border border-[#E6E2DC] bg-white px-4 text-base text-[#1F1E1B] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 dark:border-[#34312D] dark:bg-[#151412] dark:text-white sm:h-auto sm:min-h-11 sm:px-3 sm:text-sm"
-                 >
-                   <option value="" disabled>{t('dashboard.categoryLabel')}</option>
-                   {smartSortedCategories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
-                 </select>
+                 <div className="relative min-w-0 flex-1">
+                   <select
+                     id="quick-entry-category"
+                     required
+                     value={selectedCategory}
+                     onChange={event => chooseCategory(event.target.value)}
+                     className="h-[50px] min-h-[50px] w-full appearance-none rounded-xl border border-[#E6E2DC] bg-white px-4 pr-12 text-base text-[#1F1E1B] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 dark:border-[#34312D] dark:bg-[#151412] dark:text-white sm:h-auto sm:min-h-11 sm:appearance-auto sm:px-3 sm:text-sm"
+                   >
+                     <option value="" disabled>{t('dashboard.categoryLabel')}</option>
+                     {smartSortedCategories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+                   </select>
+                   <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-[#6F6B64] dark:text-[#B8B2A9] sm:hidden">
+                     {getIcon('ChevronDown', 18)}
+                   </span>
+                 </div>
                  {showQuickAdd ? (
                    <div className="flex min-w-0 flex-1 items-center gap-2">
                      <input

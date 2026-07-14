@@ -121,7 +121,8 @@ describe('Dashboard expense editor', () => {
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
     const select = await screen.findByLabelText('dashboard.categoryLabel');
 
-    expect(select).toHaveClass('h-[50px]', 'min-h-[50px]', 'text-base', 'sm:h-auto', 'sm:min-h-11');
+    expect(select).toHaveClass('h-[50px]', 'min-h-[50px]', 'w-full', 'appearance-none', 'pr-12', 'text-base', 'sm:h-auto', 'sm:min-h-11', 'sm:appearance-auto');
+    expect(select.parentElement?.querySelector('[aria-hidden="true"]')).toHaveClass('pointer-events-none', 'sm:hidden');
     fireEvent.change(select, { target: { value: 'category-1' } });
     expect(select).toHaveValue('category-1');
   });
