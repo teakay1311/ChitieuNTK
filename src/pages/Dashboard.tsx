@@ -1170,7 +1170,7 @@ export function Dashboard() {
                    required
                    value={selectedCategory}
                    onChange={event => chooseCategory(event.target.value)}
-                   className="min-h-12 min-w-0 flex-1 rounded-xl border border-[#E6E2DC] bg-white px-4 text-base text-[#1F1E1B] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 dark:border-[#34312D] dark:bg-[#151412] dark:text-white sm:min-h-11 sm:px-3 sm:text-sm"
+                   className="h-[50px] min-h-[50px] min-w-0 flex-1 rounded-xl border border-[#E6E2DC] bg-white px-4 text-base text-[#1F1E1B] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 dark:border-[#34312D] dark:bg-[#151412] dark:text-white sm:h-auto sm:min-h-11 sm:px-3 sm:text-sm"
                  >
                    <option value="" disabled>{t('dashboard.categoryLabel')}</option>
                    {smartSortedCategories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}

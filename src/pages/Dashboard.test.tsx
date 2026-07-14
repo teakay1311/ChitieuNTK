@@ -117,6 +117,15 @@ describe('Dashboard expense editor', () => {
     expect(await screen.findByLabelText('dashboard.categoryLabel')).toHaveValue('category-2');
   });
 
+  it('matches the mobile date-field height without changing category selection', async () => {
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    const select = await screen.findByLabelText('dashboard.categoryLabel');
+
+    expect(select).toHaveClass('h-[50px]', 'min-h-[50px]', 'text-base', 'sm:h-auto', 'sm:min-h-11');
+    fireEvent.change(select, { target: { value: 'category-1' } });
+    expect(select).toHaveValue('category-1');
+  });
+
   it('falls back when a restored category is no longer selectable', async () => {
     sessionStorage.setItem('chi-tieu-ntk-tab-state-v1:user-1:dashboard', JSON.stringify({ selectedCategory: 'removed-category' }));
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
