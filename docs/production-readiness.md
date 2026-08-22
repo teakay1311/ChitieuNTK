@@ -35,6 +35,19 @@ Create synthetic fixtures from those four tiers. CI exercises p99; the release r
 | Cron retention | `category-suggestions-v3-retention`, 02:15 UTC, job ID | ☐ |
 | Flag activation | UTC timestamp, commit SHA and named release operator | ☐ |
 
+## 3.2 Executed database evidence — 2026-08-22
+
+| Check | Recorded value | Status |
+| --- | --- | --- |
+| Target | Supabase project `slhujdmvbvmnzezxjbyk` (Chi Tiêu NTK) | ✓ |
+| Preflight | `APPLY_V2_THEN_V3`; baseline tables and required extensions present | ✓ |
+| V2 then V3 package | Applied atomically through the Supabase Management API; V3 global flag remains `false` | ✓ |
+| Derived-table hardening | Direct grants revoked from `public`, `anon` and `authenticated`; postflight passed | ✓ |
+| Cron retention | `category-suggestions-v3-retention`, job ID `1`, `15 2 * * *` UTC, active; purge smoke result `0/0` | ✓ |
+| Backup/restore proof | Not recorded before this execution; do not activate V3 until a recoverable backup/restore point is verified | ☐ |
+
+The remaining release gates are a recorded backup/restore proof and a Preview/production smoke test. The V3 feature flag must remain disabled until both are complete.
+
 ## 4. Fourteen-day acceptance
 
 Track aggregate outcomes only: high acceptance at least 90% after 50 outcomes; medium selection at least 60% after 50; auto category changes, RLS incidents, rebuild/stat mismatch and expired retained outcomes all equal zero. Disable the global flag immediately for any RLS incident, auto-change, stat mismatch, retention failure, or high rejection above 15% for seven consecutive days.

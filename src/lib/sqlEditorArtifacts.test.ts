@@ -45,7 +45,7 @@ describe('hosted Supabase SQL Editor artifacts', () => {
     expect(cron).toContain("'15 2 * * *'");
     expect(cron).toContain('public.purge_expired_category_suggestion_state_v3()');
     expect(postflight).toContain('POSTFLIGHT_FEATURE_FLAG_NOT_DISABLED');
-    expect(postflight).toContain('POSTFLIGHT_DERIVED_TABLE_WRITE_PRIVILEGE');
+    expect(postflight).toContain('POSTFLIGHT_DERIVED_TABLE_DIRECT_PRIVILEGE');
     expect(postflight).toContain('CRON_NOT_AVAILABLE');
   });
 });

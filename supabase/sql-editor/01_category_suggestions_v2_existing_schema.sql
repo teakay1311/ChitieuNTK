@@ -612,6 +612,12 @@ revoke all on function public.get_category_suggestion_evidence_v2(text[]) from p
 revoke all on function public.save_expense_v2(uuid, numeric, uuid, date, bigint, text, jsonb) from public;
 revoke all on function public.save_expenses_v2(jsonb) from public;
 revoke all on function public.sync_offline_expense_draft_v2(uuid, numeric, uuid, date, bigint, text, jsonb) from public;
+-- These tables are maintained exclusively by security-definer functions and
+-- expense triggers.  Do not leave PostgreSQL's default PUBLIC table grants in
+-- place: RLS is not a substitute for revoking direct access to derived data.
+revoke all on table public.category_suggestion_feedback from public, anon, authenticated;
+revoke all on table public.category_suggestion_signal_stats from public, anon, authenticated;
+revoke all on table public.category_suggestion_outcomes from public, anon, authenticated;
 grant execute on function public.initialize_category_suggestions_v2() to authenticated;
 grant execute on function public.reset_category_suggestions_v2() to authenticated;
 grant execute on function public.get_category_suggestion_evidence_v2(text[]) to authenticated;

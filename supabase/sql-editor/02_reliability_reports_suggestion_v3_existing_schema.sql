@@ -493,6 +493,9 @@ revoke all on function public.get_expense_report_summary_v2(jsonb,text) from pub
 revoke all on function public.get_expense_report_page_v2(jsonb,text,integer,integer) from public, anon, authenticated;
 revoke all on function public.get_expense_comparison_summary_v2(jsonb,jsonb) from public, anon, authenticated;
 revoke all on function public.purge_expired_category_suggestion_state_v3() from public, anon, authenticated;
+revoke all on table public.category_suggestion_feedback from public, anon, authenticated;
+revoke all on table public.category_suggestion_signal_stats from public, anon, authenticated;
+revoke all on table public.category_suggestion_outcomes from public, anon, authenticated;
 grant execute on function public.update_monthly_budget(numeric) to authenticated;
 grant execute on function public.get_category_suggestion_status_v3() to authenticated;
 grant execute on function public.initialize_category_suggestions_v3() to authenticated;

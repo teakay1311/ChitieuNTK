@@ -33,16 +33,19 @@ begin
     raise exception 'POSTFLIGHT_RLS_DISABLED';
   end if;
 
-  if has_table_privilege('authenticated', 'public.category_suggestion_model_state', 'INSERT')
-    or has_table_privilege('authenticated', 'public.category_suggestion_model_state', 'UPDATE')
-    or has_table_privilege('authenticated', 'public.category_suggestion_model_state', 'DELETE')
-    or has_table_privilege('authenticated', 'public.category_suggestion_proposals', 'INSERT')
-    or has_table_privilege('authenticated', 'public.category_suggestion_proposals', 'UPDATE')
-    or has_table_privilege('authenticated', 'public.category_suggestion_proposals', 'DELETE')
-    or has_table_privilege('authenticated', 'public.category_suggestion_outcomes', 'INSERT')
-    or has_table_privilege('authenticated', 'public.category_suggestion_outcomes', 'UPDATE')
-    or has_table_privilege('authenticated', 'public.category_suggestion_outcomes', 'DELETE') then
-    raise exception 'POSTFLIGHT_DERIVED_TABLE_WRITE_PRIVILEGE';
+  if exists (
+    select 1
+    from unnest(array[
+      'public.category_suggestion_feedback',
+      'public.category_suggestion_signal_stats',
+      'public.category_suggestion_outcomes',
+      'public.category_suggestion_model_state',
+      'public.category_suggestion_proposals'
+    ]) as derived_table
+    cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as privilege_type
+    where has_table_privilege('authenticated', derived_table, privilege_type)
+  ) then
+    raise exception 'POSTFLIGHT_DERIVED_TABLE_DIRECT_PRIVILEGE';
   end if;
 
   if (select count(*) from pg_trigger where tgrelid = 'public.expenses'::regclass and not tgisinternal
