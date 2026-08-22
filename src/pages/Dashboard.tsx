@@ -67,6 +67,11 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 import { detectSpendingAnomaly } from '../lib/spendingAnomaly';
 import { mergeExpensesWithPendingDrafts, type DateRange } from '../lib/analytics';
 import { readTabState, writeTabState } from '../lib/tabState';
+import {
+  clearDefaultExpenseCategoryPreference,
+  readDefaultExpenseCategoryPreference,
+  writeDefaultExpenseCategoryPreference,
+} from '../lib/defaultExpenseCategoryPreference';
 
 const COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e',
@@ -93,7 +98,9 @@ const getDashboardTabState = (userId: string | undefined) => {
   return {
     amountStr: typeof saved.amountStr === 'string' ? saved.amountStr : '',
     note: typeof saved.note === 'string' ? saved.note : '',
-    selectedCategory: typeof saved.selectedCategory === 'string' ? saved.selectedCategory : '',
+    // Category selection is intentionally not restored from a tab. The server-owned
+    // default preference is applied after profile and categories are both ready.
+    selectedCategory: '',
     date: typeof saved.date === 'string' ? saved.date : format(new Date(), 'yyyy-MM-dd'),
     queuedExpenses: Array.isArray(saved.queuedExpenses) ? saved.queuedExpenses : [],
     showQuickAdd: saved.showQuickAdd === true,
@@ -165,10 +172,15 @@ export function Dashboard() {
   const [historicalExpenses, setHistoricalExpenses] = useState<any[]>([]);
   const [budget, setBudget] = useState<number>(0);
   const [suggestionProfile, setSuggestionProfile] = useState<any | null>(null);
+  const [defaultExpenseCategoryId, setDefaultExpenseCategoryId] = useState<string | null>(
+    () => readDefaultExpenseCategoryPreference(user?.id)?.categoryId || null,
+  );
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [suggestionV3Status, setSuggestionV3Status] = useState<'ready' | 'initializing' | 'uninitialized' | 'disabled'>('disabled');
   const [suggestionAliases, setSuggestionAliases] = useState<CategorySuggestionAlias[]>([]);
   const [suggestionResult, setSuggestionResult] = useState<CategorySuggestionV3Result>({ status: 'disabled', confidence: 'none', candidates: [], modelVersion: 3 });
   const [suggestionProposalId, setSuggestionProposalId] = useState<string | null>(null);
+  const [proposalEligibleId, setProposalEligibleId] = useState<string | null>(null);
   const [queuedSuggestionResults, setQueuedSuggestionResults] = useState<Record<string, CategorySuggestionV3Result>>({});
   const [queuedSuggestionProposalIds, setQueuedSuggestionProposalIds] = useState<Record<string, string | null>>({});
   const [suggestionStatsVersion, setSuggestionStatsVersion] = useState(0);
@@ -176,6 +188,7 @@ export function Dashboard() {
   const [amountStr, setAmountStr] = useState(restoredTabState.amountStr);
   const [note, setNote] = useState(restoredTabState.note);
   const [selectedCategory, setSelectedCategory] = useState(restoredTabState.selectedCategory);
+  const [selectedCategoryOrigin, setSelectedCategoryOrigin] = useState<'none' | 'default' | 'user-action'>('none');
   const [date, setDate] = useState(restoredTabState.date);
   const [queuedExpenses, setQueuedExpenses] = useState<any[]>(restoredTabState.queuedExpenses);
   const [batchSaving, setBatchSaving] = useState(false);
@@ -198,17 +211,20 @@ export function Dashboard() {
   const quickEntryFormRef = useRef<HTMLFormElement>(null);
   const dashboardDialogRef = useRef<HTMLDialogElement>(null);
   const suggestionCacheUserRef = useRef<string | null>(null);
+  const initialDefaultAppliedForUserRef = useRef<string | null>(null);
 
   const categorySuggestionsV2Ready = suggestionV3Status === 'ready';
   const currentLocale = language === 'vi' ? vi : enUS;
   useEffect(() => {
     if (!user) {
       if (suggestionCacheUserRef.current) clearCategorySuggestionCache(suggestionCacheUserRef.current);
+      if (suggestionCacheUserRef.current) clearDefaultExpenseCategoryPreference(suggestionCacheUserRef.current);
       suggestionCacheUserRef.current = null;
       return;
     }
     if (suggestionCacheUserRef.current && suggestionCacheUserRef.current !== user.id) {
       clearCategorySuggestionCache(suggestionCacheUserRef.current);
+      clearDefaultExpenseCategoryPreference(suggestionCacheUserRef.current);
     }
     suggestionCacheUserRef.current = user.id;
   }, [user]);
@@ -216,7 +232,7 @@ export function Dashboard() {
     writeTabState(user?.id, 'dashboard', {
       amountStr,
       note,
-      selectedCategory: categorySuggestionsV2Ready ? '' : selectedCategory,
+      selectedCategory: '',
       date,
       queuedExpenses,
       showQuickAdd,
@@ -231,6 +247,12 @@ export function Dashboard() {
     return [...firstDrafts.slice(0, 3), highlighted];
   }, [highlightedDraftId, offlineDrafts]);
   const activeCategories = useMemo(() => categories.filter(isCategorySelectable), [categories]);
+  const resetSelectedCategoryToDefault = useCallback(() => {
+    const defaultCategory = activeCategories.find(category => category.id === defaultExpenseCategoryId);
+    setSelectedCategory(defaultCategory?.id || '');
+    setSelectedCategoryOrigin(defaultCategory ? 'default' : 'none');
+    setProposalEligibleId(null);
+  }, [activeCategories, defaultExpenseCategoryId]);
   const editCategoryOptions = useMemo(() => {
     if (!editCategory || activeCategories.some(category => category.id === editCategory)) return activeCategories;
     const currentCategory = categories.find(category => category.id === editCategory);
@@ -276,11 +298,11 @@ export function Dashboard() {
     userId: user?.id,
     categories: activeCategories,
     note,
-    selectedCategory,
+    selectedCategory: selectedCategoryOrigin === 'user-action' ? selectedCategory : undefined,
     recentExpenses: linkedRecentExpenses,
     currentMonthExpenses: linkedCurrentMonthExpenses,
     historicalExpenses: linkedHistoricalExpenses,
-  }), [activeCategories, categoryMemoryVersion, linkedCurrentMonthExpenses, linkedHistoricalExpenses, linkedRecentExpenses, note, selectedCategory, user?.id]);
+  }), [activeCategories, categoryMemoryVersion, linkedCurrentMonthExpenses, linkedHistoricalExpenses, linkedRecentExpenses, note, selectedCategory, selectedCategoryOrigin, user?.id]);
   const smartSortedCategories = useMemo(
     () => categorySuggestionsV2Ready ? activeCategories : smartCategoryScores.map(item => item.category),
     [activeCategories, categorySuggestionsV2Ready, smartCategoryScores]
@@ -335,14 +357,21 @@ export function Dashboard() {
     setHistoricalExpenses((current) => current.filter(item => !ids.includes(item.id)));
   };
 
-  const buildDraftExpense = (id = crypto.randomUUID()) => {
-    if (!user || !selectedCategory) return null;
+  const buildDraftExpense = (
+    id = crypto.randomUUID(),
+    options: { includeDefaultCategory?: boolean; requireCategory?: boolean } = {},
+  ) => {
+    const includeDefaultCategory = options.includeDefaultCategory !== false;
+    const requireCategory = options.requireCategory !== false;
+    if (!user) return null;
 
     const finalAmount = parseSmartAmount(amountStr);
     const finalNote = note.trim();
-    const finalCategory = selectedCategory;
+    const finalCategory = !includeDefaultCategory && selectedCategoryOrigin === 'default'
+      ? ''
+      : selectedCategory;
 
-    if (finalAmount <= 0) return null;
+    if (finalAmount <= 0 || (requireCategory && !finalCategory)) return null;
 
     const expenseDate = date;
     const timestamp = dateToTimestamp(expenseDate);
@@ -359,7 +388,11 @@ export function Dashboard() {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       pending: true,
-      suggestionProposalId: topSuggestion && suggestionResult.confidence !== 'none' ? suggestionProposalId : null,
+      suggestionProposalId: topSuggestion
+        && suggestionResult.confidence !== 'none'
+        && suggestionProposalId === proposalEligibleId
+        ? suggestionProposalId
+        : null,
     };
   };
 
@@ -461,7 +494,9 @@ export function Dashboard() {
 
   const chooseCategory = useCallback((categoryId: string) => {
     setSelectedCategory(categoryId);
-  }, []);
+    setSelectedCategoryOrigin(categoryId ? 'user-action' : 'none');
+    setProposalEligibleId(categoryId && suggestionProposalId ? suggestionProposalId : null);
+  }, [suggestionProposalId]);
 
   const updateDashboardBlock = (blockId: DashboardBlockId, visible: boolean) => {
     if (!user) return;
@@ -476,7 +511,13 @@ export function Dashboard() {
   useEffect(() => {
     setCategoriesLoaded(false);
     setHistoryLoaded(false);
+    setProfileLoaded(false);
+    setDefaultExpenseCategoryId(readDefaultExpenseCategoryPreference(user?.id)?.categoryId || null);
     setSelectedCategory('');
+    setSelectedCategoryOrigin('none');
+    setProposalEligibleId(null);
+    setSuggestionProposalId(null);
+    initialDefaultAppliedForUserRef.current = null;
   }, [user?.id]);
 
   useEffect(() => {
@@ -484,15 +525,20 @@ export function Dashboard() {
 
     const unsubCats = subscribeToCategories(user.id, (cats) => {
       setCategories(cats);
-      const selectable = cats.filter(isCategorySelectable);
-      setSelectedCategory((current) => selectable.some(cat => cat.id === current) ? current : '');
       setCategoriesLoaded(true);
     }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
 
     const unsubBudget = subscribeToProfile(user.id, (profile) => {
       setBudget(profile?.monthlyBudget || 0);
       setSuggestionProfile(profile);
-    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}`));
+      const nextDefaultCategoryId = profile?.defaultExpenseCategoryId || null;
+      setDefaultExpenseCategoryId(nextDefaultCategoryId);
+      writeDefaultExpenseCategoryPreference(user.id, nextDefaultCategoryId, profile?.updatedAt);
+      setProfileLoaded(true);
+    }, (error) => {
+      setProfileLoaded(true);
+      logSupabaseError(error, OperationType.GET, `users/${user.id}`);
+    });
 
     const unsubHistorical = subscribeToExpenses(user.id, { startDate: historyStartDate, endDate: currentMonthEndDate }, (items) => {
       setHistoricalExpenses((current) => {
@@ -524,6 +570,13 @@ export function Dashboard() {
   }, [user, currentMonthEndDate, currentMonthStartDate, historyStartDate, previousMonthEndDate, previousMonthStartDate]);
 
   useEffect(() => {
+    if (!user || !profileLoaded || !categoriesLoaded) return;
+    if (initialDefaultAppliedForUserRef.current === user.id) return;
+    initialDefaultAppliedForUserRef.current = user.id;
+    resetSelectedCategoryToDefault();
+  }, [categoriesLoaded, profileLoaded, resetSelectedCategoryToDefault, user]);
+
+  useEffect(() => {
     if (!user) {
       setSuggestionV3Status('disabled');
       return;
@@ -549,6 +602,7 @@ export function Dashboard() {
       setSuggestionAliases([]);
       setSuggestionResult({ status: 'disabled', confidence: 'none', candidates: [], modelVersion: 3 });
       setSuggestionProposalId(null);
+      setProposalEligibleId(null);
       return;
     }
     const cached = readCategorySuggestionCache(user.id);
@@ -573,6 +627,7 @@ export function Dashboard() {
     if (!user || !categorySuggestionsV2Ready || !note.trim()) {
       setSuggestionResult({ status: suggestionV3Status, confidence: 'none', candidates: [], modelVersion: 3 });
       setSuggestionProposalId(null);
+      setProposalEligibleId(null);
       return;
     }
     let active = true;
@@ -583,6 +638,7 @@ export function Dashboard() {
           if (active) {
             setSuggestionResult(result);
             setSuggestionProposalId(result.proposalId || null);
+            setProposalEligibleId(null);
           }
         } catch (error) {
           const signals = await deriveCategorySuggestionSignals(user.id, note);
@@ -596,6 +652,7 @@ export function Dashboard() {
           if (active) {
             setSuggestionResult({ status: 'ready', confidence: local.confidence, candidates: local.candidates, modelVersion: 3 });
             setSuggestionProposalId(null);
+            setProposalEligibleId(null);
           }
           if (!isNetworkLikeError(error)) {
             logSupabaseError(error, OperationType.GET, `users/${user.id}/category-suggestions-v2/evidence`);
@@ -667,7 +724,11 @@ export function Dashboard() {
   useEffect(() => {
     if (!user || !categoriesLoaded) return;
     const selectedIsValid = activeCategories.some(category => category.id === selectedCategory);
-    if (!selectedIsValid && selectedCategory) setSelectedCategory('');
+    if (!selectedIsValid && selectedCategory) {
+      setSelectedCategory('');
+      setSelectedCategoryOrigin('none');
+      setProposalEligibleId(null);
+    }
   }, [activeCategories, categoriesLoaded, selectedCategory, user]);
 
   useEffect(() => {
@@ -745,12 +806,12 @@ export function Dashboard() {
         },
       });
       recordMemoryForExpenses([optimisticExpense]);
-      setSelectedCategory('');
+      resetSelectedCategoryToDefault();
       setMutationStatus('idle');
     } catch (error) {
       if (isNetworkLikeError(error)) {
         queueOfflineExpenses([optimisticExpense], t('undo.addedExpense'));
-        setSelectedCategory('');
+        resetSelectedCategoryToDefault();
         return;
       }
       rollbackOptimisticExpenses([optimisticExpense.id]);
@@ -763,7 +824,10 @@ export function Dashboard() {
   };
 
   const handleAddToBatch = () => {
-    const draft = buildDraftExpense();
+    const draft = buildDraftExpense(crypto.randomUUID(), {
+      includeDefaultCategory: false,
+      requireCategory: false,
+    });
     if (!draft) return;
 
     setQueuedExpenses((current) => [...current, { ...draft, needsReview: !draft.note.trim() }]);
@@ -807,6 +871,8 @@ export function Dashboard() {
   };
 
   const handleNoteChange = (value: string) => {
+    setSuggestionProposalId(null);
+    setProposalEligibleId(null);
     if (value.includes('\n') && appendQuickEntryLinesToBatch(value)) {
       return;
     }
@@ -1352,11 +1418,12 @@ export function Dashboard() {
                <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
                  <div className="relative min-w-0 flex-1">
                    <select
-                     id="quick-entry-category"
-                     required
-                     value={selectedCategory}
-                     onChange={event => chooseCategory(event.target.value)}
-                     className="h-[50px] min-h-[50px] w-full appearance-none rounded-xl border border-[#E6E2DC] bg-white px-4 pr-12 text-base text-[#1F1E1B] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 dark:border-[#34312D] dark:bg-[#151412] dark:text-white sm:h-auto sm:min-h-11 sm:appearance-auto sm:px-3 sm:text-sm"
+                    id="quick-entry-category"
+                    required
+                    value={selectedCategory}
+                    onChange={event => chooseCategory(event.target.value)}
+                    disabled={!categoriesLoaded || !profileLoaded}
+                    className="h-[50px] min-h-[50px] w-full appearance-none rounded-xl border border-[#E6E2DC] bg-white px-4 pr-12 text-base text-[#1F1E1B] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 dark:border-[#34312D] dark:bg-[#151412] dark:text-white sm:h-auto sm:min-h-11 sm:appearance-auto sm:px-3 sm:text-sm"
                    >
                      <option value="" disabled>{t('dashboard.categoryLabel')}</option>
                      {smartSortedCategories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}

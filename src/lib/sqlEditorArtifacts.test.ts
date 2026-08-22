@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
 const migrationPath = resolve(root, 'supabase/migrations/20260820000000_initial_schema_suggestion_v3.sql');
+const defaultCategoryMigrationPath = resolve(root, 'supabase/migrations/20260822000000_default_expense_category_preference.sql');
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
 
 function sourceBlock(startMarker: string, endMarker?: string) {
@@ -47,5 +48,20 @@ describe('hosted Supabase SQL Editor artifacts', () => {
     expect(postflight).toContain('POSTFLIGHT_FEATURE_FLAG_NOT_DISABLED');
     expect(postflight).toContain('POSTFLIGHT_DERIVED_TABLE_DIRECT_PRIVILEGE');
     expect(postflight).toContain('CRON_NOT_AVAILABLE');
+  });
+
+  it('keeps the default-category SQL Editor package additive and verifiable', () => {
+    const migration = readFileSync(defaultCategoryMigrationPath, 'utf8');
+    const install = read('supabase/sql-editor/07_default_expense_category_preference_existing_schema.sql');
+    const postflight = read('supabase/sql-editor/08_default_expense_category_preference_postflight.sql');
+
+    expect(install).toMatch(/^-- SQL Editor package:[\s\S]*?begin;/);
+    expect(install.trimEnd()).toMatch(/commit;$/);
+    expect(install).toContain('DEFAULT_CATEGORY_BASELINE_MISSING');
+    expect(install).toContain('default_expense_category_id uuid');
+    expect(install).toContain('on delete set null');
+    expect(install).toContain('DEFAULT_CATEGORY_NOT_SELECTABLE');
+    expect(migration).toContain('clear_default_expense_category_when_category_unselectable');
+    expect(postflight).toContain('DEFAULT_CATEGORY_INVALID_PROFILE_VALUE');
   });
 });

@@ -28,6 +28,7 @@ import {
   subscribeToProfile,
   updateCategoryState,
   updateCategorySuggestionAlias,
+  updateDefaultExpenseCategory,
   updateMonthlyBudget,
   previewExpenseImport,
   getCategorySuggestionStatusV3,
@@ -55,6 +56,7 @@ import {
   replaceOfflineDraftCategory,
 } from '../lib/offlineQueue';
 import { readTabState, writeTabState } from '../lib/tabState';
+import { writeDefaultExpenseCategoryPreference } from '../lib/defaultExpenseCategoryPreference';
 
 const COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e', 
@@ -139,6 +141,13 @@ export function Settings() {
   const [budgetDirty, setBudgetDirty] = useState(restoredTabState.budgetDirty);
   const [savingBudget, setSavingBudget] = useState(false);
   const [showSavedToast, setShowSavedToast] = useState(false);
+  const [savedDefaultCategoryId, setSavedDefaultCategoryId] = useState<string | null>(null);
+  const [defaultCategoryDraftId, setDefaultCategoryDraftId] = useState<string | null>(null);
+  const [defaultCategoryDirty, setDefaultCategoryDirty] = useState(false);
+  const [savingDefaultCategory, setSavingDefaultCategory] = useState(false);
+  const [defaultCategoryMessage, setDefaultCategoryMessage] = useState('');
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   
   const [showAdd, setShowAdd] = useState(restoredTabState.showAdd);
   const [newName, setNewName] = useState(restoredTabState.newName);
@@ -165,6 +174,7 @@ export function Settings() {
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const budgetDirtyRef = useRef(budgetDirty);
+  const defaultCategoryDirtyRef = useRef(defaultCategoryDirty);
   const settingsSections = [
     { id: 'appearance' as SettingsSection, label: t('settings.appearance'), icon: Palette },
     { id: 'finance' as SettingsSection, label: t('settings.finance'), icon: Wallet },
@@ -178,8 +188,22 @@ export function Settings() {
   const categorySuggestionsV2Enabled = suggestionV3Enabled;
 
   useEffect(() => {
+    setProfileLoaded(false);
+    setCategoriesLoaded(false);
+    setSavedDefaultCategoryId(null);
+    setDefaultCategoryDraftId(null);
+    defaultCategoryDirtyRef.current = false;
+    setDefaultCategoryDirty(false);
+    setDefaultCategoryMessage('');
+  }, [user?.id]);
+
+  useEffect(() => {
     budgetDirtyRef.current = budgetDirty;
   }, [budgetDirty]);
+
+  useEffect(() => {
+    defaultCategoryDirtyRef.current = defaultCategoryDirty;
+  }, [defaultCategoryDirty]);
 
   useEffect(() => {
     writeTabState(user?.id, 'settings', {
@@ -246,10 +270,21 @@ export function Settings() {
       if (profile?.monthlyBudget !== undefined && !budgetDirtyRef.current) {
         setMonthlyBudget(formatNumber(profile.monthlyBudget.toString()));
       }
-    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}`));
+      const nextDefaultCategoryId = profile?.defaultExpenseCategoryId || null;
+      writeDefaultExpenseCategoryPreference(user.id, nextDefaultCategoryId, profile?.updatedAt);
+      setSavedDefaultCategoryId(nextDefaultCategoryId);
+      if (!defaultCategoryDirtyRef.current) {
+        setDefaultCategoryDraftId(nextDefaultCategoryId);
+      }
+      setProfileLoaded(true);
+    }, (error) => {
+      setProfileLoaded(true);
+      logSupabaseError(error, OperationType.GET, `users/${user.id}`);
+    });
 
     const unsubCats = subscribeToCategories(user.id, (items) => {
       setCategories(items);
+      setCategoriesLoaded(true);
     }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
 
     const unsubTrash = subscribeToDeletedExpenses(user.id, (items) => {
@@ -270,6 +305,16 @@ export function Settings() {
       window.removeEventListener('storage', refreshOfflineUsage);
     };
   }, [refreshCategoryUsage, user]);
+
+  useEffect(() => {
+    if (!categoriesLoaded || !defaultCategoryDraftId) return;
+    if (activeCategories.some(category => category.id === defaultCategoryDraftId)) return;
+    setSavedDefaultCategoryId(null);
+    setDefaultCategoryDraftId(null);
+    defaultCategoryDirtyRef.current = false;
+    setDefaultCategoryDirty(false);
+    setDefaultCategoryMessage(t('settings.defaultCategoryUnavailable'));
+  }, [activeCategories, categoriesLoaded, defaultCategoryDraftId, t]);
 
   useEffect(() => {
     if (!user) {
@@ -325,6 +370,33 @@ export function Settings() {
        logSupabaseError(error, OperationType.UPDATE, `users/${user.id}`);
     } finally {
       setSavingBudget(false);
+    }
+  };
+
+  const handleUpdateDefaultCategory = async () => {
+    if (!user || savingDefaultCategory) return;
+    setSavingDefaultCategory(true);
+    setDefaultCategoryMessage('');
+    try {
+      await updateDefaultExpenseCategory(user.id, defaultCategoryDraftId);
+      setSavedDefaultCategoryId(defaultCategoryDraftId);
+      defaultCategoryDirtyRef.current = false;
+      setDefaultCategoryDirty(false);
+      setDefaultCategoryMessage(t('settings.defaultCategorySaved'));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes('DEFAULT_CATEGORY_NOT_SELECTABLE')) {
+        setSavedDefaultCategoryId(null);
+        setDefaultCategoryDraftId(null);
+        defaultCategoryDirtyRef.current = false;
+        setDefaultCategoryDirty(false);
+        setDefaultCategoryMessage(t('settings.defaultCategoryUnavailable'));
+      } else {
+        setDefaultCategoryMessage(t('settings.defaultCategorySaveError'));
+      }
+      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/default-expense-category`);
+    } finally {
+      setSavingDefaultCategory(false);
     }
   };
 
@@ -942,6 +1014,49 @@ export function Settings() {
                 </motion.div>
               )}
             </AnimatePresence>
+          </div>
+
+          <div className="rounded-3xl border border-gray-200 bg-white/60 p-4 dark:border-gray-700 dark:bg-gray-900/50">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="min-w-0 flex-1">
+                <label htmlFor="settings-default-expense-category" className="block text-sm font-black text-gray-900 dark:text-white">
+                  {t('settings.defaultCategoryLabel')}
+                </label>
+                <p className="mt-1 text-xs font-bold text-gray-500 dark:text-gray-300">
+                  {t('settings.defaultCategoryDescription')}
+                </p>
+                <select
+                  id="settings-default-expense-category"
+                  value={defaultCategoryDraftId || ''}
+                  disabled={!profileLoaded || !categoriesLoaded || savingDefaultCategory}
+                  onChange={(event) => {
+                    defaultCategoryDirtyRef.current = true;
+                    setDefaultCategoryDirty(true);
+                    setDefaultCategoryDraftId(event.target.value || null);
+                    setDefaultCategoryMessage('');
+                  }}
+                  className="mt-3 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:bg-gray-950/50 dark:text-white"
+                >
+                  <option value="">{t('settings.defaultCategoryNone')}</option>
+                  {activeCategories.map(category => (
+                    <option key={category.id} value={category.id}>{category.name}</option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleUpdateDefaultCategory()}
+                disabled={!profileLoaded || !categoriesLoaded || savingDefaultCategory || !defaultCategoryDirty || defaultCategoryDraftId === savedDefaultCategoryId}
+                className="w-full shrink-0 rounded-xl bg-primary px-6 py-3 text-sm font-black text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              >
+                {savingDefaultCategory ? t('settings.saving') : t('settings.save')}
+              </button>
+            </div>
+            {defaultCategoryMessage && (
+              <p role="status" aria-live="polite" className="mt-3 text-xs font-bold text-gray-600 dark:text-gray-300">
+                {defaultCategoryMessage}
+              </p>
+            )}
           </div>
 
           <div className="rounded-3xl border border-gray-200 bg-white/60 p-4 dark:border-gray-700 dark:bg-gray-900/50">

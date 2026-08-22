@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dashboard } from './Dashboard';
-import { createCategory, createExpenses, saveExpenseV3 } from '../lib/supabase';
+import { createCategory, createExpenses, getCategorySuggestionV3, saveExpenseV3 } from '../lib/supabase';
 
 const expense = {
   id: 'expense-1',
@@ -136,6 +136,19 @@ describe('Dashboard expense editor', () => {
     expect(await screen.findByLabelText('dashboard.categoryLabel')).toHaveValue('');
   });
 
+  it('preselects the cloud default again after a single transaction saves', async () => {
+    contexts.profile = { monthlyBudget: 0, defaultExpenseCategoryId: 'category-1' };
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+
+    const select = await screen.findByLabelText('dashboard.categoryLabel');
+    expect(select).toHaveValue('category-1');
+    fireEvent.change(screen.getByLabelText('dashboard.amountLabel'), { target: { value: '75000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'dashboard.saveTransaction' }));
+
+    await waitFor(() => expect(saveExpenseV3).toHaveBeenCalledTimes(1));
+    expect(select).toHaveValue('category-1');
+  });
+
   it('changes category only after the user clicks a V2 suggestion chip', async () => {
     contexts.profile = {
       monthlyBudget: 0,
@@ -151,6 +164,20 @@ describe('Dashboard expense editor', () => {
     expect(select).toHaveValue('');
     fireEvent.click(suggestion);
     expect(select).toHaveValue('category-1');
+  });
+
+  it('does not send a V3 proposal when a matching default was not explicitly chosen', async () => {
+    contexts.profile = { monthlyBudget: 0, defaultExpenseCategoryId: 'category-1' };
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    const select = await screen.findByLabelText('dashboard.categoryLabel');
+    expect(select).toHaveValue('category-1');
+    fireEvent.change(screen.getByLabelText('dashboard.noteLabel'), { target: { value: 'Highlands Coffee' } });
+    await waitFor(() => expect(getCategorySuggestionV3).toHaveBeenCalledWith('Highlands Coffee'));
+    fireEvent.change(screen.getByLabelText('dashboard.amountLabel'), { target: { value: '75000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'dashboard.saveTransaction' }));
+
+    await waitFor(() => expect(saveExpenseV3).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(saveExpenseV3).mock.calls[0][1]).toBeNull();
   });
 
   it('matches the mobile date-field height without changing category selection', async () => {

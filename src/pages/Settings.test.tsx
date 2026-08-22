@@ -2,12 +2,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Settings } from './Settings';
 import Papa from 'papaparse';
-import { commitExpenseImport, deleteCategory, fetchCategoryUsage, fetchExpenses, permanentlyDeleteExpense } from '../lib/supabase';
+import { commitExpenseImport, deleteCategory, fetchCategoryUsage, fetchExpenses, permanentlyDeleteExpense, updateDefaultExpenseCategory } from '../lib/supabase';
 
 const contextState = vi.hoisted(() => ({
   auth: { user: { id: 'user-1', email: 'user@example.com' as string | undefined }, logout: vi.fn() },
   categories: [] as any[],
   deletedExpenses: [] as any[],
+  profile: { monthlyBudget: 0, defaultExpenseCategoryId: null } as Record<string, unknown>,
 }));
 
 vi.mock('../contexts/AuthContext', () => ({
@@ -53,13 +54,13 @@ vi.mock('../lib/supabase', () => ({
   previewExpenseImport: vi.fn().mockResolvedValue(null),
   fetchCategoryUsage: vi.fn().mockResolvedValue({}),
   isCategorySelectable: () => true,
-  subscribeToProfile: (_userId: string, onData: (profile: unknown) => void) => { onData({ monthlyBudget: 0 }); return vi.fn(); },
+  subscribeToProfile: (_userId: string, onData: (profile: unknown) => void) => { onData(contextState.profile); return vi.fn(); },
   subscribeToCategories: (_userId: string, onData: (items: unknown[]) => void) => { onData(contextState.categories); return vi.fn(); },
   subscribeToDeletedExpenses: (_userId: string, onData: (items: unknown[]) => void) => { onData(contextState.deletedExpenses); return vi.fn(); },
   createCategory: vi.fn(), deleteExpense: vi.fn(), deleteCategory: vi.fn(), fetchExpenses: vi.fn(),
   isCategoryInUseError: vi.fn(), logSupabaseError: vi.fn(), mergeCategory: vi.fn(), permanentlyDeleteExpense: vi.fn(),
   permanentlyDeleteExpenses: vi.fn(), restoreExpense: vi.fn(), restoreStarterCategories: vi.fn(), runSystemChecks: vi.fn(),
-  updateCategoryState: vi.fn(), updateMonthlyBudget: vi.fn(),
+  updateCategoryState: vi.fn(), updateDefaultExpenseCategory: vi.fn(), updateMonthlyBudget: vi.fn(),
   getCategorySuggestionStatusV3: vi.fn().mockResolvedValue({ enabled: false, status: 'disabled', modelVersion: 3 }),
   resetCategorySuggestionsV3: vi.fn(),
 }));
@@ -71,6 +72,7 @@ describe('Settings CSV import', () => {
     contextState.auth.user.email = 'user@example.com';
     contextState.categories = [];
     contextState.deletedExpenses = [];
+    contextState.profile = { monthlyBudget: 0, defaultExpenseCategoryId: null };
     vi.mocked(fetchCategoryUsage).mockClear();
     vi.mocked(fetchCategoryUsage).mockResolvedValue({});
     vi.mocked(commitExpenseImport).mockResolvedValue({
@@ -124,6 +126,19 @@ describe('Settings CSV import', () => {
     render(<Settings />);
 
     expect(screen.getByLabelText('settings.monthlyBudgetLabel')).toHaveValue('123.456');
+  });
+
+  it('saves a selectable cloud default category without changing the monthly budget', async () => {
+    contextState.categories = [{ id: 'food', name: 'Food', icon: 'Utensils', color: '#ef4444', hiddenAt: null, archivedAt: null, mergedIntoCategoryId: null }];
+    render(<Settings />);
+    fireEvent.click(screen.getByRole('button', { name: 'settings.finance' }));
+
+    const select = await screen.findByLabelText('settings.defaultCategoryLabel');
+    expect(select).toHaveValue('');
+    fireEvent.change(select, { target: { value: 'food' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'settings.save' })[1]);
+
+    await waitFor(() => expect(updateDefaultExpenseCategory).toHaveBeenCalledWith('user-1', 'food'));
   });
 
   it('escapes spreadsheet formulas when exporting CSV', async () => {

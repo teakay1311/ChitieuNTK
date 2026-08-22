@@ -75,6 +75,7 @@ export const mapProfile = (row: any) => ({
   id: row.id,
   email: row.email,
   monthlyBudget: row.monthly_budget || 0,
+  defaultExpenseCategoryId: row.default_expense_category_id || null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   categorySuggestionsV2Enabled: row.category_suggestions_v2_enabled === true,
@@ -923,6 +924,14 @@ export async function permanentlyDeleteExpenses(userId: string, ids: string[]) {
 export async function updateMonthlyBudget(userId: string, monthlyBudget: number) {
   void userId;
   const { error } = await supabase.rpc('update_monthly_budget', { p_monthly_budget: monthlyBudget });
+  if (error) throw error;
+}
+
+export async function updateDefaultExpenseCategory(userId: string, categoryId: string | null) {
+  void userId;
+  const { error } = await supabase.rpc('update_default_expense_category', {
+    p_category_id: categoryId,
+  });
   if (error) throw error;
 }
 
