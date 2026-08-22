@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dashboard } from './Dashboard';
-import { createCategory, createExpense, createExpenses } from '../lib/supabase';
+import { createCategory, createExpenses, saveExpenseV3 } from '../lib/supabase';
 
 const expense = {
   id: 'expense-1',
@@ -19,6 +19,7 @@ const category = {
   name: 'Ăn uống',
   icon: 'Utensils',
   color: '#ef4444',
+  suggestionIntent: 'food_drink',
   hiddenAt: null,
   archivedAt: null,
   mergedIntoCategoryId: null,
@@ -39,6 +40,7 @@ const historicalExpenses = [
 
 const contexts = vi.hoisted(() => ({
   auth: { user: { id: 'user-1' } },
+  profile: { monthlyBudget: 0 } as Record<string, unknown>,
   language: { language: 'vi', t: (key: string) => key },
   privacy: { formatPrivateCurrency: String },
   undo: { registerUndo: vi.fn() },
@@ -61,6 +63,17 @@ vi.mock('../contexts/OfflineSyncContext', () => ({
 vi.mock('../lib/supabase', () => ({
   OperationType: { CREATE: 'create', UPDATE: 'update', DELETE: 'delete', GET: 'get' },
   createCategory: vi.fn(), createExpense: vi.fn(), createExpenses: vi.fn(),
+  saveExpenseV2: vi.fn(), saveExpensesV2: vi.fn(), initializeCategorySuggestionsV2: vi.fn(),
+  getCategorySuggestionStatusV3: vi.fn().mockResolvedValue({ enabled: true, status: 'ready', modelVersion: 3 }),
+  initializeCategorySuggestionsV3: vi.fn().mockResolvedValue({ status: 'ready', modelVersion: 3 }),
+  getCategorySuggestionV3: vi.fn(async (note: string) => ({
+    status: 'ready', proposalId: note ? 'proposal-1' : undefined,
+    confidence: note ? 'high' : 'none',
+    candidates: note ? [{ categoryId: 'category-1', score: 65, source: 'catalog', reasonKey: 'categorySuggestions.reason.catalog' }] : [], modelVersion: 3,
+  })),
+  saveExpenseV3: vi.fn(async (data: any) => ({ ...expense, ...data, id: data.expenseId || 'saved-expense', userId: 'user-1', updatedAt: new Date().toISOString(), deletedAt: null, pending: false })),
+  saveExpensesV3: vi.fn().mockResolvedValue([]),
+  fetchCategorySuggestionEvidence: vi.fn().mockResolvedValue([]),
   deleteExpense: vi.fn(), restoreExpense: vi.fn(), updateExpense: vi.fn(),
   logSupabaseError: vi.fn(),
   isCategorySelectable: () => true,
@@ -69,9 +82,14 @@ vi.mock('../lib/supabase', () => ({
     return vi.fn();
   },
   subscribeToProfile: (_userId: string, onData: (profile: unknown) => void) => {
-    onData({ monthlyBudget: 0 });
+    onData(contexts.profile);
     return vi.fn();
   },
+  subscribeToCategorySuggestionAliases: (_userId: string, onData: (items: unknown[]) => void) => {
+    onData([]);
+    return vi.fn();
+  },
+  subscribeToCategorySuggestionStats: () => vi.fn(),
   subscribeToExpenses: (_userId: string, options: { limit?: number }, onData: (items: unknown[]) => void) => {
     onData(options.limit ? [expense] : historicalExpenses);
     return vi.fn();
@@ -84,11 +102,12 @@ describe('Dashboard expense editor', () => {
     localStorage.clear();
     sessionStorage.clear();
     contexts.offline.drafts = [];
+    contexts.profile = { monthlyBudget: 0 };
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
-    vi.mocked(createExpense).mockImplementation(async (_userId, data, id) => ({
+    vi.mocked(saveExpenseV3).mockImplementation(async (data) => ({
       ...expense,
       ...data,
-      id: id || 'saved-expense',
+      id: data.id || 'saved-expense',
       userId: 'user-1',
       updatedAt: new Date().toISOString(),
       deletedAt: null,
@@ -112,9 +131,26 @@ describe('Dashboard expense editor', () => {
     expect(screen.getByDisplayValue('Nội dung chưa lưu')).toBeInTheDocument();
   });
 
-  it('defaults to the most frequent selectable category from loaded history', async () => {
+  it('starts a new transaction with no selected category', async () => {
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
-    expect(await screen.findByLabelText('dashboard.categoryLabel')).toHaveValue('category-2');
+    expect(await screen.findByLabelText('dashboard.categoryLabel')).toHaveValue('');
+  });
+
+  it('changes category only after the user clicks a V2 suggestion chip', async () => {
+    contexts.profile = {
+      monthlyBudget: 0,
+      categorySuggestionsV2Enabled: true,
+      categorySuggestionsV2InitializedAt: new Date().toISOString(),
+    };
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    const select = await screen.findByLabelText('dashboard.categoryLabel');
+    expect(select).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('dashboard.noteLabel'), { target: { value: 'Highlands Coffee' } });
+
+    const suggestion = await screen.findByRole('button', { name: /dashboard\.noteCategorySuggestion/ });
+    expect(select).toHaveValue('');
+    fireEvent.click(suggestion);
+    expect(select).toHaveValue('category-1');
   });
 
   it('matches the mobile date-field height without changing category selection', async () => {
@@ -127,11 +163,11 @@ describe('Dashboard expense editor', () => {
     expect(select).toHaveValue('category-1');
   });
 
-  it('falls back when a restored category is no longer selectable', async () => {
+  it('does not restore a category into a new transaction form', async () => {
     sessionStorage.setItem('chi-tieu-ntk-tab-state-v1:user-1:dashboard', JSON.stringify({ selectedCategory: 'removed-category' }));
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
 
-    expect(await screen.findByLabelText('dashboard.categoryLabel')).toHaveValue('category-2');
+    expect(await screen.findByLabelText('dashboard.categoryLabel')).toHaveValue('');
   });
 
   it('provides touch-friendly save and cancel controls for quick category creation', async () => {
@@ -181,9 +217,10 @@ describe('Dashboard expense editor', () => {
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
     expect(await screen.findByRole('status')).toHaveTextContent('dashboard.syncSynced');
     fireEvent.change(await screen.findByLabelText('dashboard.amountLabel'), { target: { value: '75000' } });
+    fireEvent.change(screen.getByLabelText('dashboard.categoryLabel'), { target: { value: 'category-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'dashboard.saveTransaction' }));
 
-    await waitFor(() => expect(createExpense).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(saveExpenseV3).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByLabelText('dashboard.syncSaving')).not.toBeInTheDocument());
   });
 
@@ -191,9 +228,10 @@ describe('Dashboard expense editor', () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
     fireEvent.change(await screen.findByLabelText('dashboard.amountLabel'), { target: { value: '75000' } });
+    fireEvent.change(screen.getByLabelText('dashboard.categoryLabel'), { target: { value: 'category-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'dashboard.saveTransaction' }));
 
-    await waitFor(() => expect(createExpense).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(saveExpenseV3).toHaveBeenCalledTimes(1));
     expect(contexts.offline.queueDrafts).not.toHaveBeenCalled();
   });
 

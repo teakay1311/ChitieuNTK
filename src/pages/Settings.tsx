@@ -3,10 +3,13 @@ import { useAuth } from '../contexts/AuthContext';
 import { getReadableForeground, useTheme } from '../contexts/ThemeContext';
 import {
   createCategory,
+  createCategorySuggestionAlias,
   commitExpenseImport,
   deleteExpense,
+  deleteCategorySuggestionAlias,
   deleteCategory,
   fetchCategoryUsage,
+  fetchCategorySuggestionAliases,
   fetchExpenses,
   isCategoryInUseError,
   isCategorySelectable,
@@ -24,9 +27,14 @@ import {
   subscribeToDeletedExpenses,
   subscribeToProfile,
   updateCategoryState,
+  updateCategorySuggestionAlias,
   updateMonthlyBudget,
   previewExpenseImport,
+  getCategorySuggestionStatusV3,
+  resetCategorySuggestionsV3,
 } from '../lib/supabase';
+import { normalizeCategorySuggestionText, SUGGESTION_INTENTS, type SuggestionIntent } from '../lib/categorySuggestionV2';
+import { cacheCategorySuggestionAliases, clearCategorySuggestionCache } from '../lib/categorySuggestionCache';
 import { getIcon, AVAILABLE_ICONS } from '../lib/icons';
 import { cn, parseAmount, parseFlexibleDate, dateToTimestamp } from '../lib/utils';
 import { Check, Plus, Trash2, Download, Upload, Moon, Sun, Laptop, ShieldCheck, Palette, Wallet, Tags, Database, Archive, Eye, EyeOff } from 'lucide-react';
@@ -147,6 +155,13 @@ export function Settings() {
   const [starterRestoreMessage, setStarterRestoreMessage] = useState('');
   const [trashBusy, setTrashBusy] = useState(false);
   const [activeSection, setActiveSection] = useState<SettingsSection>(restoredTabState.activeSection);
+  const [suggestionProfile, setSuggestionProfile] = useState<any | null>(null);
+  const [suggestionAliases, setSuggestionAliases] = useState<any[]>([]);
+  const [aliasPhrase, setAliasPhrase] = useState('');
+  const [aliasCategoryId, setAliasCategoryId] = useState('');
+  const [editingAliasId, setEditingAliasId] = useState('');
+  const [suggestionBusy, setSuggestionBusy] = useState(false);
+  const [suggestionV3Enabled, setSuggestionV3Enabled] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const budgetDirtyRef = useRef(budgetDirty);
@@ -160,6 +175,7 @@ export function Settings() {
   ];
 
   const activeCategories = useMemo(() => categories.filter(isCategorySelectable), [categories]);
+  const categorySuggestionsV2Enabled = suggestionV3Enabled;
 
   useEffect(() => {
     budgetDirtyRef.current = budgetDirty;
@@ -226,6 +242,7 @@ export function Settings() {
     if (!user) return;
     
     const userUnsub = subscribeToProfile(user.id, (profile) => {
+      setSuggestionProfile(profile);
       if (profile?.monthlyBudget !== undefined && !budgetDirtyRef.current) {
         setMonthlyBudget(formatNumber(profile.monthlyBudget.toString()));
       }
@@ -253,6 +270,44 @@ export function Settings() {
       window.removeEventListener('storage', refreshOfflineUsage);
     };
   }, [refreshCategoryUsage, user]);
+
+  useEffect(() => {
+    if (!user) {
+      setSuggestionV3Enabled(false);
+      return;
+    }
+    let active = true;
+    void getCategorySuggestionStatusV3().then((status) => {
+      if (active) setSuggestionV3Enabled(status.enabled);
+    }).catch((error) => {
+      if (active) setSuggestionV3Enabled(false);
+      logSupabaseError(error, OperationType.GET, `users/${user.id}/category-suggestions-v3/status`);
+    });
+    return () => { active = false; };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || !categorySuggestionsV2Enabled) {
+      setSuggestionAliases([]);
+      return;
+    }
+
+    let active = true;
+    void fetchCategorySuggestionAliases(user.id)
+      .then((items) => {
+        if (active) {
+          setSuggestionAliases(items);
+          cacheCategorySuggestionAliases(user.id, items);
+        }
+      })
+      .catch((error) => {
+        if (active) logSupabaseError(error, OperationType.GET, `users/${user.id}/category-suggestion-aliases`);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [categorySuggestionsV2Enabled, user]);
 
   const handleUpdateBudget = async () => {
     if (!user) return;
@@ -578,6 +633,89 @@ export function Settings() {
       logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}/merge`);
     } finally {
       setCategoryBusyId('');
+    }
+  };
+
+  const clearAliasEditor = () => {
+    setAliasPhrase('');
+    setAliasCategoryId('');
+    setEditingAliasId('');
+  };
+
+  const handleSetSuggestionIntent = async (category: any, value: string) => {
+    if (!user || !isCategorySelectable(category)) return;
+    setCategoryBusyId(category.id);
+    try {
+      await updateCategoryState(user.id, category.id, {
+        suggestionIntent: value ? value as SuggestionIntent : null,
+      });
+    } catch (error) {
+      notify(t('settings.suggestionIntentConflict'), 'error');
+      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}/suggestion-intent`);
+    } finally {
+      setCategoryBusyId('');
+    }
+  };
+
+  const handleSaveSuggestionAlias = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user || !aliasCategoryId || !aliasPhrase.trim()) return;
+
+    setSuggestionBusy(true);
+    try {
+      const input = { categoryId: aliasCategoryId, phrase: aliasPhrase.trim() };
+      const saved = editingAliasId
+        ? await updateCategorySuggestionAlias(user.id, editingAliasId, input)
+        : await createCategorySuggestionAlias(user.id, input);
+      setSuggestionAliases((current) => editingAliasId
+        ? current.map((alias) => alias.id === editingAliasId ? saved : alias)
+        : [...current, saved]);
+      cacheCategorySuggestionAliases(user.id, editingAliasId
+        ? suggestionAliases.map((alias) => alias.id === editingAliasId ? saved : alias)
+        : [...suggestionAliases, saved]);
+      clearAliasEditor();
+    } catch (error) {
+      notify(t('settings.suggestionAliasError'), 'error');
+      logSupabaseError(error, OperationType.WRITE, `users/${user.id}/category-suggestion-aliases`);
+    } finally {
+      setSuggestionBusy(false);
+    }
+  };
+
+  const handleEditSuggestionAlias = (alias: any) => {
+    setEditingAliasId(alias.id);
+    setAliasPhrase(alias.phrase);
+    setAliasCategoryId(alias.categoryId);
+  };
+
+  const handleDeleteSuggestionAlias = async (alias: any) => {
+    if (!user || !confirm(t('settings.suggestionAliasDeleteConfirm'))) return;
+    setSuggestionBusy(true);
+    try {
+      await deleteCategorySuggestionAlias(user.id, alias.id);
+      setSuggestionAliases((current) => current.filter((item) => item.id !== alias.id));
+      cacheCategorySuggestionAliases(user.id, suggestionAliases.filter((item) => item.id !== alias.id));
+      if (editingAliasId === alias.id) clearAliasEditor();
+    } catch (error) {
+      notify(t('settings.suggestionAliasError'), 'error');
+      logSupabaseError(error, OperationType.DELETE, `users/${user.id}/category-suggestion-aliases/${alias.id}`);
+    } finally {
+      setSuggestionBusy(false);
+    }
+  };
+
+  const handleResetSuggestionLearning = async () => {
+    if (!user || !confirm(t('settings.suggestionResetConfirm'))) return;
+    setSuggestionBusy(true);
+    try {
+      await resetCategorySuggestionsV3();
+      clearCategorySuggestionCache(user.id);
+      notify(t('settings.suggestionResetSuccess'), 'success');
+    } catch (error) {
+      notify(t('settings.suggestionAliasError'), 'error');
+      logSupabaseError(error, OperationType.WRITE, `users/${user.id}/category-suggestions-v3/reset`);
+    } finally {
+      setSuggestionBusy(false);
     }
   };
 
@@ -1002,6 +1140,24 @@ export function Settings() {
                  </div>
                </div>
 
+               {categorySuggestionsV2Enabled && isCategorySelectable(cat) && (
+                 <label className="mt-4 grid grid-cols-1 gap-2 border-t border-gray-100 pt-4 text-xs font-black uppercase tracking-wider text-gray-500 dark:border-gray-800 dark:text-gray-300 sm:grid-cols-[minmax(0,1fr)_minmax(220px,0.7fr)] sm:items-center">
+                   <span>{t('settings.suggestionIntentLabel')}</span>
+                   <select
+                     aria-label={`${t('settings.suggestionIntentLabel')} ${cat.name}`}
+                     value={cat.suggestionIntent || ''}
+                     onChange={(event) => void handleSetSuggestionIntent(cat, event.target.value)}
+                     disabled={isBusy}
+                     className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-bold normal-case text-gray-900 outline-none focus:ring-2 focus:ring-primary disabled:opacity-50 dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+                   >
+                     <option value="">{t('settings.suggestionIntentNone')}</option>
+                     {SUGGESTION_INTENTS.map((intent) => (
+                       <option key={intent} value={intent}>{t(`settings.suggestionIntent.${intent}`)}</option>
+                     ))}
+                   </select>
+                 </label>
+               )}
+
                {!cat.mergedIntoCategoryId && mergeOptions.length > 0 && (
                  <div className="mt-4 grid grid-cols-1 gap-2 border-t border-gray-100 pt-4 dark:border-gray-800 sm:grid-cols-[minmax(0,1fr)_auto]">
                    <select
@@ -1032,6 +1188,77 @@ export function Settings() {
              <div className="col-span-full py-12 text-center text-gray-400 dark:text-gray-400 font-bold italic border-2 border-dashed border-gray-50 dark:border-gray-900 rounded-3xl">{t('settings.noCategories')}</div>
            )}
          </div>
+
+         {categorySuggestionsV2Enabled && (
+           <section className="mt-8 space-y-5 rounded-3xl border border-primary/20 bg-primary/5 p-5 dark:bg-primary/10">
+             <div>
+               <h3 className="text-base font-black text-gray-900 dark:text-white">{t('settings.suggestionTitle')}</h3>
+               <p className="mt-1 text-sm font-medium text-gray-600 dark:text-gray-300">{t('settings.suggestionSubtitle')}</p>
+             </div>
+
+             <form onSubmit={handleSaveSuggestionAlias} className="grid grid-cols-1 gap-3 rounded-2xl bg-white/80 p-4 dark:bg-gray-950/50 md:grid-cols-[minmax(0,1fr)_minmax(180px,0.6fr)_auto]">
+               <div>
+                 <label htmlFor="suggestion-alias-phrase" className="sr-only">{t('settings.suggestionAliasPhrase')}</label>
+                 <input
+                   id="suggestion-alias-phrase"
+                   value={aliasPhrase}
+                   onChange={(event) => setAliasPhrase(event.target.value)}
+                   placeholder={t('settings.suggestionAliasPhrase')}
+                   maxLength={120}
+                   className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                 />
+                 {aliasPhrase.trim() && (
+                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-300">
+                     {t('settings.suggestionNormalized')}: <span className="font-mono">{normalizeCategorySuggestionText(aliasPhrase)}</span>
+                   </p>
+                 )}
+               </div>
+               <select
+                 aria-label={t('settings.suggestionAliasCategory')}
+                 value={aliasCategoryId}
+                 onChange={(event) => setAliasCategoryId(event.target.value)}
+                 className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-primary dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+               >
+                 <option value="">{t('settings.suggestionAliasCategory')}</option>
+                 {activeCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+               </select>
+               <div className="flex gap-2">
+                 <button type="submit" disabled={suggestionBusy || !aliasPhrase.trim() || !aliasCategoryId} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-black text-primary-foreground disabled:opacity-50">
+                   {editingAliasId ? t('common.save') : t('settings.suggestionAliasAdd')}
+                 </button>
+                 {editingAliasId && (
+                   <button type="button" onClick={clearAliasEditor} className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-black text-gray-700 dark:border-gray-700 dark:text-gray-200">{t('common.cancel')}</button>
+                 )}
+               </div>
+             </form>
+
+             {suggestionAliases.length > 0 ? (
+               <div className="space-y-2">
+                 {suggestionAliases.map((alias) => {
+                   const category = categories.find((item) => item.id === alias.categoryId);
+                   return (
+                     <div key={alias.id} className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white/70 px-4 py-3 dark:border-gray-700 dark:bg-gray-950/40 sm:flex-row sm:items-center sm:justify-between">
+                       <div className="min-w-0">
+                         <p className="font-black text-gray-900 dark:text-white">{alias.phrase}</p>
+                         <p className="truncate text-xs text-gray-500 dark:text-gray-300">{category?.name || t('dashboard.unknownCategory')} · {alias.normalizedPhrase}</p>
+                       </div>
+                       <div className="flex shrink-0 gap-2">
+                         <button type="button" onClick={() => handleEditSuggestionAlias(alias)} disabled={suggestionBusy} className="rounded-xl border border-gray-200 px-3 py-2 text-xs font-black text-gray-700 disabled:opacity-50 dark:border-gray-700 dark:text-gray-200">{t('common.edit')}</button>
+                         <button type="button" onClick={() => void handleDeleteSuggestionAlias(alias)} disabled={suggestionBusy} className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-black text-rose-700 disabled:opacity-50 dark:border-rose-900/60 dark:text-rose-400">{t('common.delete')}</button>
+                       </div>
+                     </div>
+                   );
+                 })}
+               </div>
+             ) : (
+               <p className="text-sm font-medium text-gray-500 dark:text-gray-300">{t('settings.suggestionAliasEmpty')}</p>
+             )}
+
+             <button type="button" onClick={() => void handleResetSuggestionLearning()} disabled={suggestionBusy} className="rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-black text-rose-700 disabled:opacity-50 dark:border-rose-900/60 dark:bg-gray-950 dark:text-rose-400">
+               {t('settings.suggestionReset')}
+             </button>
+           </section>
+         )}
       </div>
       )}
       

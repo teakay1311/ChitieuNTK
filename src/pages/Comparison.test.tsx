@@ -33,10 +33,14 @@ vi.mock('../lib/supabase', () => ({
     onData([{ id: 'food', name: 'Food', color: '#ef4444', icon: 'Utensils' }]);
     return vi.fn();
   },
-  subscribeToExpenses: (_userId: string, options: { startDate: string }, onData: (items: any[]) => void) => {
-    onData(options.startDate === format(startOfMonth(new Date()), 'yyyy-MM-dd') ? state.current : state.previous);
-    return vi.fn();
-  },
+  subscribeToExpenseChanges: () => vi.fn(),
+  fetchExpenseComparisonSummary: vi.fn(async () => {
+    const map = (items: any[]) => {
+      const total = items.reduce((sum, item) => sum + item.amount, 0);
+      return { totalAmount: total, largestAmount: Math.max(0, ...items.map(item => item.amount)), transactionCount: items.length, categoryTotals: total ? [{ categoryId: 'food', amount: total }] : [], timeTotals: [], populatedBucketCount: 0, inclusivePeriodDays: 31 };
+    };
+    return { current: map(state.current), comparison: map(state.previous) };
+  }),
 }));
 vi.mock('recharts', () => ({
   ResponsiveContainer: ({ children }: { children: ReactNode }) => <>{children}</>,

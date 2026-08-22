@@ -15,13 +15,29 @@ This contains everything you need to run your app locally.
    `npm install`
 2. Copy `.env.example` to `.env.local`.
 3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_APP_URL` in `.env.local`.
-4. Run `supabase-schema.sql` in the Supabase SQL editor to create or safely upgrade the app tables, indexes, RLS policies, and transactional RPCs.
+4. For a new local database, use `supabase db reset --local` so migrations in `supabase/migrations` are the source of truth. For the existing hosted bootstrap flow, run `supabase-schema.sql` once in the Supabase SQL editor.
 5. Run the app:
    `npm run dev`
 
 ## Database upgrade safety
 
-`supabase-schema.sql` is idempotent. For an existing project, export a backup first, then run the complete file once in the Supabase SQL Editor before deploying the frontend. The upgrade only adds schema, indexes, import metadata, and RPCs; it does not modify or delete existing expenses or categories.
+`supabase-schema.sql` is idempotent. For an existing project, export a backup first, then run the complete file once in the Supabase SQL Editor before deploying the frontend. The migration pair in `supabase/migrations` contains the legacy baseline and the additive category-suggestions V2 upgrade for Supabase local/CI. The upgrade does not modify or delete existing expenses or categories.
+
+## Category suggestions V2 operations
+
+V2 is disabled by default per profile. Enable the flag only for the intended cohort; the app then initializes that user's derived feedback and statistics atomically. Disabling the flag hides suggestions without changing expenses, aliases, feedback, statistics, or outcomes.
+
+Before enabling V2 in production, register this daily Supabase Cron command at 02:15 UTC and verify one successful run:
+
+```sql
+select cron.schedule(
+  'purge-category-suggestion-outcomes-v2',
+  '15 2 * * *',
+  'select public.purge_expired_category_suggestion_outcomes_v2()'
+);
+```
+
+The job is a release gate: outcomes are not allowed to outlive 90 days. The repair RPC `rebuild_category_suggestions_v2_for_user(uuid)` is intentionally not granted to browser roles.
 
 The app uses these RPCs for atomic operations: account bootstrap, category merge, CSV preview/commit, category usage aggregation, and offline-draft sync/discard. A frontend deployed before the SQL upgrade cannot use those new flows safely.
 
@@ -31,9 +47,12 @@ Run these before deployment:
 
 ```bash
 npm run lint
+npm run test:db
 npm run test
 npm run build
 ```
+
+`npm run test:db` needs Supabase CLI plus Docker. The CI workflow starts local Supabase, resets migrations, runs the pgTAP database suite, then runs the frontend checks.
 
 ## Supabase Auth Redirects
 

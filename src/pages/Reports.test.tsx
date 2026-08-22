@@ -43,14 +43,16 @@ vi.mock('../lib/supabase', () => ({
   logSupabaseError: vi.fn(),
   OperationType: { GET: 'GET' },
   restoreExpense: vi.fn(),
+  fetchExpenseReportSummary: vi.fn(async () => {
+    const total = state.expenses.reduce((sum, item) => sum + item.amount, 0);
+    return { totalAmount: total, largestAmount: Math.max(0, ...state.expenses.map(item => item.amount)), transactionCount: state.expenses.length, categoryTotals: total ? [{ categoryId: 'food', amount: total }] : [], timeTotals: [], populatedBucketCount: 0, inclusivePeriodDays: 0 };
+  }),
+  fetchExpenseReportPage: vi.fn(async (_filter: unknown, _sort: unknown, page: number, pageSize: number) => ({ rows: state.expenses.slice((page - 1) * pageSize, page * pageSize), totalCount: state.expenses.length, page, pageSize })),
   subscribeToCategories: (_userId: string, onData: (items: any[]) => void) => {
     onData([{ id: 'food', name: 'Food', color: '#ef4444', icon: 'Utensils' }]);
     return vi.fn();
   },
-  subscribeToExpenses: (_userId: string, _options: unknown, onData: (items: any[]) => void) => {
-    onData(state.expenses);
-    return vi.fn();
-  },
+  subscribeToExpenseChanges: () => vi.fn(),
   updateExpense: vi.fn(),
 }));
 
@@ -87,9 +89,9 @@ describe('Reports data states', () => {
     expect(screen.queryByText('Old range expense')).not.toBeInTheDocument();
   });
 
-  it('announces the selected chart view', () => {
+  it('announces the selected chart view', async () => {
     renderReports();
-    expect(screen.getByRole('button', { name: 'reports.table' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('button', { name: 'reports.table' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'reports.barChart' })).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -102,14 +104,14 @@ describe('Reports data states', () => {
   it('restores report filters and the selected chart after remounting', async () => {
     const firstRender = renderReports();
     fireEvent.change(screen.getByLabelText('common.search'), { target: { value: 'cafe' } });
-    fireEvent.click(screen.getByRole('button', { name: 'reports.barChart' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'reports.barChart' }));
     await waitFor(() => expect(sessionStorage.getItem('chi-tieu-ntk-tab-state-v1:user-1:reports')).toContain('cafe'));
 
     firstRender.unmount();
     renderReports();
 
     expect(screen.getByLabelText('common.search')).toHaveValue('cafe');
-    expect(screen.getByRole('button', { name: 'reports.barChart' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('button', { name: 'reports.barChart' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('renders one desktop table with at most 50 expenses per page', async () => {
@@ -117,11 +119,10 @@ describe('Reports data states', () => {
     state.expenses = Array.from({ length: 51 }, (_, index) => ({ id: `expense-${index}`, amount: index + 1, categoryId: 'food', date, timestamp: index, note: `Expense ${index}` }));
     renderReports();
 
-    const table = await screen.findByRole('table');
-    expect(within(table).getAllByRole('row')).toHaveLength(52);
+    expect(within(await screen.findByRole('table')).getAllByRole('row')).toHaveLength(52);
     expect(screen.getByText('Page 1/2')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-    await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(3));
+    await waitFor(async () => expect(within(await screen.findByRole('table')).getAllByRole('row')).toHaveLength(3));
   });
 
   it('shows a pending draft without Supabase edit or delete actions', async () => {

@@ -1,5 +1,12 @@
 import { createClient, type User } from '@supabase/supabase-js';
 import type { GlobalSearchPage, SearchMatchReason } from './globalSearch';
+import type {
+  CategorySuggestionAlias,
+  CategorySuggestionEvidence,
+  SuggestionConfidence,
+  SuggestionIntent,
+  SuggestionSource,
+} from './categorySuggestionV2';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -70,6 +77,9 @@ export const mapProfile = (row: any) => ({
   monthlyBudget: row.monthly_budget || 0,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
+  categorySuggestionsV2Enabled: row.category_suggestions_v2_enabled === true,
+  categorySuggestionsV2InitializedAt: row.category_suggestions_v2_initialized_at || null,
+  categorySuggestionsV2ModelVersion: Number(row.category_suggestions_v2_model_version || 0),
 });
 
 export const mapCategory = (row: any) => ({
@@ -81,6 +91,7 @@ export const mapCategory = (row: any) => ({
   hiddenAt: row.hidden_at || null,
   archivedAt: row.archived_at || null,
   mergedIntoCategoryId: row.merged_into_category_id || null,
+  suggestionIntent: row.suggestion_intent || null,
   createdAt: row.created_at,
 });
 
@@ -103,6 +114,62 @@ export type ExpenseInput = {
   date: string;
   timestamp: number;
   note: string;
+};
+
+export type SuggestionContext = {
+  suggestedCategoryId: string;
+  confidence: Exclude<SuggestionConfidence, 'none'>;
+  source: SuggestionSource;
+};
+
+export type CategorySuggestionV3Status = 'ready' | 'initializing' | 'uninitialized' | 'disabled';
+
+export type CategorySuggestionV3Result = {
+  status: CategorySuggestionV3Status;
+  proposalId?: string;
+  code?: 'RATE_LIMITED';
+  confidence: SuggestionConfidence;
+  candidates: Array<{
+    categoryId: string;
+    score: number;
+    source: SuggestionSource;
+    reasonKey: string;
+  }>;
+  modelVersion: 3;
+};
+
+export type ExpenseReportFilter = {
+  startDate: string;
+  endDate: string;
+  search?: string;
+  categoryId?: string;
+  minAmount?: number;
+  maxAmount?: number;
+};
+
+export type ExpenseSort = 'newest' | 'oldest' | 'amount_desc' | 'amount_asc' | 'category_az' | 'note_az';
+
+export type ExpenseReportSummary = {
+  totalAmount: number;
+  largestAmount: number;
+  transactionCount: number;
+  categoryTotals: Array<{ categoryId: string | null; amount: number }>;
+  timeTotals: Array<{ bucket: string; amount: number }>;
+  populatedBucketCount: number;
+  inclusivePeriodDays: number;
+};
+
+export type ExpenseReportPage = {
+  rows: ExpenseRecord[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+};
+
+export type CategorySuggestionAliasRecord = CategorySuggestionAlias & {
+  userId: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type ExpenseQueryOptions = {
@@ -224,22 +291,8 @@ export async function fetchProfile(userId: string) {
 }
 
 export async function ensureProfile(user: User) {
-  const profile = await fetchProfile(user.id);
-  if (profile) return profile;
-
-  const { data, error } = await supabase
-    .from('profiles')
-    .insert({
-      id: user.id,
-      email: user.email || '',
-      created_at: nowIso(),
-      updated_at: nowIso(),
-    })
-    .select()
-    .single();
-
-  if (error) throw error;
-  return mapProfile(data);
+  void user;
+  return bootstrapUserData();
 }
 
 export async function bootstrapUserData() {
@@ -314,7 +367,12 @@ export async function deleteCategory(userId: string, id: string) {
 export async function updateCategoryState(
   userId: string,
   id: string,
-  updates: { hidden?: boolean; archived?: boolean; mergedIntoCategoryId?: string | null }
+  updates: {
+    hidden?: boolean;
+    archived?: boolean;
+    mergedIntoCategoryId?: string | null;
+    suggestionIntent?: SuggestionIntent | null;
+  }
 ) {
   const now = nowIso();
   const payload: Record<string, string | null> = {};
@@ -332,6 +390,10 @@ export async function updateCategoryState(
     payload.merged_into_category_id = updates.mergedIntoCategoryId || null;
   }
 
+  if ('suggestionIntent' in updates) {
+    payload.suggestion_intent = updates.suggestionIntent || null;
+  }
+
   const { data, error } = await supabase
     .from('categories')
     .update(payload)
@@ -342,6 +404,131 @@ export async function updateCategoryState(
 
   if (error) throw error;
   return mapCategory(data);
+}
+
+const mapCategorySuggestionAlias = (row: any): CategorySuggestionAliasRecord => ({
+  id: row.id,
+  userId: row.user_id,
+  categoryId: row.category_id,
+  phrase: row.phrase,
+  normalizedPhrase: row.normalized_phrase,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+  deletedAt: row.deleted_at || null,
+});
+
+export async function fetchCategorySuggestionAliases(userId: string) {
+  const { data, error } = await supabase
+    .from('category_suggestion_aliases')
+    .select('*')
+    .eq('user_id', userId)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return (data || []).map(mapCategorySuggestionAlias);
+}
+
+export async function createCategorySuggestionAlias(userId: string, input: { categoryId: string; phrase: string }) {
+  const { data, error } = await supabase
+    .from('category_suggestion_aliases')
+    .insert({ user_id: userId, category_id: input.categoryId, phrase: input.phrase })
+    .select()
+    .single();
+  if (error) throw error;
+  return mapCategorySuggestionAlias(data);
+}
+
+export async function updateCategorySuggestionAlias(userId: string, id: string, input: { categoryId: string; phrase: string }) {
+  const { data, error } = await supabase
+    .from('category_suggestion_aliases')
+    .update({ category_id: input.categoryId, phrase: input.phrase, updated_at: nowIso() })
+    .eq('user_id', userId)
+    .eq('id', id)
+    .select()
+    .single();
+  if (error) throw error;
+  return mapCategorySuggestionAlias(data);
+}
+
+export async function deleteCategorySuggestionAlias(userId: string, id: string) {
+  const { error } = await supabase
+    .from('category_suggestion_aliases')
+    .update({ deleted_at: nowIso(), updated_at: nowIso() })
+    .eq('user_id', userId)
+    .eq('id', id);
+  if (error) throw error;
+}
+
+export async function initializeCategorySuggestionsV2() {
+  const { data, error } = await supabase.rpc('initialize_category_suggestions_v2');
+  if (error) throw error;
+  return data;
+}
+
+export async function resetCategorySuggestionsV2() {
+  const { error } = await supabase.rpc('reset_category_suggestions_v2');
+  if (error) throw error;
+}
+
+export async function getCategorySuggestionStatusV3(): Promise<{ enabled: boolean; status: CategorySuggestionV3Status; modelVersion: 3 }> {
+  const { data, error } = await supabase.rpc('get_category_suggestion_status_v3');
+  if (error) throw error;
+  return {
+    enabled: data?.enabled === true,
+    status: data?.status === 'ready' || data?.status === 'initializing' || data?.status === 'uninitialized'
+      ? data.status
+      : 'disabled',
+    modelVersion: 3,
+  };
+}
+
+export async function initializeCategorySuggestionsV3() {
+  const { data, error } = await supabase.rpc('initialize_category_suggestions_v3');
+  if (error) throw error;
+  return data as { status: 'ready'; feedbackCount?: number; modelVersion: 3 };
+}
+
+export async function resetCategorySuggestionsV3() {
+  const { error } = await supabase.rpc('reset_category_suggestions_v3');
+  if (error) throw error;
+}
+
+export async function getCategorySuggestionV3(note: string): Promise<CategorySuggestionV3Result> {
+  const { data, error } = await supabase.rpc('get_category_suggestion_v3', { p_note: note });
+  if (error) throw error;
+  const status: CategorySuggestionV3Status = data?.status === 'ready' || data?.status === 'initializing' || data?.status === 'uninitialized'
+    ? data.status
+    : 'disabled';
+  const confidence: SuggestionConfidence = data?.confidence === 'high' || data?.confidence === 'medium' ? data.confidence : 'none';
+  const candidates = Array.isArray(data?.candidates) ? data.candidates.map((item: any) => ({
+    categoryId: String(item.categoryId || ''),
+    score: Number(item.score || 0),
+    source: item.source as SuggestionSource,
+    reasonKey: String(item.reasonKey || ''),
+  })).filter((item: { categoryId: string }) => item.categoryId) : [];
+  return {
+    status,
+    proposalId: typeof data?.proposalId === 'string' ? data.proposalId : undefined,
+    code: data?.code === 'RATE_LIMITED' ? 'RATE_LIMITED' : undefined,
+    confidence,
+    candidates,
+    modelVersion: 3,
+  };
+}
+
+export async function fetchCategorySuggestionEvidence(signalKeys: string[]): Promise<CategorySuggestionEvidence[]> {
+  if (signalKeys.length === 0) return [];
+  const { data, error } = await supabase.rpc('get_category_suggestion_evidence_v2', { p_signal_keys: signalKeys });
+  if (error) throw error;
+  return (data || []).map((row: any) => ({
+    categoryId: row.category_id,
+    signalKind: row.signal_kind,
+    signalKey: row.signal_key,
+    observationCount: Number(row.observation_count || 0),
+    weightedCount: Number(row.weighted_count || 0),
+    asOf: row.as_of,
+    lastExpenseDate: row.last_expense_date,
+  }));
 }
 
 export async function mergeCategory(userId: string, sourceId: string, targetId: string) {
@@ -487,6 +674,82 @@ export async function createExpense(
   return mapExpense(data);
 }
 
+export async function saveExpenseV2(
+  expense: ExpenseInput & { id: string },
+  suggestionContext?: SuggestionContext | null,
+) {
+  const { data, error } = await supabase.rpc('save_expense_v2', {
+    p_expense_id: expense.id,
+    p_amount: expense.amount,
+    p_category_id: expense.categoryId,
+    p_date: expense.date,
+    p_timestamp: expense.timestamp,
+    p_note: expense.note,
+    p_suggestion_context: suggestionContext ? {
+      suggestedCategoryId: suggestionContext.suggestedCategoryId,
+      confidence: suggestionContext.confidence,
+      source: suggestionContext.source,
+    } : null,
+  });
+  if (error) throw error;
+  return mapExpense(data);
+}
+
+export async function saveExpensesV2(
+  expenses: Array<ExpenseInput & { id: string; suggestionContext?: SuggestionContext | null }>,
+) {
+  if (expenses.length === 0) return [];
+  const { data, error } = await supabase.rpc('save_expenses_v2', {
+    p_expenses: expenses.map(expense => ({
+      id: expense.id,
+      amount: expense.amount,
+      categoryId: expense.categoryId,
+      date: expense.date,
+      timestamp: expense.timestamp,
+      note: expense.note,
+      suggestionContext: expense.suggestionContext || null,
+    })),
+  });
+  if (error) throw error;
+  return (data || []).map(mapExpense);
+}
+
+export async function saveExpenseV3(
+  expense: ExpenseInput & { id: string },
+  suggestionProposalId?: string | null,
+) {
+  const { data, error } = await supabase.rpc('save_expense_v3', {
+    p_expense_id: expense.id,
+    p_amount: expense.amount,
+    p_category_id: expense.categoryId,
+    p_date: expense.date,
+    p_timestamp: expense.timestamp,
+    p_note: expense.note,
+    p_suggestion_proposal_id: suggestionProposalId || null,
+  });
+  if (error) throw error;
+  return mapExpense(data);
+}
+
+export async function saveExpensesV3(
+  expenses: Array<ExpenseInput & { id: string; suggestionProposalId?: string | null }>,
+) {
+  if (expenses.length === 0) return [];
+  const { data, error } = await supabase.rpc('save_expenses_v3', {
+    p_expenses: expenses.map(expense => ({
+      id: expense.id,
+      amount: expense.amount,
+      categoryId: expense.categoryId,
+      date: expense.date,
+      timestamp: expense.timestamp,
+      note: expense.note,
+      suggestionProposalId: expense.suggestionProposalId || null,
+    })),
+  });
+  if (error) throw error;
+  return (data || []).map(mapExpense);
+}
+
 export type OfflineDraftSyncStatus = 'saved' | 'cancelled';
 
 export async function syncOfflineExpenseDraft(userId: string, draft: ExpenseInput & { id: string }): Promise<OfflineDraftSyncStatus> {
@@ -498,6 +761,42 @@ export async function syncOfflineExpenseDraft(userId: string, draft: ExpenseInpu
     p_date: draft.date,
     p_timestamp: draft.timestamp,
     p_note: draft.note,
+  });
+  if (error) throw error;
+  return data?.status === 'cancelled' ? 'cancelled' : 'saved';
+}
+
+export async function syncOfflineExpenseDraftV2(
+  draft: ExpenseInput & { id: string; suggestionContext?: SuggestionContext | null },
+): Promise<OfflineDraftSyncStatus> {
+  const { data, error } = await supabase.rpc('sync_offline_expense_draft_v2', {
+    p_expense_id: draft.id,
+    p_amount: draft.amount,
+    p_category_id: draft.categoryId,
+    p_date: draft.date,
+    p_timestamp: draft.timestamp,
+    p_note: draft.note,
+    p_suggestion_context: draft.suggestionContext ? {
+      suggestedCategoryId: draft.suggestionContext.suggestedCategoryId,
+      confidence: draft.suggestionContext.confidence,
+      source: draft.suggestionContext.source,
+    } : null,
+  });
+  if (error) throw error;
+  return data?.status === 'cancelled' ? 'cancelled' : 'saved';
+}
+
+export async function syncOfflineExpenseDraftV3(
+  draft: ExpenseInput & { id: string; suggestionProposalId?: string | null },
+): Promise<OfflineDraftSyncStatus> {
+  const { data, error } = await supabase.rpc('sync_offline_expense_draft_v3', {
+    p_expense_id: draft.id,
+    p_amount: draft.amount,
+    p_category_id: draft.categoryId,
+    p_date: draft.date,
+    p_timestamp: draft.timestamp,
+    p_note: draft.note,
+    p_suggestion_proposal_id: draft.suggestionProposalId || null,
   });
   if (error) throw error;
   return data?.status === 'cancelled' ? 'cancelled' : 'saved';
@@ -622,12 +921,83 @@ export async function permanentlyDeleteExpenses(userId: string, ids: string[]) {
 }
 
 export async function updateMonthlyBudget(userId: string, monthlyBudget: number) {
-  const { error } = await supabase
-    .from('profiles')
-    .update({ monthly_budget: monthlyBudget, updated_at: nowIso() })
-    .eq('id', userId);
-
+  void userId;
+  const { error } = await supabase.rpc('update_monthly_budget', { p_monthly_budget: monthlyBudget });
   if (error) throw error;
+}
+
+const toSafeReportNumber = (value: unknown) => {
+  const numberValue = Number(value || 0);
+  if (!Number.isFinite(numberValue) || Math.abs(numberValue) > Number.MAX_SAFE_INTEGER) {
+    throw new Error('REPORT_AMOUNT_OUT_OF_RANGE');
+  }
+  return numberValue;
+};
+
+const reportFilterPayload = (filter: ExpenseReportFilter) => ({
+  startDate: filter.startDate,
+  endDate: filter.endDate,
+  search: filter.search?.trim() || '',
+  categoryId: filter.categoryId || '',
+  minAmount: filter.minAmount ?? null,
+  maxAmount: filter.maxAmount ?? null,
+});
+
+export async function fetchExpenseReportSummary(filter: ExpenseReportFilter, timeBucket: 'day' | 'month'): Promise<ExpenseReportSummary> {
+  const { data, error } = await supabase.rpc('get_expense_report_summary_v2', {
+    p_filter: reportFilterPayload(filter),
+    p_time_bucket: timeBucket,
+  });
+  if (error) throw error;
+  return {
+    totalAmount: toSafeReportNumber(data?.totalAmount),
+    largestAmount: toSafeReportNumber(data?.largestAmount),
+    transactionCount: Number(data?.transactionCount || 0),
+    categoryTotals: Array.isArray(data?.categoryTotals) ? data.categoryTotals.map((item: any) => ({
+      categoryId: typeof item.categoryId === 'string' ? item.categoryId : null,
+      amount: toSafeReportNumber(item.amount),
+    })) : [],
+    timeTotals: Array.isArray(data?.timeTotals) ? data.timeTotals.map((item: any) => ({
+      bucket: String(item.bucket || ''),
+      amount: toSafeReportNumber(item.amount),
+    })) : [],
+    populatedBucketCount: Number(data?.populatedBucketCount || 0),
+    inclusivePeriodDays: Number(data?.inclusivePeriodDays || 0),
+  };
+}
+
+export async function fetchExpenseReportPage(filter: ExpenseReportFilter, sort: ExpenseSort, page: number, pageSize = 50): Promise<ExpenseReportPage> {
+  const { data, error } = await supabase.rpc('get_expense_report_page_v2', {
+    p_filter: reportFilterPayload(filter),
+    p_sort: sort,
+    p_page: page,
+    p_page_size: pageSize,
+  });
+  if (error) throw error;
+  return {
+    rows: Array.isArray(data?.rows) ? data.rows.map(mapExpense) : [],
+    totalCount: Number(data?.totalCount || 0),
+    page: Number(data?.page || page),
+    pageSize: Number(data?.pageSize || pageSize),
+  };
+}
+
+export async function fetchExpenseComparisonSummary(current: ExpenseReportFilter, comparison: ExpenseReportFilter) {
+  const { data, error } = await supabase.rpc('get_expense_comparison_summary_v2', {
+    p_current_filter: reportFilterPayload(current),
+    p_comparison_filter: reportFilterPayload(comparison),
+  });
+  if (error) throw error;
+  const mapSummary = (summary: any): ExpenseReportSummary => ({
+    totalAmount: toSafeReportNumber(summary?.totalAmount),
+    largestAmount: toSafeReportNumber(summary?.largestAmount),
+    transactionCount: Number(summary?.transactionCount || 0),
+    categoryTotals: Array.isArray(summary?.categoryTotals) ? summary.categoryTotals.map((item: any) => ({ categoryId: typeof item.categoryId === 'string' ? item.categoryId : null, amount: toSafeReportNumber(item.amount) })) : [],
+    timeTotals: Array.isArray(summary?.timeTotals) ? summary.timeTotals.map((item: any) => ({ bucket: String(item.bucket || ''), amount: toSafeReportNumber(item.amount) })) : [],
+    populatedBucketCount: Number(summary?.populatedBucketCount || 0),
+    inclusivePeriodDays: Number(summary?.inclusivePeriodDays || 0),
+  });
+  return { current: mapSummary(data?.current), comparison: mapSummary(data?.comparison) };
 }
 
 export async function fetchCategoryUsage(userId: string) {
@@ -812,6 +1182,42 @@ export function subscribeToCategories(
   };
 }
 
+export function subscribeToCategorySuggestionAliases(
+  userId: string,
+  onData: (aliases: CategorySuggestionAliasRecord[]) => void,
+  onError: (error: unknown) => void,
+) {
+  let active = true;
+  const load = async () => {
+    try {
+      const aliases = await fetchCategorySuggestionAliases(userId);
+      if (active) onData(aliases);
+    } catch (error) {
+      if (active) onError(error);
+    }
+  };
+  void load();
+  const channel = supabase
+    .channel(`category-suggestion-aliases:${userId}:${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'category_suggestion_aliases', filter: `user_id=eq.${userId}` }, load)
+    .subscribe();
+  return () => {
+    active = false;
+    supabase.removeChannel(channel);
+  };
+}
+
+export function subscribeToCategorySuggestionStats(
+  userId: string,
+  onChange: () => void,
+) {
+  const channel = supabase
+    .channel(`category-suggestion-stats:${userId}:${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'category_suggestion_signal_stats', filter: `user_id=eq.${userId}` }, onChange)
+    .subscribe();
+  return () => supabase.removeChannel(channel);
+}
+
 export function subscribeToExpenses(
   userId: string,
   options: ExpenseQueryOptions,
@@ -840,6 +1246,18 @@ export function subscribeToExpenses(
     active = false;
     supabase.removeChannel(channel);
   };
+}
+
+/**
+ * Realtime invalidation for server-side report queries.  Unlike
+ * subscribeToExpenses this never reloads the complete expense collection.
+ */
+export function subscribeToExpenseChanges(userId: string, onChange: () => void) {
+  const channel = supabase
+    .channel(`expense-changes:${userId}:${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses', filter: `user_id=eq.${userId}` }, onChange)
+    .subscribe();
+  return () => supabase.removeChannel(channel);
 }
 
 export function subscribeToDeletedExpenses(

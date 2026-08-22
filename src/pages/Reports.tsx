@@ -2,13 +2,15 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   deleteExpense,
+  fetchExpenseReportPage,
+  fetchExpenseReportSummary,
   fetchExpenseById,
   isCategorySelectable,
   logSupabaseError,
   OperationType,
   restoreExpense,
   subscribeToCategories,
-  subscribeToExpenses,
+  subscribeToExpenseChanges,
   updateExpense,
 } from '../lib/supabase';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -24,7 +26,7 @@ import { usePrivacy } from '../contexts/PrivacyContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useUndo } from '../contexts/UndoContext';
 import { useFeedback } from '../contexts/FeedbackContext';
-import { isValidDateRange, mergeExpensesWithPendingDrafts } from '../lib/analytics';
+import { isValidDateRange } from '../lib/analytics';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useOfflineSync } from '../contexts/OfflineSyncContext';
 import { readTabState, writeTabState } from '../lib/tabState';
@@ -132,6 +134,9 @@ export function Reports() {
     : { borderRadius: '12px', border: '1px solid #E6E2DC', backgroundColor: '#FFFFFF', boxShadow: '0 1px 3px rgb(0 0 0 / 0.08)', color: '#1F1E1B' };
   const [categories, setCategories] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
+  const [reportSummary, setReportSummary] = useState<Awaited<ReturnType<typeof fetchExpenseReportSummary>> | null>(null);
+  const [reportPageTotalCount, setReportPageTotalCount] = useState(0);
+  const [reportRefreshVersion, setReportRefreshVersion] = useState(0);
 
   const [startDate, setStartDate] = useState(restoredTabState.startDate);
   const [endDate, setEndDate] = useState(restoredTabState.endDate);
@@ -170,7 +175,7 @@ export function Reports() {
   const longPressTimerRef = useRef<number | null>(null);
   const deepLinkRequestRef = useRef<string | null>(null);
   const dateRangeIsValid = useMemo(() => isValidDateRange({ startDate, endDate }), [endDate, startDate]);
-  const expenseQueryKey = `${user?.id || 'signed-out'}:${startDate}:${endDate}`;
+  const expenseQueryKey = `${user?.id || 'signed-out'}:${startDate}:${endDate}:${searchTerm}:${categoryFilter}:${minAmount}:${maxAmount}:${sortMode}:${currentPage}:${reportRefreshVersion}`;
   const expensesLoading = Boolean(user) && dateRangeIsValid && loadedExpenseQueryKey !== expenseQueryKey;
   const expenseLoadError = expenseLoadErrorKey === expenseQueryKey;
 
@@ -228,34 +233,61 @@ export function Reports() {
     return () => unsubCats();
   }, [user]);
 
+  const reportFilter = useMemo(() => ({
+    startDate,
+    endDate,
+    search: searchTerm,
+    categoryId: categoryFilter === 'all' ? undefined : categoryFilter,
+    minAmount: parseAmount(minAmount) || undefined,
+    maxAmount: parseAmount(maxAmount) || undefined,
+  }), [categoryFilter, endDate, maxAmount, minAmount, searchTerm, startDate]);
+
   useEffect(() => {
     if (!user || !dateRangeIsValid) {
       setExpenses([]);
+      setReportSummary(null);
+      setReportPageTotalCount(0);
       setLoadedExpenseQueryKey(expenseQueryKey);
       setExpenseLoadErrorKey(null);
       return;
     }
-
+    let active = true;
     setExpenseLoadErrorKey(null);
+    const bucket = activeFilter === 'year' ? 'month' : 'day';
+    void Promise.all([
+      fetchExpenseReportSummary(reportFilter, bucket),
+      fetchExpenseReportPage(reportFilter, sortMode, currentPage, REPORT_PAGE_SIZE),
+    ]).then(([summary, page]) => {
+      if (!active) return;
+      setReportSummary(summary);
+      setExpenses(page.rows);
+      setReportPageTotalCount(page.totalCount);
+      setLoadedExpenseQueryKey(expenseQueryKey);
+      setExpenseLoadErrorKey(null);
+    }).catch((error) => {
+      if (!active) return;
+      setExpenses([]);
+      setReportSummary(null);
+      setReportPageTotalCount(0);
+      setLoadedExpenseQueryKey(expenseQueryKey);
+      setExpenseLoadErrorKey(expenseQueryKey);
+      logSupabaseError(error, OperationType.GET, `users/${user.id}/expense-report`);
+    });
+    return () => { active = false; };
+  }, [activeFilter, currentPage, dateRangeIsValid, expenseQueryKey, reportFilter, sortMode, user]);
 
-    const unsubscribe = subscribeToExpenses(
-      user.id,
-      { startDate, endDate },
-      (items) => {
-        setExpenses(items);
-        setLoadedExpenseQueryKey(expenseQueryKey);
-        setExpenseLoadErrorKey(null);
-      },
-      (error) => {
-        setExpenses([]);
-        setLoadedExpenseQueryKey(expenseQueryKey);
-        setExpenseLoadErrorKey(expenseQueryKey);
-        logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (filter)`);
-      }
-    );
-
-    return () => unsubscribe();
-  }, [dateRangeIsValid, endDate, expenseQueryKey, startDate, user]);
+  useEffect(() => {
+    if (!user) return;
+    let timer: number | undefined;
+    const unsubscribe = subscribeToExpenseChanges(user.id, () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setReportRefreshVersion(version => version + 1), 250);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [user]);
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
@@ -266,40 +298,14 @@ export function Reports() {
     return () => mediaQuery.removeEventListener('change', update);
   }, []);
 
-  const linkedExpenses = useMemo(
-    () => mergeExpensesWithPendingDrafts(
-      loadedExpenseQueryKey === expenseQueryKey ? expenses : [],
-      drafts,
-      { startDate, endDate }
-    ),
-    [drafts, endDate, expenseQueryKey, expenses, loadedExpenseQueryKey, startDate]
-  );
-  const reportExpenses = dateRangeIsValid && !expensesLoading ? linkedExpenses : [];
-  const pendingExpenseCount = reportExpenses.filter(expense => expense.pending).length;
-
-  const filteredExpenses = useMemo(() => {
-    return filterReportExpenses(reportExpenses, categories, searchTerm, categoryFilter, minAmount, maxAmount);
-  }, [reportExpenses, categories, searchTerm, categoryFilter, minAmount, maxAmount]);
-
-  const sortedExpenses = useMemo(() => {
-    const getCategoryName = (expense: any) => categories.find(c => c.id === expense.categoryId)?.name || t('dashboard.unknownCategory');
-    const byText = (left: string, right: string) => left.localeCompare(right, language === 'vi' ? 'vi' : 'en', { sensitivity: 'base' });
-    const byNewest = (a: any, b: any) => b.timestamp - a.timestamp || new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
-    const byOldest = (a: any, b: any) => a.timestamp - b.timestamp || new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
-
-    return [...filteredExpenses].sort((a, b) => {
-      if (sortMode === 'oldest') return byOldest(a, b);
-      if (sortMode === 'amount_desc') return b.amount - a.amount || byNewest(a, b);
-      if (sortMode === 'amount_asc') return a.amount - b.amount || byNewest(a, b);
-      if (sortMode === 'category_az') return byText(getCategoryName(a), getCategoryName(b)) || byNewest(a, b);
-      if (sortMode === 'note_az') return byText(String(a.note || ''), String(b.note || '')) || byNewest(a, b);
-      return byNewest(a, b);
-    });
-  }, [filteredExpenses, categories, sortMode, language, t]);
-
-  const pageCount = Math.max(1, Math.ceil(sortedExpenses.length / REPORT_PAGE_SIZE));
+  const pendingDrafts = useMemo(() => drafts.filter(draft => draft.date >= startDate && draft.date <= endDate).map(draft => ({ ...draft, pending: true })), [drafts, endDate, startDate]);
+  const reportExpenses = dateRangeIsValid && !expensesLoading ? [...expenses, ...pendingDrafts] : [];
+  const pendingExpenseCount = pendingDrafts.length;
+  const filteredExpenses = useMemo(() => filterReportExpenses(reportExpenses, categories, searchTerm, categoryFilter, minAmount, maxAmount), [categories, categoryFilter, maxAmount, minAmount, reportExpenses, searchTerm]);
+  const sortedExpenses = filteredExpenses;
+  const pageCount = Math.max(1, Math.ceil((reportPageTotalCount + pendingExpenseCount) / REPORT_PAGE_SIZE));
   const activePage = Math.min(currentPage, pageCount);
-  const pageExpenses = sortedExpenses.slice((activePage - 1) * REPORT_PAGE_SIZE, activePage * REPORT_PAGE_SIZE);
+  const pageExpenses = sortedExpenses;
 
   useEffect(() => {
     setCurrentPage(1);
@@ -310,12 +316,9 @@ export function Reports() {
   }, [pageCount]);
 
   const categoryTotals = useMemo(() => {
-    const totals: Record<string, number> = {};
-    filteredExpenses.forEach(exp => {
-      totals[exp.categoryId] = (totals[exp.categoryId] || 0) + exp.amount;
-    });
-
-    return Object.entries(totals)
+    const amounts = new Map<string, number>((reportSummary?.categoryTotals || []).filter((entry) => entry.categoryId).map((entry) => [entry.categoryId!, entry.amount]));
+    pendingDrafts.forEach((draft) => amounts.set(draft.categoryId, (amounts.get(draft.categoryId) || 0) + Number(draft.amount || 0)));
+    return [...amounts.entries()]
       .map(([categoryId, amount]) => {
         const cat = categories.find(c => c.id === categoryId);
         return {
@@ -327,20 +330,11 @@ export function Reports() {
         };
       })
       .sort((a, b) => b.amount - a.amount);
-  }, [filteredExpenses, categories, t]);
+  }, [categories, pendingDrafts, reportSummary?.categoryTotals, t]);
 
   const timeData = useMemo(() => {
-    const grouped: Record<string, number> = {};
-    filteredExpenses.forEach(exp => {
-      let key = exp.date;
-      if (activeFilter === 'year') {
-         key = exp.date.substring(0, 7);
-      }
-      grouped[key] = (grouped[key] || 0) + exp.amount;
-    });
-    return Object.entries(grouped)
-      .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
-      .map(([dateKey, amount]) => {
+    return (reportSummary?.timeTotals || [])
+      .map(({ bucket: dateKey, amount }) => {
         let label = dateKey;
         if (activeFilter === 'year') {
            label = format(parseISO(`${dateKey}-01`), 'MM/yyyy', { locale: currentLocale });
@@ -352,14 +346,12 @@ export function Reports() {
           amount
         };
       });
-  }, [filteredExpenses, activeFilter, currentLocale]);
+  }, [activeFilter, currentLocale, reportSummary?.timeTotals]);
 
-  const totalExpense = useMemo(() => filteredExpenses.reduce((sum, exp) => sum + exp.amount, 0), [filteredExpenses]);
-  const largestTransactionAmount = useMemo(
-    () => filteredExpenses.reduce((max, expense) => Math.max(max, expense.amount), 0),
-    [filteredExpenses]
-  );
-  const averageExpense = useMemo(() => timeData.length > 0 ? totalExpense / timeData.length : 0, [timeData, totalExpense]);
+  const pendingTotal = pendingDrafts.reduce((sum, draft) => sum + Number(draft.amount || 0), 0);
+  const totalExpense = (reportSummary?.totalAmount || 0) + pendingTotal;
+  const largestTransactionAmount = Math.max(reportSummary?.largestAmount || 0, ...pendingDrafts.map(draft => Number(draft.amount || 0)));
+  const averageExpense = reportSummary && reportSummary.populatedBucketCount > 0 ? totalExpense / reportSummary.populatedBucketCount : 0;
   const trendData = useMemo(() => {
     if (timeData.length !== 1) return timeData;
     return [{ label: t('reports.startPoint'), amount: 0 }, ...timeData];
@@ -814,7 +806,7 @@ export function Reports() {
             {t('reports.filters')}
           </span>
           <span className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-300">
-            {sortedExpenses.length}
+            {reportPageTotalCount + pendingExpenseCount}
           </span>
         </button>
       </div>
@@ -908,7 +900,7 @@ export function Reports() {
              {getIcon('CreditCard', 48)}
            </div>
            <h2 className="text-[11px] font-bold text-gray-500 dark:text-gray-200 mb-2 uppercase tracking-normal leading-tight">{t('reports.largestTransaction')}</h2>
-           {filteredExpenses.length > 0 ? (
+           {reportPageTotalCount + pendingExpenseCount > 0 ? (
              <div className={cn("whitespace-nowrap tabular-nums font-black leading-none text-gray-900 dark:text-white", getSingleLineCurrencyTextClass(largestTransactionLabel))}>
                {largestTransactionLabel}
              </div>
@@ -1190,7 +1182,7 @@ export function Reports() {
                     <div>
                       <h2 className="text-lg font-bold text-gray-900 dark:text-white">{t('reports.tableTitle')}</h2>
                       <p className="text-xs font-bold text-gray-500 dark:text-gray-300 mt-1">
-                        {t('reports.tableSummary', { count: sortedExpenses.length, total: privacyMode ? '••••••' : formatPrivateCurrency(totalExpense) })}
+                        {t('reports.tableSummary', { count: reportPageTotalCount + pendingExpenseCount, total: privacyMode ? '••••••' : formatPrivateCurrency(totalExpense) })}
                       </p>
                     </div>
                     <div className="text-xs font-black uppercase tracking-widest text-gray-500 dark:text-gray-300">
@@ -1198,7 +1190,7 @@ export function Reports() {
                     </div>
                   </div>
 
-                  {sortedExpenses.length > 0 ? (
+                  {reportPageTotalCount + pendingExpenseCount > 0 ? (
                     <>
                     {!isDesktop ? (
                     <div className="space-y-2">

@@ -52,7 +52,14 @@ export function ResetPassword() {
       setCheckingSession(false);
     };
 
-    void checkRecoverySession();
+    void checkRecoverySession().catch((cause) => {
+      sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
+      if (!mounted) return;
+      console.error('Failed to check password recovery session:', cause);
+      setCanReset(false);
+      setError(t('resetPassword.sessionMissing'));
+      setCheckingSession(false);
+    });
 
     return () => {
       mounted = false;

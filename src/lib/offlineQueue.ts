@@ -1,4 +1,10 @@
-import { syncOfflineExpenseDraft, type ExpenseInput } from './supabase';
+import {
+  syncOfflineExpenseDraft,
+  syncOfflineExpenseDraftV2,
+  syncOfflineExpenseDraftV3,
+  type ExpenseInput,
+  type SuggestionContext,
+} from './supabase';
 
 export type OfflineExpenseDraft = ExpenseInput & {
   id: string;
@@ -7,6 +13,8 @@ export type OfflineExpenseDraft = ExpenseInput & {
   updatedAt: string;
   attempts: number;
   lastError?: string;
+  suggestionContext?: SuggestionContext | null;
+  suggestionProposalId?: string | null;
 };
 
 export type OfflineSyncResult = {
@@ -51,7 +59,14 @@ const isOfflineExpenseDraft = (value: unknown): value is OfflineExpenseDraft => 
     && isValidIsoDate(value.createdAt)
     && isValidIsoDate(value.updatedAt)
     && typeof value.attempts === 'number' && Number.isFinite(value.attempts) && value.attempts >= 0
-    && (value.lastError === undefined || typeof value.lastError === 'string');
+    && (value.lastError === undefined || typeof value.lastError === 'string')
+    && (value.suggestionContext === undefined || value.suggestionContext === null || (
+      isRecord(value.suggestionContext)
+      && typeof value.suggestionContext.suggestedCategoryId === 'string'
+      && (value.suggestionContext.confidence === 'high' || value.suggestionContext.confidence === 'medium')
+      && typeof value.suggestionContext.source === 'string'
+    ))
+    && (value.suggestionProposalId === undefined || value.suggestionProposalId === null || typeof value.suggestionProposalId === 'string');
 };
 
 const isOfflineExpenseDiscard = (value: unknown): value is OfflineExpenseDiscard => {
@@ -96,7 +111,7 @@ const writeAllDiscards = (discards: OfflineExpenseDiscard[]) => {
   window.dispatchEvent(new CustomEvent(OFFLINE_QUEUE_EVENT));
 };
 
-const normalizeDraft = (userId: string, draft: ExpenseInput & { id: string }): OfflineExpenseDraft => {
+const normalizeDraft = (userId: string, draft: ExpenseInput & { id: string; suggestionContext?: SuggestionContext | null; suggestionProposalId?: string | null }): OfflineExpenseDraft => {
   const now = new Date().toISOString();
   return {
     ...draft,
@@ -132,7 +147,7 @@ export function removeOfflineExpenseDiscards(userId: string, ids: string[]) {
   return getOfflineExpenseDiscards(userId);
 }
 
-export function enqueueOfflineDrafts(userId: string, drafts: Array<ExpenseInput & { id: string }>) {
+export function enqueueOfflineDrafts(userId: string, drafts: Array<ExpenseInput & { id: string; suggestionContext?: SuggestionContext | null; suggestionProposalId?: string | null }>) {
   const current = readAllDrafts();
   const byId = new Map(current.map(draft => [draft.id, draft]));
   drafts.forEach(draft => {
@@ -233,14 +248,21 @@ export async function syncOfflineDrafts(userId: string, options: OfflineSyncOpti
         || getOfflineExpenseDiscards(userId).some(discard => discard.id === draft.id)) {
         continue;
       }
-      const status = await syncOfflineExpenseDraft(userId, {
+      const syncInput = {
         id: draft.id,
         amount: draft.amount,
         categoryId: draft.categoryId,
         date: draft.date,
         timestamp: draft.timestamp,
         note: draft.note,
-      });
+        suggestionContext: draft.suggestionContext,
+        suggestionProposalId: draft.suggestionProposalId,
+      };
+      const status = draft.suggestionProposalId
+        ? await syncOfflineExpenseDraftV3(syncInput)
+        : draft.suggestionContext
+          ? await syncOfflineExpenseDraftV2(syncInput)
+          : await syncOfflineExpenseDraft(userId, syncInput);
       if (status === 'saved') synced += 1;
       removeOfflineDrafts(userId, [draft.id]);
     } catch (error) {

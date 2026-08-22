@@ -60,6 +60,8 @@ vi.mock('../lib/supabase', () => ({
   isCategoryInUseError: vi.fn(), logSupabaseError: vi.fn(), mergeCategory: vi.fn(), permanentlyDeleteExpense: vi.fn(),
   permanentlyDeleteExpenses: vi.fn(), restoreExpense: vi.fn(), restoreStarterCategories: vi.fn(), runSystemChecks: vi.fn(),
   updateCategoryState: vi.fn(), updateMonthlyBudget: vi.fn(),
+  getCategorySuggestionStatusV3: vi.fn().mockResolvedValue({ enabled: false, status: 'disabled', modelVersion: 3 }),
+  resetCategorySuggestionsV3: vi.fn(),
 }));
 
 describe('Settings CSV import', () => {

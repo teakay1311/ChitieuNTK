@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   type AppUser,
   PASSWORD_RECOVERY_STORAGE_KEY,
@@ -8,16 +8,24 @@ import {
 } from '../lib/supabase';
 import { clearUserTabStates } from '../lib/tabState';
 
+export type AuthState = 'checking_session' | 'bootstrapping' | 'ready' | 'initialization_error' | 'session_error';
+
 interface AuthContextType {
   user: AppUser | null;
   loading: boolean;
+  state: AuthState;
+  error: string | null;
   logout: () => Promise<void>;
+  retryInitialization: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
+  state: 'checking_session',
+  error: null,
   logout: async () => {},
+  retryInitialization: async () => {},
 });
 
 const pendingUserInitializations = new Map<string, Promise<void>>();
@@ -44,35 +52,51 @@ async function initializeUserData(userAuth: AppUser) {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState<AuthState>('checking_session');
+  const [error, setError] = useState<string | null>(null);
+  const loadUserRef = useRef<(nextUser: AppUser | null) => Promise<void>>(async () => {});
+  const userRef = useRef<AppUser | null>(null);
+  userRef.current = user;
 
   useEffect(() => {
     let mounted = true;
-    let initializedUserId: string | null = null;
+    let sessionEpoch = 0;
 
     const loadUser = async (userAuth: AppUser | null) => {
-      if (userAuth) {
-        if (initializedUserId !== userAuth.id) {
-          initializedUserId = userAuth.id;
-          try {
-            await initializeUserData(userAuth);
-          } catch (error) {
-            console.error('Failed to initialize user profile/categories:', error);
-          }
-        }
-        if (mounted) setUser(userAuth);
-      } else {
-        initializedUserId = null;
-        if (mounted) setUser(null);
+      const epoch = ++sessionEpoch;
+      if (!userAuth) {
+        if (!mounted || epoch !== sessionEpoch) return;
+        setUser(null);
+        setError(null);
+        setState('ready');
+        return;
       }
-      if (mounted) setLoading(false);
+      if (mounted && epoch === sessionEpoch) {
+        setUser(userAuth);
+        setError(null);
+        setState('bootstrapping');
+      }
+      try {
+        await initializeUserData(userAuth);
+        if (!mounted || epoch !== sessionEpoch) return;
+        setState('ready');
+      } catch (cause) {
+        if (!mounted || epoch !== sessionEpoch) return;
+        console.error('Failed to initialize user profile/categories:', cause);
+        setError(cause instanceof Error ? cause.message : String(cause));
+        setState('initialization_error');
+      }
     };
+    loadUserRef.current = loadUser;
 
     supabase.auth.getSession()
       .then(({ data }) => loadUser(data.session?.user ?? null))
       .catch((error) => {
         console.error('Failed to read Supabase session:', error);
-        if (mounted) setLoading(false);
+        if (mounted) {
+          setError(error instanceof Error ? error.message : String(error));
+          setState('session_error');
+        }
       });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
@@ -90,19 +114,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const logout = async () => {
+  const retryInitialization = useCallback(async () => {
+    const current = userRef.current;
+    if (current) {
+      await loadUserRef.current(current);
+      return;
+    }
+    setState('checking_session');
+    try {
+      const { data } = await supabase.auth.getSession();
+      await loadUserRef.current(data.session?.user ?? null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      setState('session_error');
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    const userId = userRef.current?.id;
     await supabaseSignOut();
-    clearUserTabStates(user?.id);
-  };
+    if (userId) clearUserTabStates(userId);
+  }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, logout }}>
-      {loading ? (
-        <div role="status" aria-live="polite" className="flex min-h-dvh items-center justify-center bg-[#F7F6F3] dark:bg-[#151412]">
-          <span className="size-8 animate-spin rounded-full border-2 border-primary/20 border-t-primary" />
-          <span className="sr-only">Loading</span>
-        </div>
-      ) : children}
+    <AuthContext.Provider value={{ user, loading: state === 'checking_session' || state === 'bootstrapping', state, error, logout, retryInitialization }}>
+      {children}
     </AuthContext.Provider>
   );
 }

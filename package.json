@@ -10,6 +10,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "vitest run",
+    "test:db": "npm exec --yes supabase -- test db",
     "test:watch": "vitest"
   },
   "dependencies": {

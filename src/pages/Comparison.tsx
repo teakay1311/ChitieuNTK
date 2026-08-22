@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { isCategorySelectable, logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenses } from '../lib/supabase';
+import { fetchExpenseComparisonSummary, isCategorySelectable, logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenseChanges } from '../lib/supabase';
 import { cn, getSingleLineCurrencyTextClass, parseAmount } from '../lib/utils';
 import { getIcon } from '../lib/icons';
 import { endOfMonth, endOfYear, format, isValid, parseISO, startOfMonth, startOfYear, subMonths } from 'date-fns';
@@ -12,15 +12,8 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useTheme } from '../contexts/ThemeContext';
 import {
-  compareCategoryTotals,
   getComparisonRange,
-  getInclusiveDays,
   isValidDateRange,
-  largestExpense,
-  mergeExpensesWithPendingDrafts,
-  rangeToDateQuery,
-  sumByCategory,
-  sumExpenses,
   type ComparisonMode,
 } from '../lib/analytics';
 import { useDialogFocus } from '../hooks/useDialogFocus';
@@ -94,8 +87,9 @@ export function Comparison() {
   const currentLocale = language === 'vi' ? vi : enUS;
 
   const [categories, setCategories] = useState<any[]>([]);
-  const [expenses, setExpenses] = useState<any[]>([]);
-  const [comparisonExpenses, setComparisonExpenses] = useState<any[]>([]);
+  const [currentSummary, setCurrentSummary] = useState<Awaited<ReturnType<typeof fetchExpenseComparisonSummary>>['current'] | null>(null);
+  const [comparisonSummary, setComparisonSummary] = useState<Awaited<ReturnType<typeof fetchExpenseComparisonSummary>>['comparison'] | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [startDate, setStartDate] = useState(restoredTabState.startDate);
   const [endDate, setEndDate] = useState(restoredTabState.endDate);
   const [activeFilter, setActiveFilter] = useState<FilterType>(restoredTabState.activeFilter);
@@ -117,7 +111,7 @@ export function Comparison() {
     () => getComparisonRange(currentRange, comparisonMode),
     [comparisonMode, currentRange]
   );
-  const currentQueryKey = `${user?.id || 'signed-out'}:${startDate}:${endDate}`;
+  const currentQueryKey = `${user?.id || 'signed-out'}:${startDate}:${endDate}:${searchTerm}:${categoryFilter}:${minAmount}:${maxAmount}:${refreshVersion}`;
   const comparisonQueryKey = comparisonRange
     ? `${user?.id || 'signed-out'}:${comparisonRange.startDate}:${comparisonRange.endDate}`
     : `${user?.id || 'signed-out'}:none`;
@@ -157,126 +151,103 @@ export function Comparison() {
     return () => unsubscribe();
   }, [user]);
 
+  const comparisonFilter = useMemo(() => ({
+    startDate: comparisonRange?.startDate || startDate,
+    endDate: comparisonRange?.endDate || endDate,
+    search: searchTerm,
+    categoryId: categoryFilter === 'all' ? undefined : categoryFilter,
+    minAmount: parseAmount(minAmount) || undefined,
+    maxAmount: parseAmount(maxAmount) || undefined,
+  }), [categoryFilter, comparisonRange?.endDate, comparisonRange?.startDate, endDate, maxAmount, minAmount, searchTerm, startDate]);
+  const currentFilter = useMemo(() => ({ ...comparisonFilter, startDate, endDate }), [comparisonFilter, endDate, startDate]);
+
   useEffect(() => {
-    if (!user || !dateRangeIsValid) {
-      setExpenses([]);
+    if (!user || !dateRangeIsValid || !comparisonRange) {
+      setCurrentSummary(null);
+      setComparisonSummary(null);
       setLoadedCurrentQueryKey(currentQueryKey);
-      setCurrentLoadErrorKey(null);
-      return;
-    }
-
-    setCurrentLoadErrorKey(null);
-
-    const unsubscribe = subscribeToExpenses(
-      user.id,
-      { startDate, endDate },
-      (items) => {
-        setExpenses(items);
-        setLoadedCurrentQueryKey(currentQueryKey);
-        setCurrentLoadErrorKey(null);
-      },
-      (error) => {
-        setExpenses([]);
-        setLoadedCurrentQueryKey(currentQueryKey);
-        setCurrentLoadErrorKey(currentQueryKey);
-        logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (comparison current)`);
-      }
-    );
-
-    return () => unsubscribe();
-  }, [currentQueryKey, dateRangeIsValid, endDate, startDate, user]);
-
-  useEffect(() => {
-    if (!user || !comparisonRange) {
-      setComparisonExpenses([]);
       setLoadedComparisonQueryKey(comparisonQueryKey);
+      setCurrentLoadErrorKey(null);
       setComparisonLoadErrorKey(null);
       return;
     }
-
-    const dateQuery = rangeToDateQuery(comparisonRange);
-    if (!dateQuery) {
-      setComparisonExpenses([]);
-      setLoadedComparisonQueryKey(comparisonQueryKey);
-      return;
-    }
-
+    let active = true;
+    setCurrentLoadErrorKey(null);
     setComparisonLoadErrorKey(null);
+    void fetchExpenseComparisonSummary(currentFilter, comparisonFilter).then((result) => {
+      if (!active) return;
+      setCurrentSummary(result.current);
+      setComparisonSummary(result.comparison);
+      setLoadedCurrentQueryKey(currentQueryKey);
+      setLoadedComparisonQueryKey(comparisonQueryKey);
+    }).catch((error) => {
+      if (!active) return;
+      setCurrentSummary(null);
+      setComparisonSummary(null);
+      setLoadedCurrentQueryKey(currentQueryKey);
+      setLoadedComparisonQueryKey(comparisonQueryKey);
+      setCurrentLoadErrorKey(currentQueryKey);
+      setComparisonLoadErrorKey(comparisonQueryKey);
+      logSupabaseError(error, OperationType.GET, `users/${user.id}/expense-comparison`);
+    });
+    return () => { active = false; };
+  }, [comparisonFilter, comparisonQueryKey, comparisonRange, currentFilter, currentQueryKey, dateRangeIsValid, user]);
 
-    return subscribeToExpenses(
-      user.id,
-      dateQuery,
-      (items) => {
-        setComparisonExpenses(items);
-        setLoadedComparisonQueryKey(comparisonQueryKey);
-        setComparisonLoadErrorKey(null);
-      },
-      (error) => {
-        setComparisonExpenses([]);
-        setLoadedComparisonQueryKey(comparisonQueryKey);
-        setComparisonLoadErrorKey(comparisonQueryKey);
-        logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (comparison previous)`);
-      }
-    );
-  }, [comparisonQueryKey, comparisonRange, user]);
+  useEffect(() => {
+    if (!user) return;
+    let timer: number | undefined;
+    const unsubscribe = subscribeToExpenseChanges(user.id, () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setRefreshVersion(version => version + 1), 250);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [user]);
 
-  const linkedCurrentExpenses = useMemo(
-    () => mergeExpensesWithPendingDrafts(
-      loadedCurrentQueryKey === currentQueryKey ? expenses : [],
-      drafts,
-      currentRange
-    ),
-    [currentQueryKey, currentRange, drafts, expenses, loadedCurrentQueryKey]
-  );
-  const linkedComparisonExpenses = useMemo(
-    () => comparisonRange ? mergeExpensesWithPendingDrafts(
-      loadedComparisonQueryKey === comparisonQueryKey ? comparisonExpenses : [],
-      drafts,
-      comparisonRange
-    ) : [],
-    [comparisonExpenses, comparisonQueryKey, comparisonRange, drafts, loadedComparisonQueryKey]
-  );
-  const comparisonReady = dateRangeIsValid && !expensesLoading;
-  const currentSourceExpenses = comparisonReady ? linkedCurrentExpenses : [];
-  const comparisonSourceExpenses = comparisonReady ? linkedComparisonExpenses : [];
-  const pendingExpenseCount = [...currentSourceExpenses, ...comparisonSourceExpenses].filter(expense => expense.pending).length;
-
-  const filteredExpenses = useMemo(
-    () => filterExpenses(currentSourceExpenses, categories, searchTerm, categoryFilter, minAmount, maxAmount),
-    [categories, categoryFilter, currentSourceExpenses, maxAmount, minAmount, searchTerm]
-  );
-
-  const filteredComparisonExpenses = useMemo(
-    () => filterExpenses(comparisonSourceExpenses, categories, searchTerm, categoryFilter, minAmount, maxAmount),
-    [categories, categoryFilter, comparisonSourceExpenses, maxAmount, minAmount, searchTerm]
-  );
-
-  const categoryTotals = useMemo(
-    () => sumByCategory(filteredExpenses, categories, t('dashboard.unknownCategory')),
-    [categories, filteredExpenses, t]
-  );
-
-  const comparisonCategoryTotals = useMemo(
-    () => sumByCategory(filteredComparisonExpenses, categories, t('dashboard.unknownCategory')),
-    [categories, filteredComparisonExpenses, t]
-  );
-
-  const categoryComparisonRows = useMemo(
-    () => compareCategoryTotals(categoryTotals, comparisonCategoryTotals),
-    [categoryTotals, comparisonCategoryTotals]
-  );
-
-  const totalExpense = useMemo(() => sumExpenses(filteredExpenses), [filteredExpenses]);
-  const comparisonTotalExpense = useMemo(() => sumExpenses(filteredComparisonExpenses), [filteredComparisonExpenses]);
-  const largestTransactionAmount = useMemo(() => largestExpense(filteredExpenses), [filteredExpenses]);
-  const comparisonLargestTransactionAmount = useMemo(
-    () => largestExpense(filteredComparisonExpenses),
-    [filteredComparisonExpenses]
-  );
-  const currentPeriodDays = getInclusiveDays(currentRange);
-  const comparisonPeriodDays = comparisonRange ? getInclusiveDays(comparisonRange) : 0;
-  const currentDailyAverage = currentPeriodDays > 0 ? totalExpense / currentPeriodDays : 0;
-  const comparisonDailyAverage = comparisonPeriodDays > 0 ? comparisonTotalExpense / comparisonPeriodDays : 0;
+  const draftMatchesFilter = (draft: any) => {
+    const amount = Number(draft.amount || 0);
+    const category = categories.find(item => item.id === draft.categoryId);
+    const keyword = searchTerm.trim().toLocaleLowerCase();
+    return (!keyword || String(draft.note || '').toLocaleLowerCase().includes(keyword) || String(category?.name || '').toLocaleLowerCase().includes(keyword))
+      && (categoryFilter === 'all' || draft.categoryId === categoryFilter)
+      && (!parseAmount(minAmount) || amount >= parseAmount(minAmount))
+      && (!parseAmount(maxAmount) || amount <= parseAmount(maxAmount));
+  };
+  const currentDrafts = drafts.filter(draft => draft.date >= startDate && draft.date <= endDate && draftMatchesFilter(draft));
+  const comparisonDrafts = comparisonRange ? drafts.filter(draft => draft.date >= comparisonRange.startDate && draft.date <= comparisonRange.endDate && draftMatchesFilter(draft)) : [];
+  const pendingExpenseCount = currentDrafts.length + comparisonDrafts.length;
+  const withPendingDrafts = (summary: typeof currentSummary, pending: any[]) => {
+    if (!summary || pending.length === 0) return summary;
+    const categoryAmounts = new Map<string | null, number>(summary.categoryTotals.map(item => [item.categoryId, item.amount]));
+    pending.forEach((draft) => categoryAmounts.set(draft.categoryId, (categoryAmounts.get(draft.categoryId) || 0) + Number(draft.amount || 0)));
+    const pendingTotal = pending.reduce((sum, draft) => sum + Number(draft.amount || 0), 0);
+    return { ...summary, totalAmount: summary.totalAmount + pendingTotal, largestAmount: Math.max(summary.largestAmount, ...pending.map(draft => Number(draft.amount || 0))), transactionCount: summary.transactionCount + pending.length, categoryTotals: [...categoryAmounts.entries()].map(([categoryId, amount]) => ({ categoryId, amount })) };
+  };
+  const currentSummaryWithDrafts = withPendingDrafts(currentSummary, currentDrafts);
+  const comparisonSummaryWithDrafts = withPendingDrafts(comparisonSummary, comparisonDrafts);
+  type ComparisonCategoryTotal = { id: string; name: string; color: string; icon: string; amount: number };
+  const mapCategoryTotals = (summary: typeof currentSummary): ComparisonCategoryTotal[] => (summary?.categoryTotals || []).map(({ categoryId, amount }): ComparisonCategoryTotal => {
+    const category = categories.find(item => item.id === categoryId);
+    return { id: categoryId || 'uncategorized', name: category?.name || t('dashboard.unknownCategory'), color: category?.color || '#cbd5e1', icon: category?.icon || 'HelpCircle', amount };
+  });
+  const categoryTotals = useMemo(() => mapCategoryTotals(currentSummaryWithDrafts), [categories, currentSummaryWithDrafts, t]);
+  const comparisonCategoryTotals = useMemo(() => mapCategoryTotals(comparisonSummaryWithDrafts), [categories, comparisonSummaryWithDrafts, t]);
+  const categoryComparisonRows = useMemo(() => {
+    const prior = new Map<string, ComparisonCategoryTotal>(comparisonCategoryTotals.map(item => [item.id, item]));
+    const current = new Map<string, ComparisonCategoryTotal>(categoryTotals.map(item => [item.id, item]));
+    return [...new Set([...current.keys(), ...prior.keys()])].map((id) => {
+      const item = current.get(id) || prior.get(id)!;
+      return { ...item, amount: current.get(id)?.amount || 0, previousAmount: prior.get(id)?.amount || 0 };
+    }).sort((a, b) => b.amount - a.amount);
+  }, [categoryTotals, comparisonCategoryTotals]);
+  const totalExpense = currentSummaryWithDrafts?.totalAmount || 0;
+  const comparisonTotalExpense = comparisonSummaryWithDrafts?.totalAmount || 0;
+  const largestTransactionAmount = currentSummaryWithDrafts?.largestAmount || 0;
+  const comparisonLargestTransactionAmount = comparisonSummaryWithDrafts?.largestAmount || 0;
+  const currentDailyAverage = currentSummaryWithDrafts && currentSummaryWithDrafts.inclusivePeriodDays > 0 ? totalExpense / currentSummaryWithDrafts.inclusivePeriodDays : 0;
+  const comparisonDailyAverage = comparisonSummaryWithDrafts && comparisonSummaryWithDrafts.inclusivePeriodDays > 0 ? comparisonTotalExpense / comparisonSummaryWithDrafts.inclusivePeriodDays : 0;
   const comparisonDelta = totalExpense - comparisonTotalExpense;
   const comparisonDeltaPercent = comparisonTotalExpense > 0 ? (comparisonDelta / comparisonTotalExpense) * 100 : null;
   const comparisonChartData = useMemo(
@@ -525,7 +496,7 @@ export function Comparison() {
             {t('reports.filters')}
           </span>
           <span className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-300">
-            {filteredExpenses.length}
+            {currentSummaryWithDrafts?.transactionCount || 0}
           </span>
         </button>
       </div>

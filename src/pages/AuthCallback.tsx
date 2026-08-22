@@ -54,7 +54,11 @@ export function AuthCallback() {
       setError(t('auth.authLinkInvalid'));
     };
 
-    void finishCallback();
+    void finishCallback().catch((cause) => {
+      if (!mounted) return;
+      console.error('Failed to finish auth callback:', cause);
+      setError(t('auth.authLinkInvalid'));
+    });
 
     return () => {
       mounted = false;
