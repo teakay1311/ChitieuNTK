@@ -1,11 +1,16 @@
 {
-  "name": "react-example",
+  "name": "chitieu-ntk",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "Ứng dụng quản lý chi tiêu cá nhân",
+  "author": "teakay1311",
+  "license": "Apache-2.0",
+  "main": "macos/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
+    "build:mac": "node macos/build.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
@@ -30,10 +35,13 @@
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
+    "@electron/fuses": "2.1.3",
+    "@electron/packager": "20.3.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@types/node": "^22.14.0",
     "autoprefixer": "^10.4.21",
+    "electron": "45.5.0",
     "jsdom": "^29.1.1",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",

@@ -6,6 +6,12 @@
 
 This contains everything you need to run your app locally.
 
+## macOS installer
+
+Download the Apple Silicon DMG from [GitHub Releases](https://github.com/teakay1311/ChitieuNTK/releases), open it, and drag **Chi Tiêu NTK** to Applications. The desktop app bundles the frontend and uses Supabase over the internet. Email confirmation and password-reset links open on the web app.
+
+To build the DMG on an Apple Silicon Mac, use Node.js 22, install dependencies with `npm ci`, and set the same three variables as below in `.env.local`. Use a Supabase anon or publishable key and the HTTPS web app URL for email redirects. Run `npm run build:mac` to create the installer in `release/`. The default build uses ad-hoc code signing.
+
 ## Run Locally
 
 **Prerequisites:**  Node.js
@@ -63,3 +69,7 @@ In Supabase Authentication > URL Configuration:
 - Add production redirect URLs for `/auth/callback` and `/reset-password`, or use a production wildcard that covers those paths.
 
 Email confirmation redirects to `/auth/callback?type=signup`. Password reset redirects to `/reset-password`.
+
+## License
+
+Chi Tiêu NTK is licensed under the [Apache License 2.0](LICENSE). Bundled dependencies retain their own licenses.
