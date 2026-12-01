@@ -15,18 +15,24 @@ export const authTables = {
 export type AuthEnv = {
   APP_URL: string;
   AUTH_SECRET: string;
-  RESEND_API_KEY?: string;
+  BREVO_API_KEY?: string;
   EMAIL_FROM?: string;
 };
 
 export function authOptions(env: AuthEnv, database: Pool) {
   async function sendEmail(to: string | undefined, subject: string, link: string) {
     if (!to) throw new Error('Account has no email');
-    if (!env.RESEND_API_KEY || !env.EMAIL_FROM) throw new Error('Email configuration is missing');
-    const response = await fetch('https://api.resend.com/emails', {
+    if (!env.BREVO_API_KEY || !env.EMAIL_FROM) throw new Error('Email configuration is missing');
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject, text: subject + '\n\n' + link }),
+      headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sender: { name: 'Chi Tiêu NTK', email: env.EMAIL_FROM },
+        to: [{ email: to }],
+        subject,
+        textContent: subject + '\n\n' + link,
+      }),
+      signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) throw new Error('Email provider rejected the message');
   }
