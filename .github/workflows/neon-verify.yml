@@ -1,0 +1,44 @@
+name: Neon migration verification
+on:
+  pull_request:
+    paths:
+      - 'scripts/neon/**'
+      - 'worker/**'
+      - 'src/lib/cloudBackend.ts'
+      - 'supabase/migrations/**'
+      - 'package-lock.json'
+      - '.github/workflows/neon-verify.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ntk-test-local-only
+          POSTGRES_DB: chitieu
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d chitieu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NTK_TARGET_DATABASE_URL: postgresql://postgres:ntk-test-local-only@127.0.0.1:5432/chitieu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --include=optional
+      - run: npm run lint
+      - run: node --import tsx scripts/neon/setup.ts
+      - run: node --import tsx scripts/neon/smoke.ts
+      - run: node --import tsx scripts/neon/rehearse.ts

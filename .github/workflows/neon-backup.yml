@@ -1,0 +1,48 @@
+name: Neon backup
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 19 * * *'
+    - cron: '30 20 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chitieu-neon-drive-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: vars.NTK_BACKUP_ENABLED == 'true'
+    environment: neon-backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install PostgreSQL 17 client and age
+        run: |
+          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /tmp/postgresql-archive.asc
+          sudo install -m 0644 /tmp/postgresql-archive.asc /usr/share/keyrings/postgresql-archive.asc
+          . /etc/os-release
+          printf 'deb [signed-by=/usr/share/keyrings/postgresql-archive.asc] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' "$VERSION_CODENAME" | sudo tee /etc/apt/sources.list.d/chitieu-postgresql.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17 age
+      - name: Backup or verify
+        env:
+          BACKUP_SCHEDULE: ${{ github.event.schedule }}
+          NTK_DRIVE_FOLDER_ID: ${{ vars.NTK_DRIVE_FOLDER_ID }}
+          NTK_BACKUP_AGE_RECIPIENT: ${{ vars.NTK_BACKUP_AGE_RECIPIENT }}
+          NTK_BACKUP_DATABASE_URL: ${{ secrets.NTK_BACKUP_DATABASE_URL }}
+          NTK_GOOGLE_CLIENT_ID: ${{ secrets.NTK_GOOGLE_CLIENT_ID }}
+          NTK_GOOGLE_CLIENT_SECRET: ${{ secrets.NTK_GOOGLE_CLIENT_SECRET }}
+          NTK_GOOGLE_REFRESH_TOKEN: ${{ secrets.NTK_GOOGLE_REFRESH_TOKEN }}
+        run: |
+          if [ "$BACKUP_SCHEDULE" = '30 20 * * *' ]; then
+            node scripts/neon/backup.mjs --check
+          else
+            node scripts/neon/backup.mjs
+          fi
