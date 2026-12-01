@@ -291,3 +291,24 @@ export async function syncOfflineDrafts(userId: string, options: OfflineSyncOpti
     remaining: getOfflineDrafts(userId),
   };
 }
+
+export function mergeRecoveredDrafts(userId: string, bundle: { userId: string; drafts: unknown[]; discards: unknown[] }) {
+  if (bundle.userId !== userId || !bundle.drafts.every(item => isOfflineExpenseDraft(item) && item.userId === userId)
+    || !bundle.discards.every(item => isOfflineExpenseDiscard(item) && item.userId === userId)) {
+    throw new Error('Invalid backup or account mismatch.');
+  }
+  const drafts = bundle.drafts as OfflineExpenseDraft[];
+  const discards = bundle.discards as OfflineExpenseDiscard[];
+  for (const discard of discards) addOfflineExpenseDiscard(userId, discard.id);
+  const cancelled = new Set(getOfflineExpenseDiscards(userId).map(item => item.id));
+  const merged = new Map(readAllDrafts().map(draft => [draft.userId + ':' + draft.id, draft]));
+  for (const draft of drafts) {
+    const key = userId + ':' + draft.id;
+    const existing = merged.get(key);
+    if (!cancelled.has(draft.id) && (!existing || Date.parse(existing.updatedAt) < Date.parse(draft.updatedAt))) {
+      merged.set(key, draft);
+    }
+  }
+  writeAllDrafts([...merged.values()].filter(draft => draft.userId !== userId || !cancelled.has(draft.id)));
+  return { imported: drafts.filter(draft => !cancelled.has(draft.id)).length, discards: discards.length };
+}

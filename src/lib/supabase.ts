@@ -1,4 +1,5 @@
 import { createClient, type User } from '@supabase/supabase-js';
+import { cloudAuth, cloudDataFetch, subscribeToCloudChanges, usesCloudBackend } from './cloudBackend';
 import type { GlobalSearchPage, SearchMatchReason } from './globalSearch';
 import type {
   CategorySuggestionAlias,
@@ -12,13 +13,18 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 const appUrl = import.meta.env.VITE_APP_URL as string | undefined;
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+export const isSupabaseConfigured = usesCloudBackend || Boolean(supabaseUrl && supabaseAnonKey);
 export const PASSWORD_RECOVERY_STORAGE_KEY = 'chi-tieu-ntk-password-recovery';
 
 export const supabase = createClient(
-  supabaseUrl || 'https://placeholder.supabase.co',
-  supabaseAnonKey || 'placeholder-anon-key'
+  usesCloudBackend ? 'https://chitieu.invalid' : supabaseUrl || 'https://placeholder.supabase.co',
+  usesCloudBackend ? 'public-client' : supabaseAnonKey || 'placeholder-anon-key',
+  usesCloudBackend ? {
+    global: { fetch: cloudDataFetch },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  } : undefined,
 );
+export const backendAuth = usesCloudBackend ? cloudAuth as unknown as typeof supabase.auth : supabase.auth;
 
 export type AppUser = User;
 
@@ -238,19 +244,19 @@ export type SystemCheckResult = {
 
 export async function signInWithEmail(email: string, password: string) {
   requireSupabaseConfig();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { error } = await backendAuth.signInWithPassword({ email, password });
   if (error) throw error;
 }
 
 export async function signInDemo() {
   requireSupabaseConfig();
-  const { error } = await supabase.auth.signInAnonymously();
+  const { error } = await backendAuth.signInAnonymously();
   if (error) throw error;
 }
 
 export async function signUpWithEmail(email: string, password: string) {
   requireSupabaseConfig();
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await backendAuth.signUp({
     email,
     password,
     options: {
@@ -263,7 +269,7 @@ export async function signUpWithEmail(email: string, password: string) {
 
 export async function sendPasswordReset(email: string) {
   requireSupabaseConfig();
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+  const { error } = await backendAuth.resetPasswordForEmail(email, {
     redirectTo: getAuthRedirectUrl('/reset-password'),
   });
   if (error) throw error;
@@ -271,12 +277,12 @@ export async function sendPasswordReset(email: string) {
 
 export async function updatePassword(password: string) {
   requireSupabaseConfig();
-  const { error } = await supabase.auth.updateUser({ password });
+  const { error } = await backendAuth.updateUser({ password });
   if (error) throw error;
 }
 
 export async function signOut() {
-  const { error } = await supabase.auth.signOut();
+  const { error } = await backendAuth.signOut();
   if (error) throw error;
 }
 
@@ -1075,15 +1081,15 @@ export async function runSystemChecks(userId: string): Promise<SystemCheckResult
 
   results.push({
     key: 'env',
-    label: 'Supabase env',
+    label: usesCloudBackend ? 'Cloudflare API' : 'Supabase env',
     ok: isSupabaseConfigured,
     detail: isSupabaseConfigured ? 'OK' : 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY',
   });
 
   results.push(await runSystemCheck('auth', 'Auth session', async () => {
-    const { data, error } = await supabase.auth.getSession();
+    const { data, error } = await backendAuth.getSession();
     if (error) throw error;
-    if (!data.session?.user) throw new Error('No active Supabase session.');
+    if (!data.session?.user) throw new Error('No active session.');
   }));
 
   results.push(await runSystemCheck('profile', 'Profiles table/RLS', async () => {
@@ -1097,6 +1103,8 @@ export async function runSystemChecks(userId: string): Promise<SystemCheckResult
   results.push(await runSystemCheck('expenses', 'Expenses table/RLS', async () => {
     await fetchExpenses(userId, { limit: 1 });
   }));
+
+  if (usesCloudBackend) return results;
 
   results.push(await runSystemCheck('realtime', 'Realtime channel', async () => {
     await new Promise<void>((resolve, reject) => {
@@ -1151,6 +1159,10 @@ export function subscribeToProfile(
   };
 
   load();
+  if (usesCloudBackend) {
+    const stop = subscribeToCloudChanges(load);
+    return () => { active = false; stop(); };
+  }
   const channel = supabase
     .channel(`profile:${userId}:${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` }, load)
@@ -1180,6 +1192,10 @@ export function subscribeToCategories(
   };
 
   load();
+  if (usesCloudBackend) {
+    const stop = subscribeToCloudChanges(load);
+    return () => { active = false; stop(); };
+  }
   const channel = supabase
     .channel(`categories:${userId}:${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'categories', filter: `user_id=eq.${userId}` }, load)
@@ -1206,6 +1222,10 @@ export function subscribeToCategorySuggestionAliases(
     }
   };
   void load();
+  if (usesCloudBackend) {
+    const stop = subscribeToCloudChanges(load);
+    return () => { active = false; stop(); };
+  }
   const channel = supabase
     .channel(`category-suggestion-aliases:${userId}:${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'category_suggestion_aliases', filter: `user_id=eq.${userId}` }, load)
@@ -1220,6 +1240,7 @@ export function subscribeToCategorySuggestionStats(
   userId: string,
   onChange: () => void,
 ) {
+  if (usesCloudBackend) return subscribeToCloudChanges(onChange);
   const channel = supabase
     .channel(`category-suggestion-stats:${userId}:${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'category_suggestion_signal_stats', filter: `user_id=eq.${userId}` }, onChange)
@@ -1246,6 +1267,10 @@ export function subscribeToExpenses(
   };
 
   load();
+  if (usesCloudBackend) {
+    const stop = subscribeToCloudChanges(load);
+    return () => { active = false; stop(); };
+  }
   const channel = supabase
     .channel(`expenses:${userId}:${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses', filter: `user_id=eq.${userId}` }, load)
@@ -1262,6 +1287,7 @@ export function subscribeToExpenses(
  * subscribeToExpenses this never reloads the complete expense collection.
  */
 export function subscribeToExpenseChanges(userId: string, onChange: () => void) {
+  if (usesCloudBackend) return subscribeToCloudChanges(onChange);
   const channel = supabase
     .channel(`expense-changes:${userId}:${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses', filter: `user_id=eq.${userId}` }, onChange)

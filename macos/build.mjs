@@ -44,9 +44,10 @@ function writeDependencyNotices() {
 
 if (process.platform !== 'darwin') throw new Error('The desktop installer must be built on macOS.');
 const env = loadEnv('production', process.cwd());
-const projectUrl = httpsUrl(env.VITE_SUPABASE_URL, 'VITE_SUPABASE_URL');
-httpsUrl(env.VITE_APP_URL, 'VITE_APP_URL');
-if (!isPublicKey(env.VITE_SUPABASE_ANON_KEY, projectUrl)) {
+const cloudBuild = env.VITE_BACKEND === 'cloudflare';
+const webUrl = httpsUrl(env.VITE_APP_URL, 'VITE_APP_URL');
+const projectUrl = cloudBuild ? null : httpsUrl(env.VITE_SUPABASE_URL, 'VITE_SUPABASE_URL');
+if (projectUrl && !isPublicKey(env.VITE_SUPABASE_ANON_KEY, projectUrl)) {
   throw new Error('VITE_SUPABASE_ANON_KEY must be a public anon or publishable key.');
 }
 
@@ -57,13 +58,14 @@ const scriptHashes = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
   .map(([, source]) => source)
   .filter((source) => source.trim())
   .map((source) => `'sha256-${createHash('sha256').update(source).digest('base64')}'`);
-const websocketOrigin = `wss://${projectUrl.host}`;
+if (cloudBuild) writeFileSync('dist/desktop-api-origin.txt', webUrl.origin);
+const connectSources = projectUrl ? ' ' + projectUrl.origin + ' wss://' + projectUrl.host : '';
 writeFileSync('dist/desktop-csp.txt', [
   "default-src 'self'", "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'", "form-action 'self'",
   ["script-src 'self'", ...scriptHashes].join(' '),
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:", "font-src 'self' data: https:",
-  `connect-src 'self' ${projectUrl.origin} ${websocketOrigin}`, "worker-src 'self' blob:",
+  `connect-src 'self'${connectSources}`, "worker-src 'self' blob:",
 ].join('; '));
 writeDependencyNotices();
 
@@ -75,7 +77,9 @@ try {
   const source = path.join(work, 'source');
   mkdirSync(path.join(source, 'macos'), { recursive: true });
   writeFileSync(path.join(source, 'package.json'), JSON.stringify({ name, version, license, main }));
-  cpSync(main, path.join(source, main));
+  for (const filename of [main, 'macos/cloud.cjs', 'macos/preload.cjs']) {
+    cpSync(filename, path.join(source, filename));
+  }
   cpSync('LICENSE', path.join(source, 'LICENSE'));
   cpSync('dist', path.join(source, 'dist'), { recursive: true });
 
@@ -106,7 +110,8 @@ try {
   });
 
   symlinkSync('/Applications', path.join(appFolder, 'Applications'));
-  const installer = `ChitieuNTK-${version}-arm64.dmg`;
+  const channel = process.env.NTK_DMG_CHANNEL === 'staging' ? '-staging' : '';
+  const installer = `ChitieuNTK-${version}-arm64${channel}.dmg`;
   const image = path.join(work, installer);
   execFileSync('hdiutil', ['create', '-volname', productName, '-srcfolder', appFolder, '-format', 'UDZO', image], { stdio: 'inherit' });
   renameSync(image, path.join('release', installer));

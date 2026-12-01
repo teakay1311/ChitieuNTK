@@ -1,7 +1,7 @@
 {
   "name": "chitieu-ntk",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Ứng dụng quản lý chi tiêu cá nhân",
   "author": "teakay1311",
   "license": "Apache-2.0",
@@ -22,11 +22,14 @@
     "@supabase/supabase-js": "^2.110.2",
     "@tailwindcss/vite": "^4.1.14",
     "@vitejs/plugin-react": "^5.0.4",
+    "bcryptjs": "3.0.3",
+    "better-auth": "1.7.29",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "papaparse": "^5.5.3",
+    "pg": "8.23.1",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "react-router": "^7.18.1",
@@ -40,6 +43,7 @@
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@types/node": "^22.14.0",
+    "@types/pg": "8.23.1",
     "autoprefixer": "^10.4.21",
     "electron": "45.5.0",
     "jsdom": "^29.1.1",
@@ -47,6 +51,7 @@
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
     "vite": "^6.4.3",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.10",
+    "wrangler": "4.170.0"
   }
 }

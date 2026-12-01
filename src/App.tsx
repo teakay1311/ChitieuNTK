@@ -1,3 +1,4 @@
+import { RecoverDrafts } from './pages/RecoverDrafts';
 import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
@@ -83,6 +84,7 @@ function AppRoutes() {
       <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/recover-drafts" element={<RecoverDrafts />} />
       
       <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
         <Route index element={<Suspense fallback={pageFallback}><Dashboard /></Suspense>} />

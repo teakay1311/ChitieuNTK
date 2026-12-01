@@ -1,0 +1,65 @@
+name: Neon migration verification
+on:
+  pull_request:
+    paths:
+      - 'scripts/neon/**'
+      - 'worker/**'
+      - 'src/lib/cloudBackend.ts'
+      - 'supabase/migrations/**'
+      - 'package-lock.json'
+      - '.github/workflows/neon-verify.yml'
+      - '.github/workflows/neon-backup.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ntk-test-local-only
+          POSTGRES_DB: chitieu
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d chitieu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NTK_TARGET_DATABASE_URL: postgresql://postgres:ntk-test-local-only@127.0.0.1:5432/chitieu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --include=optional
+      - run: npm run lint
+      - run: node --import tsx scripts/neon/setup.ts
+      - run: node --import tsx scripts/neon/smoke.ts
+      - run: node --import tsx scripts/neon/rehearse.ts
+      - name: Encrypt a PostgreSQL backup with synthetic data
+        run: |
+          set -euo pipefail
+          bash scripts/neon/install-backup-tools.sh
+          bash scripts/neon/rehearse-artifact.sh prepare
+      - uses: actions/upload-artifact@v7
+        with:
+          name: chitieu-neon-rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/ntk-backup-fixture/chitieu-ntk.dump.age
+            ${{ runner.temp }}/ntk-backup-fixture/SHA256SUMS
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/download-artifact@v8
+        with:
+          name: chitieu-neon-rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ntk-artifact-fixture
+      - name: Restore the downloaded artifact and compare totals
+        run: bash scripts/neon/rehearse-artifact.sh restore

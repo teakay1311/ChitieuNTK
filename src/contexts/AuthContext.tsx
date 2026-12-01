@@ -4,7 +4,7 @@ import {
   PASSWORD_RECOVERY_STORAGE_KEY,
   bootstrapUserData,
   signOut as supabaseSignOut,
-  supabase,
+  backendAuth,
 } from '../lib/supabase';
 import { clearUserTabStates } from '../lib/tabState';
 
@@ -89,17 +89,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
     loadUserRef.current = loadUser;
 
-    supabase.auth.getSession()
+    backendAuth.getSession()
       .then(({ data }) => loadUser(data.session?.user ?? null))
       .catch((error) => {
-        console.error('Failed to read Supabase session:', error);
+        console.error('Failed to read session:', error);
         if (mounted) {
           setError(error instanceof Error ? error.message : String(error));
           setState('session_error');
         }
       });
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: authListener } = backendAuth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         sessionStorage.setItem(PASSWORD_RECOVERY_STORAGE_KEY, 'true');
       } else if (event === 'SIGNED_OUT') {
@@ -122,7 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     setState('checking_session');
     try {
-      const { data } = await supabase.auth.getSession();
+      const { data } = await backendAuth.getSession();
       await loadUserRef.current(data.session?.user ?? null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));

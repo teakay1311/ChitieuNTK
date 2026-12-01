@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
+import { usesCloudBackend } from '../lib/cloudBackend';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { useLanguage } from '../contexts/LanguageContext';
-import { PASSWORD_RECOVERY_STORAGE_KEY, supabase, updatePassword } from '../lib/supabase';
+import { PASSWORD_RECOVERY_STORAGE_KEY, backendAuth, updatePassword } from '../lib/supabase';
 
 function getHashParams(hash: string) {
   return new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
@@ -26,6 +27,13 @@ export function ResetPassword() {
     let mounted = true;
 
     const checkRecoverySession = async () => {
+      if (usesCloudBackend) {
+        const token = new URLSearchParams(location.search).get('token');
+        setCanReset(Boolean(token));
+        if (!token) setError(t('resetPassword.sessionMissing'));
+        setCheckingSession(false);
+        return;
+      }
       const errorCode = hashParams.get('error_code') || hashParams.get('error');
       if (errorCode) {
         sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
@@ -41,7 +49,7 @@ export function ResetPassword() {
         sessionStorage.setItem(PASSWORD_RECOVERY_STORAGE_KEY, 'true');
       }
       const hasRecoverySession = isRecoveryLink || sessionStorage.getItem(PASSWORD_RECOVERY_STORAGE_KEY) === 'true';
-      const { data } = await supabase.auth.getSession();
+      const { data } = await backendAuth.getSession();
       if (!mounted) return;
 
       if (hasRecoverySession && data.session) {
@@ -64,7 +72,7 @@ export function ResetPassword() {
     return () => {
       mounted = false;
     };
-  }, [hashParams, t]);
+  }, [hashParams, location.search, t]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,7 +92,7 @@ export function ResetPassword() {
     try {
       await updatePassword(password);
       sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
-      await supabase.auth.signOut();
+      if (!usesCloudBackend) await backendAuth.signOut();
       navigate('/login?passwordReset=1', { replace: true });
     } catch (err: any) {
       const message = String(err?.message || '').toLowerCase();
