@@ -22,14 +22,24 @@ function completed(child, label) {
 }
 
 const folder = path.resolve(required('NTK_BACKUP_OUTPUT_DIR'));
-const database = new URL(required('NTK_BACKUP_DATABASE_URL'));
+const connection = required('NTK_BACKUP_DATABASE_URL');
+let database;
+try {
+  database = new URL(connection);
+} catch {
+  throw new Error('NTK_BACKUP_DATABASE_URL is not a valid URL.');
+}
 const recipient = required('NTK_BACKUP_AGE_RECIPIENT');
 const localTest = process.argv.includes('--local-test');
 const loopback = ['127.0.0.1', 'localhost'].includes(database.hostname);
-if (database.protocol !== 'postgresql:' || database.hostname.includes('-pooler.')
-  || !database.username || !database.pathname.slice(1) || localTest !== loopback) {
-  throw new Error('Use a direct PostgreSQL URL, or a loopback fixture with --local-test.');
+if (!['postgresql:', 'postgres:'].includes(database.protocol) || !database.username || !database.pathname.slice(1)) {
+  throw new Error('NTK_BACKUP_DATABASE_URL must be a PostgreSQL URL with a user and database.');
 }
+if (localTest !== loopback || (!loopback && !/^ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech$/.test(database.hostname))) {
+  throw new Error('Use a Neon endpoint, or a loopback fixture with --local-test.');
+}
+// Neon adds -pooler to the endpoint ID. pg_dump needs a direct connection.
+const hostname = database.hostname.replace(/-pooler(?=\.)/, '');
 if (!/^age1[0-9a-z]{58}$/.test(recipient)) throw new Error('Expected a public age recipient.');
 
 await mkdir(folder, { recursive: true, mode: 0o700 });
@@ -44,7 +54,7 @@ try {
   ], {
     env: {
       PATH: process.env.PATH,
-      PGHOST: database.hostname,
+      PGHOST: hostname,
       PGPORT: database.port || '5432',
       PGDATABASE: decodeURIComponent(database.pathname.slice(1)),
       PGUSER: decodeURIComponent(database.username),
