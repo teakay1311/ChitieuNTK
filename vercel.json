@@ -12,9 +12,21 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/cutover.html",
+      "permanent": false
+    },
+    {
+      "source": "/:page(reports|comparison|settings|register|forgot-password|reset-password)",
+      "destination": "/cutover.html",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
-      "source": "/((?!assets/).*)",
+      "source": "/((?!assets/|cutover\\.html$).*)",
       "destination": "/index.html"
     }
   ]
