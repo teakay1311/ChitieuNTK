@@ -77,7 +77,7 @@ async function api(request: Request, env: Env, url: URL) {
   }
   if (!env.AUTH_SECRET || !env.APP_URL) return failure(503, 'AUTH_UNAVAILABLE');
   if (['sign-up/email', 'request-password-reset', 'send-verification-email'].includes(authPath ?? '')
-    && (!env.RESEND_API_KEY || !env.EMAIL_FROM)) return failure(503, 'EMAIL_UNAVAILABLE');
+    && (!env.BREVO_API_KEY || !env.EMAIL_FROM)) return failure(503, 'EMAIL_UNAVAILABLE');
   const pool = new Pool({ connectionString: connection(env.AUTH_DB, env.LOCAL_AUTH_DB_URL), max: 1 });
   try {
     const auth = createAuth(env, pool);
@@ -86,7 +86,7 @@ async function api(request: Request, env: Env, url: URL) {
       const headers = headersFor(response);
       if (desktop) headers.delete('set-cookie');
       else headers.delete('set-auth-token');
-      if (headers.get('content-type')?.includes('application/json')) {
+      if (response.body && headers.get('content-type')?.includes('application/json')) {
         headers.delete('content-length');
         const data = await response.json() as { token?: string; session?: { token?: string } } | null;
         if (data) { delete data.token; if (data.session) delete data.session.token; }

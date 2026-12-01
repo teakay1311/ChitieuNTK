@@ -15,8 +15,10 @@ Staging dùng Worker `chitieu-ntk-staging` và database riêng, chỉ dùng dữ
   tương ứng `ntk_api`, `ntk_auth` và `ntk_maintenance`. Chạy
   `node --import tsx scripts/neon/setup.ts` với `NTK_TARGET_DATABASE_URL` của
   database trống để tạo schema và grants. Lưu `AUTH_SECRET` và
-  `RESEND_API_KEY` dưới dạng Worker secrets. Xác minh DNS của địa chỉ gửi Resend
-  rồi cấu hình `EMAIL_FROM` và thử email xác nhận/đặt lại mật khẩu.
+  `BREVO_API_KEY` dưới dạng Worker secrets. Xác minh địa chỉ gửi trong Brevo và
+  đặt `EMAIL_FROM` bằng địa chỉ đó. Khi dùng hộp thư Gmail, Brevo có thể thay
+  miền người gửi bằng miền của Brevo. Thử nhận và mở email xác nhận và đặt lại
+  mật khẩu trên staging trước khi dùng cho production.
 - Workflow **Deploy Cloudflare** dùng GitHub environment `staging` hoặc
   `production`. Cấu hình `CLOUDFLARE_API_TOKEN` trong secrets và
   `CLOUDFLARE_ACCOUNT_ID`, `NTK_APP_URL`, `NTK_APP_HYPERDRIVE_ID`,

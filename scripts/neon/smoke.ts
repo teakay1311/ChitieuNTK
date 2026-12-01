@@ -14,13 +14,27 @@ const appUrl = 'http://localhost:8787';
 const roles = [['ntk_smoke_api', 'ntk_api'], ['ntk_smoke_auth', 'ntk_auth']] as const;
 const users = [randomUUID(), randomUUID()];
 const password = 'legacy-test-password';
+const signupEmail = 'ntk-smoke-signup@example.test';
+const providerFetch = globalThis.fetch;
+const messages: { to: { email: string }[]; subject: string; textContent: string }[] = [];
 const env = {
   APP_URL: appUrl,
   AUTH_SECRET: randomBytes(32).toString('hex'),
+  BREVO_API_KEY: 'synthetic-brevo-key',
+  EMAIL_FROM: 'ntk-smoke-sender@example.test',
   MAINTENANCE_MODE: 'off',
   APP_DB: { connectionString: '' },
   AUTH_DB: { connectionString: '' },
   ASSETS: { fetch: async () => new Response('<html><script>globalThis.loaded = true;</script></html>') },
+};
+globalThis.fetch = async (input, init) => {
+  assert.equal(String(input), 'https://api.brevo.com/v3/smtp/email');
+  assert.equal(init?.method, 'POST');
+  assert.equal(new Headers(init?.headers).get('api-key'), env.BREVO_API_KEY);
+  const message = JSON.parse(String(init?.body));
+  assert.deepEqual(message.sender, { name: 'Chi Tiêu NTK', email: env.EMAIL_FROM });
+  messages.push(message);
+  return Response.json({ messageId: '<fixture@example.test>' }, { status: 201 });
 };
 await owner.connect();
 try {
@@ -48,6 +62,7 @@ try {
   } = {}) => {
     const headers = new Headers(extra);
     headers.set('Origin', bearer ? 'app://chitieu' : appUrl);
+    if (!headers.has('CF-Connecting-IP')) headers.set('CF-Connecting-IP', '192.0.2.10');
     if (cookie) headers.set('Cookie', cookie);
     if (bearer) {
       headers.set('Authorization', 'Bearer ' + bearer);
@@ -58,8 +73,9 @@ try {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
     }), env);
   };
-  const login = (index: number) => send('/api/auth/sign-in/email', {
-    method: 'POST', body: { email: `ntk-smoke-${index}@example.test`, password },
+  const login = (index: number, attemptPassword = password, ip = '192.0.2.10') => send('/api/auth/sign-in/email', {
+    method: 'POST', body: { email: `ntk-smoke-${index}@example.test`, password: attemptPassword },
+    extra: { 'CF-Connecting-IP': ip },
   });
   const cookies = [];
   for (let i = 0; i < users.length; i++) {
@@ -99,7 +115,9 @@ try {
   assert.equal(unauthorized.status, 401);
 
   const desktopLogin = await worker.fetch(new Request(appUrl + '/api/auth/sign-in/email', {
-    method: 'POST', headers: { Origin: 'app://chitieu', 'X-Chitieu-Desktop': '1', 'Content-Type': 'application/json' },
+    method: 'POST', headers: {
+      Origin: 'app://chitieu', 'X-Chitieu-Desktop': '1', 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.11',
+    },
     body: JSON.stringify({ email: 'ntk-smoke-0@example.test', password }),
   }), env);
   assert.equal(desktopLogin.status, 200);
@@ -109,6 +127,39 @@ try {
   const desktopRead = await send('/api/v1/expenses?select=id&id=eq.' + id, { bearer: token });
   assert.deepEqual(await desktopRead.json(), [{ id }]);
 
+  const signup = await send('/api/auth/sign-up/email', { method: 'POST', body: {
+    email: signupEmail, name: 'Email Fixture', password, callbackURL: appUrl + '/login',
+  } });
+  assert.equal(signup.status, 200, 'signup must accept a configured Brevo sender');
+  const verification = messages.shift();
+  assert.deepEqual(verification?.to, [{ email: signupEmail }]);
+  assert.equal(verification?.subject, 'Xác nhận email Chi Tiêu NTK');
+  const verificationLink = new URL(verification!.textContent.split('\n\n')[1]);
+  assert.equal(verificationLink.origin, appUrl);
+  assert.equal((await send(verificationLink.pathname + verificationLink.search)).status, 302);
+  const verified = await owner.query('select "emailVerified" from app_users where email = $1', [signupEmail]);
+  assert.equal(verified.rows[0].emailVerified, true);
+
+  const reset = await send('/api/auth/request-password-reset', { method: 'POST', body: {
+    email: 'ntk-smoke-0@example.test', redirectTo: appUrl + '/reset-password',
+  } });
+  assert.equal(reset.status, 200);
+  const recovery = messages.shift();
+  assert.deepEqual(recovery?.to, [{ email: 'ntk-smoke-0@example.test' }]);
+  assert.equal(recovery?.subject, 'Đặt lại mật khẩu Chi Tiêu NTK');
+  const resetLink = new URL(recovery!.textContent.split('\n\n')[1]);
+  assert.equal(resetLink.origin, appUrl);
+  const resetRedirect = await send(resetLink.pathname + resetLink.search);
+  assert.equal(resetRedirect.status, 302);
+  const resetToken = new URL(resetRedirect.headers.get('location')!, appUrl).searchParams.get('token');
+  assert(resetToken);
+  const newPassword = 'new-fixture-password';
+  const changed = await send('/api/auth/reset-password', { method: 'POST', body: { token: resetToken, newPassword } });
+  assert.equal(changed.status, 200);
+  assert.equal((await login(0, password, '192.0.2.12')).status, 401);
+  assert.equal((await send('/api/v1/expenses?select=id', { cookie: cookies[0] })).status, 401);
+  assert.equal((await login(0, newPassword, '192.0.2.12')).status, 200);
+
   env.MAINTENANCE_MODE = 'on';
   const denied = await send('/api/v1/rpc/discard_offline_expense_draft', {
     method: 'POST', body: { p_expense_id: id }, cookie: cookies[0],
@@ -116,8 +167,10 @@ try {
   assert.equal(denied.status, 503);
   const shell = await send('/reports');
   assert.match(shell.headers.get('content-security-policy') || '', /script-src 'self' 'sha256-/);
-  console.log('Cloudflare API + Postgres: bcrypt, cookies, desktop bearer, RLS, draft deduplication, maintenance, and SPA CSP passed.');
+  console.log('Cloudflare API + Postgres: bcrypt, cookies, desktop bearer, RLS, draft deduplication, Brevo verification and password reset, maintenance, and SPA CSP passed.');
 } finally {
+  globalThis.fetch = providerFetch;
+  await owner.query('delete from public.app_users where email = $1', [signupEmail]);
   await owner.query('delete from public.app_users where id = any($1::uuid[])', [users]);
   await owner.query('delete from public.app_auth_rate_limits');
   for (const [login] of roles) await owner.query('drop role if exists ' + login);
