@@ -1,48 +1,100 @@
 name: Neon backup
 on:
   workflow_dispatch:
+    inputs:
+      probe:
+        description: Verify the production backup connection without enabling the schedule
+        type: boolean
+        default: true
   schedule:
     - cron: '17 19 * * *'
     - cron: '30 20 * * *'
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
-  group: chitieu-neon-drive-backup
+  group: chitieu-neon-artifact-backup
   cancel-in-progress: false
 
 jobs:
   backup:
-    if: vars.NTK_BACKUP_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && (vars.NTK_BACKUP_ENABLED == 'true' || (github.event_name == 'workflow_dispatch' && inputs.probe))
     environment: neon-backup
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Select backup artifact
+        id: daily
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_SCHEDULE: ${{ github.event.schedule }}
+          PROBE: ${{ inputs.probe }}
+        run: |
+          set -euo pipefail
+          name="chitieu-neon-$(TZ=Asia/Ho_Chi_Minh date +%F)"
+          retention=30
+          if [[ "$PROBE" == true ]]; then
+            name="chitieu-neon-probe-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            retention=1
+          fi
+          run_id="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$name" \
+            --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main" and .digest != null)] | sort_by(.created_at) | last | .workflow_run.id // empty')"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "retention=$retention" >> "$GITHUB_OUTPUT"
+          if [[ -n "$run_id" ]]; then
+            echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          elif [[ "$CHECK_SCHEDULE" == '30 20 * * *' ]]; then
+            echo "::error::No encrypted Neon backup artifact for today."
+            exit 1
+          else
+            echo "create=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.daily.outputs.create == 'true'
       - uses: actions/setup-node@v4
+        if: steps.daily.outputs.create == 'true'
         with:
           node-version: 22
       - name: Install PostgreSQL 17 client and age
-        run: |
-          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /tmp/postgresql-archive.asc
-          sudo install -m 0644 /tmp/postgresql-archive.asc /usr/share/keyrings/postgresql-archive.asc
-          . /etc/os-release
-          printf 'deb [signed-by=/usr/share/keyrings/postgresql-archive.asc] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' "$VERSION_CODENAME" | sudo tee /etc/apt/sources.list.d/chitieu-postgresql.list >/dev/null
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client-17 age
-      - name: Backup or verify
+        if: steps.daily.outputs.create == 'true'
+        run: bash scripts/neon/install-backup-tools.sh
+      - name: Create encrypted backup
+        if: steps.daily.outputs.create == 'true'
         env:
-          BACKUP_SCHEDULE: ${{ github.event.schedule }}
-          NTK_DRIVE_FOLDER_ID: ${{ vars.NTK_DRIVE_FOLDER_ID }}
           NTK_BACKUP_AGE_RECIPIENT: ${{ vars.NTK_BACKUP_AGE_RECIPIENT }}
           NTK_BACKUP_DATABASE_URL: ${{ secrets.NTK_BACKUP_DATABASE_URL }}
-          NTK_GOOGLE_CLIENT_ID: ${{ secrets.NTK_GOOGLE_CLIENT_ID }}
-          NTK_GOOGLE_CLIENT_SECRET: ${{ secrets.NTK_GOOGLE_CLIENT_SECRET }}
-          NTK_GOOGLE_REFRESH_TOKEN: ${{ secrets.NTK_GOOGLE_REFRESH_TOKEN }}
         run: |
-          if [ "$BACKUP_SCHEDULE" = '30 20 * * *' ]; then
-            node scripts/neon/backup.mjs --check
-          else
-            node scripts/neon/backup.mjs
+          export NTK_BACKUP_OUTPUT_DIR="$RUNNER_TEMP/ntk-backup"
+          node scripts/neon/backup.mjs
+      - uses: actions/upload-artifact@v7
+        if: steps.daily.outputs.create == 'true'
+        id: upload
+        with:
+          name: ${{ steps.daily.outputs.name }}
+          path: |
+            ${{ runner.temp }}/ntk-backup/chitieu-ntk.dump.age
+            ${{ runner.temp }}/ntk-backup/SHA256SUMS
+          retention-days: ${{ steps.daily.outputs.retention }}
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/download-artifact@v8
+        if: steps.daily.outputs.create == 'true'
+        with:
+          name: ${{ steps.daily.outputs.name }}
+          path: ${{ runner.temp }}/ntk-readback
+      - uses: actions/download-artifact@v8
+        if: steps.daily.outputs.run_id != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.daily.outputs.run_id }}
+          name: ${{ steps.daily.outputs.name }}
+          path: ${{ runner.temp }}/ntk-readback
+      - name: Verify downloaded backup
+        run: |
+          if [[ -e "$RUNNER_TEMP/ntk-backup/SHA256SUMS" ]]; then
+            cmp "$RUNNER_TEMP/ntk-backup/SHA256SUMS" "$RUNNER_TEMP/ntk-readback/SHA256SUMS"
           fi
+          cd "$RUNNER_TEMP/ntk-readback"
+          sha256sum --check --strict SHA256SUMS

@@ -1,7 +1,7 @@
 # Chuyển Chi Tiêu NTK sang Cloudflare và Neon
 
 Chi Tiêu NTK dùng Cloudflare Workers cho web và API, Better Auth cho tài khoản,
-Neon PostgreSQL 17 tại Singapore cho dữ liệu, và My Drive cho bản sao mã hóa.
+Neon PostgreSQL 17 tại Singapore cho dữ liệu, và GitHub Actions Artifacts cho bản sao mã hóa.
 Staging dùng Worker `chitieu-ntk-staging` và database riêng, chỉ dùng dữ liệu giả lập.
 
 ## Môi trường và secrets
@@ -60,20 +60,23 @@ Staging dùng Worker `chitieu-ntk-staging` và database riêng, chỉ dùng dữ
 
 ## Sao lưu và khôi phục
 
-- Workflow **Neon backup** dùng environment `neon-backup`. Cấp quyền OAuth
-  `drive.file` ngoại tuyến cho ứng dụng Google riêng. Ứng dụng phải được cấp
-  quyền vào thư mục backup trong My Drive qua Google Picker hoặc tạo thư mục
-  bằng chính OAuth client đó. Kết nối Drive của Codex phục vụ thao tác trong
-  phiên Codex; workflow cần refresh token riêng để chạy theo lịch.
-- Đặt `NTK_DRIVE_FOLDER_ID` và public key `NTK_BACKUP_AGE_RECIPIENT` trong
-  variables. Đặt `NTK_GOOGLE_CLIENT_ID`, `NTK_GOOGLE_CLIENT_SECRET`,
-  `NTK_GOOGLE_REFRESH_TOKEN` và `NTK_BACKUP_DATABASE_URL` trong secrets.
-  Database URL là kết nối trực tiếp của login role thành viên `ntk_backup`.
-  Chủ hệ thống giữ private key Age ở nơi riêng. Bật `NTK_BACKUP_ENABLED=true`
-  sau khi xác minh quyền upload, download và khôi phục.
-- Lịch **02:17** tạo bản sao mỗi ngày. Lịch **03:30**, giờ Việt Nam, kiểm tra
-  bản sao hôm đó. Workflow báo lỗi nếu bản sao thiếu hoặc sai checksum và
-  giữ 30 bản sau lần upload được xác minh.
+- Workflow **Neon backup** chạy từ `main` trong environment `neon-backup`.
+  Đặt public key `NTK_BACKUP_AGE_RECIPIENT` trong variables và kết nối trực tiếp
+  của role thành viên `ntk_backup` trong secret `NTK_BACKUP_DATABASE_URL`.
+  Giữ private key Age bên ngoài GitHub để giải mã khi khôi phục.
+- Mỗi lần chạy tạo tệp `chitieu-ntk.dump.age` và `SHA256SUMS`. Workflow tải
+  lên GitHub Actions Artifacts trong repo riêng tư, tải lại và kiểm tra
+  checksum. Lịch **02:17** tạo bản hằng ngày. Lịch **03:30**, giờ Việt Nam,
+  kiểm tra lại bản của ngày đó và báo lỗi nếu thiếu hoặc file sai checksum.
+  Các artifact hết hạn sau 30 ngày. Giới hạn 10 MiB cho mỗi bản giúp giữ
+  mức dùng dự kiến của backup khoảng 300 MiB, chia sẻ hạn mức với các repo khác.
+- Trước khi bật lịch, chạy thủ công với `probe=true` để thử trên kết nối
+  đã cấu hình. Artifact probe có tiền tố `chitieu-neon-probe-` và tồn tại một ngày.
+  Khôi phục thử thành công rồi bật biến repo `NTK_BACKUP_ENABLED=true`.
+  Để sao lưu thủ công bản theo ngày, chạy workflow với `probe=false`.
+- Tải artifact từ trang kết quả workflow hoặc bằng
+  `gh run download RUN_ID --name chitieu-neon-YYYY-MM-DD` (thay
+  `RUN_ID` bằng ID lần chạy). Dùng checksum trong tệp `SHA256SUMS`.
 - Để thử phục hồi, chuẩn bị database `chitieu_restore_*` trên nhánh riêng
   bằng `setup.ts`. Đặt `NTK_RESTORE_DATABASE_URL` rồi chạy
   `node --import tsx scripts/neon/restore.ts archive.dump.age sha256 age-identity-file`.
