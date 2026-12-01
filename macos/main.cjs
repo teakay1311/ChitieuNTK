@@ -1,5 +1,5 @@
 const { app, BrowserWindow, net, protocol, session } = require('electron');
-const { readFileSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -7,6 +7,7 @@ const scheme = 'app';
 const host = 'chitieu';
 const appUrl = `${scheme}://${host}/`;
 const dist = path.join(__dirname, '..', 'dist');
+const cloudConfig = path.join(dist, 'desktop-api-origin.txt');
 
 protocol.registerSchemesAsPrivileged([{
   scheme,
@@ -22,7 +23,10 @@ function createWindow() {
   const window = new BrowserWindow({
     width: 1200,
     height: 820,
-    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, devTools: false },
+    webPreferences: {
+      nodeIntegration: false, contextIsolation: true, sandbox: true, devTools: false,
+      ...(existsSync(cloudConfig) ? { preload: path.join(__dirname, 'preload.cjs') } : {}),
+    },
   });
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -35,6 +39,9 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  if (existsSync(cloudConfig)) {
+    require('./cloud.cjs').registerDesktopApi(readFileSync(cloudConfig, 'utf8'), isAppUrl);
+  }
   const policy = readFileSync(path.join(dist, 'desktop-csp.txt'), 'utf8');
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));

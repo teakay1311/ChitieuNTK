@@ -8,3 +8,6 @@ release/
 supabase/.branches/
 supabase/.temp/
 ChitieuNTK/
+.wrangler/
+.dev.vars
+.dev.vars.*

@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { useLanguage } from '../contexts/LanguageContext';
-import { PASSWORD_RECOVERY_STORAGE_KEY, supabase } from '../lib/supabase';
+import { PASSWORD_RECOVERY_STORAGE_KEY, backendAuth } from '../lib/supabase';
 
 function getHashParams(hash: string) {
   return new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
@@ -37,11 +37,11 @@ export function AuthCallback() {
       }
 
       if (linkType === 'signup') {
-        const { data } = await supabase.auth.getSession();
+        const { data } = await backendAuth.getSession();
         if (!mounted) return;
 
         if (data.session) {
-          await supabase.auth.signOut();
+          await backendAuth.signOut();
           if (!mounted) return;
           navigate('/login?verified=1', { replace: true });
           return;
