@@ -14,7 +14,15 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/).*)",
+      "source": "/",
+      "destination": "/cutover.html"
+    },
+    {
+      "source": "/:page(reports|comparison|settings|register|forgot-password|reset-password)",
+      "destination": "/cutover.html"
+    },
+    {
+      "source": "/((?!assets/|cutover\\.html$).*)",
       "destination": "/index.html"
     }
   ]
