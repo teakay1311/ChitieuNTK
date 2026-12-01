@@ -47,21 +47,22 @@ try {
   });
   const before = tables.map(table => 'alter table public.' + table + ' disable trigger user;').join('\n');
   const after = tables.map(table => 'alter table public.' + table + ' enable trigger user;').join('\n');
+  const loopback = ['localhost', '127.0.0.1'].includes(url.hostname);
   const conn = {
     PGHOST: url.hostname,
     PGPORT: url.port || '5432',
     PGUSER: decodeURIComponent(url.username),
     PGPASSWORD: decodeURIComponent(url.password),
     PGDATABASE: decodeURIComponent(url.pathname.slice(1)),
-    PGSSLMODE: url.hostname === 'localhost' || url.hostname === '127.0.0.1' ? 'disable' : 'verify-full',
-    PGSSLROOTCERT: 'system',
+    ...(loopback ? { PGSSLMODE: 'disable' } : { PGSSLMODE: 'verify-full', PGSSLROOTCERT: 'system' }),
   };
   const sql = [
     'begin;', before, 'delete from public.app_feature_flags;',
     dump, after, 'select public.purge_expired_category_suggestion_state_v3();', 'commit;',
   ].join('\n');
   const restores = spawnSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1'], {
-    env: { ...process.env, ...conn }, input: sql, stdio: ['pipe', 'ignore', 'ignore'],
+    env: { PATH: process.env.PATH, ...conn }, input: sql,
+    stdio: ['pipe', 'ignore', loopback ? 'inherit' : 'ignore'],
   });
   if (restores.status !== 0) throw new Error('Atomic restore failed; see database logs for SQLSTATE.');
   const verified = await target.query(`

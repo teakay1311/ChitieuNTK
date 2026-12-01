@@ -50,10 +50,9 @@ try {
       PGUSER: decodeURIComponent(database.username),
       PGPASSWORD: decodeURIComponent(database.password),
       PGCONNECT_TIMEOUT: '15',
-      PGSSLMODE: loopback ? 'disable' : 'verify-full',
-      PGSSLROOTCERT: 'system',
+      ...(loopback ? { PGSSLMODE: 'disable' } : { PGSSLMODE: 'verify-full', PGSSLROOTCERT: 'system' }),
     },
-    stdio: ['ignore', 'pipe', 'ignore'],
+    stdio: ['ignore', 'pipe', localTest ? 'inherit' : 'ignore'],
   });
   const age = spawn('age', ['--recipient', recipient, '--output', archive], { stdio: ['pipe', 'ignore', 'inherit'] });
   const piping = pipeline(dump.stdout, age.stdin).catch(error => { dump.kill(); throw error; });
