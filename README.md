@@ -1,71 +1,48 @@
-# Run and deploy Chi Tiêu NTK
+<p align="center">
+  <img src="public/app-icon.svg" alt="Logo Chi Tiêu NTK" width="88" height="88">
+</p>
 
-This contains everything you need to run your app locally.
+# Chi Tiêu NTK
 
-## macOS installer
+Chi Tiêu NTK là ứng dụng quản lý chi tiêu cá nhân. Bạn có thể ghi lại từng khoản chi, đặt ngân sách tháng và xem tiền của mình đã đi đâu theo thời gian hoặc danh mục.
 
-Download the Apple Silicon DMG from [GitHub Releases](https://github.com/teakay1311/ChitieuNTK/releases), open it, and drag **Chi Tiêu NTK** to Applications. The desktop app bundles the frontend and uses Supabase over the internet. Email confirmation and password-reset links open on the web app.
+[Mở ứng dụng web](https://chitieu-ntk.teakay1311.workers.dev/) · [Tải bản cài đặt macOS](https://github.com/teakay1311/ChitieuNTK/releases/latest)
 
-To build the DMG on an Apple Silicon Mac, use Node.js 22, install dependencies with `npm ci`, and set the same three variables as below in `.env.local`. Use a Supabase anon or publishable key and the HTTPS web app URL for email redirects. Run `npm run build:mac` to create the installer in `release/`. The default build uses ad-hoc code signing.
+## Giao diện ứng dụng
 
-## Run Locally
+![Trang tổng quan Chi Tiêu NTK với ô ghi chép nhanh, ngân sách tháng và giao dịch gần đây](docs/images/dashboard.png)
 
-**Prerequisites:**  Node.js
+*Ảnh chụp giao diện với dữ liệu minh họa.*
 
+## Bạn có thể làm gì?
 
-1. Install dependencies:
-   `npm install`
-2. Copy `.env.example` to `.env.local`.
-3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_APP_URL` in `.env.local`.
-4. For a new local database, use `supabase db reset --local` so migrations in `supabase/migrations` are the source of truth. For the existing hosted bootstrap flow, run `supabase-schema.sql` once in the Supabase SQL editor.
-5. Run the app:
-   `npm run dev`
+- **Ghi chép nhanh.** Nhập số tiền như `50k`, chọn danh mục, ngày và ghi chú. Bạn cũng có thể lập danh sách rồi lưu nhiều khoản một lần.
+- **Theo dõi ngân sách tháng.** Xem tổng đã chi, số tiền còn lại và các danh mục chi nhiều nhất ngay trên trang tổng quan.
+- **Xem báo cáo và so sánh.** Lọc giao dịch theo thời gian hoặc danh mục, xem biểu đồ và so mức chi giữa hai kỳ.
+- **Quản lý giao dịch và danh mục.** Tìm theo ghi chú hoặc số tiền, tạo danh mục riêng, sửa giao dịch và khôi phục khoản đã đưa vào thùng rác.
+- **Dùng dữ liệu trên nhiều thiết bị.** Đăng nhập cùng một tài khoản trên web hoặc macOS. Khi mất kết nối trong lúc ghi, ứng dụng có thể lưu bản nháp để đồng bộ lại. Bạn có thể nhập hoặc xuất giao dịch dưới dạng CSV trong Cài đặt.
 
-## Database upgrade safety
+## Bắt đầu
 
-`supabase-schema.sql` is idempotent. For an existing project, export a backup first, then run the complete file once in the Supabase SQL Editor before deploying the frontend. The migration pair in `supabase/migrations` contains the legacy baseline and the additive category-suggestions V2 upgrade for Supabase local/CI. The upgrade does not modify or delete existing expenses or categories.
+1. **Trên web**, mở ứng dụng, đăng ký bằng email và xác nhận qua thư trước khi đăng nhập.
+2. **Trên máy Mac dùng chip Apple (Apple Silicon)**, tải tệp `.dmg` từ GitHub Releases, mở tệp và kéo **Chi Tiêu NTK** vào thư mục Applications. Đăng nhập bằng cùng tài khoản bạn dùng trên web.
+3. **Ghi khoản chi đầu tiên** trong mục **Ghi chép nhanh**. Đặt ngân sách trong **Cài đặt** nếu bạn muốn theo dõi số tiền còn lại mỗi tháng.
 
-## Category suggestions V2 operations
+## Dành cho người phát triển
 
-V2 is disabled by default per profile. Enable the flag only for the intended cohort; the app then initializes that user's derived feedback and statistics atomically. Disabling the flag hides suggestions without changing expenses, aliases, feedback, statistics, or outcomes.
+Giao diện dùng React, TypeScript và Vite. Bản macOS dùng Electron. Web và API production chạy trên Cloudflare Workers, dữ liệu lưu trong PostgreSQL trên Neon.
 
-Before enabling V2 in production, register this daily Supabase Cron command at 02:15 UTC and verify one successful run:
-
-```sql
-select cron.schedule(
-  'purge-category-suggestion-outcomes-v2',
-  '15 2 * * *',
-  'select public.purge_expired_category_suggestion_outcomes_v2()'
-);
-```
-
-The job is a release gate: outcomes are not allowed to outlive 90 days. The repair RPC `rebuild_category_suggestions_v2_for_user(uuid)` is intentionally not granted to browser roles.
-
-The app uses these RPCs for atomic operations: account bootstrap, category merge, CSV preview/commit, category usage aggregation, and offline-draft sync/discard. A frontend deployed before the SQL upgrade cannot use those new flows safely.
-
-## Checks
-
-Run these before deployment:
+Với Node.js 22, chạy các lệnh sau để cài phụ thuộc, kiểm tra kiểu dữ liệu, chạy kiểm thử và dựng giao diện:
 
 ```bash
+npm ci
 npm run lint
-npm run test:db
-npm run test
+npm test
 npm run build
 ```
 
-`npm run test:db` needs Supabase CLI plus Docker. The CI workflow starts local Supabase, resets migrations, runs the pgTAP database suite, then runs the frontend checks.
+Xem hướng dẫn cấu hình môi trường, triển khai, đóng gói macOS và sao lưu trong [tài liệu vận hành Cloudflare và Neon](docs/cloudflare-neon-runbook.md).
 
-## Supabase Auth Redirects
+## Giấy phép
 
-In Supabase Authentication > URL Configuration:
-
-- Set Site URL to your production app URL.
-- Add local development redirect URL: `http://localhost:3000/**`.
-- Add production redirect URLs for `/auth/callback` and `/reset-password`, or use a production wildcard that covers those paths.
-
-Email confirmation redirects to `/auth/callback?type=signup`. Password reset redirects to `/reset-password`.
-
-## License
-
-Chi Tiêu NTK is licensed under the [Apache License 2.0](LICENSE). Bundled dependencies retain their own licenses.
+Chi Tiêu NTK sử dụng [giấy phép Apache 2.0](LICENSE). Các thư viện đi kèm giữ giấy phép riêng.
