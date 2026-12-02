@@ -1,5 +1,7 @@
 name: Deploy Cloudflare
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       target:
@@ -14,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: chitieu-cloudflare-${{ inputs.target }}
+  group: chitieu-cloudflare-${{ inputs.target || 'production' }}
   cancel-in-progress: false
 
 jobs:
@@ -33,7 +35,7 @@ jobs:
     needs: verify
     if: inputs.target == 'staging' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: ${{ inputs.target }}
+    environment: ${{ inputs.target || 'production' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,7 +45,7 @@ jobs:
       - run: npm ci --include=optional
       - name: Deploy the verified commit
         env:
-          NTK_DEPLOY_TARGET: ${{ inputs.target }}
+          NTK_DEPLOY_TARGET: ${{ inputs.target || 'production' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           NTK_APP_URL: ${{ vars.NTK_APP_URL }}
