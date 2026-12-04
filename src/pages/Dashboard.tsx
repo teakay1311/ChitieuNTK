@@ -5,6 +5,8 @@ import {
   createCategory,
   createExpense,
   createExpenses,
+  ExpenseConfirmationError,
+  fetchExpensesByIds,
   getCategorySuggestionStatusV3,
   getCategorySuggestionV3,
   initializeCategorySuggestionsV3,
@@ -127,6 +129,12 @@ const getCompactCurrencyTextClass = (value: string) => {
   return 'text-xs sm:text-sm';
 };
 
+function isUnconfirmedSave(error: unknown) {
+  const failure = error as { code?: string; message?: string } | null;
+  return isNetworkLikeError(error) || error instanceof ExpenseConfirmationError
+    || failure?.code === 'PGRST116' || /gateway|service unavailable|^5\d\d\b/i.test(failure?.message || '');
+}
+
 const mergeRecentExpenses = (current: any[], additions: any[]) => {
   const byId = new Map<string, any>();
   [...additions, ...current].forEach(item => byId.set(item.id, item));
@@ -156,6 +164,7 @@ export function Dashboard() {
   const { notify } = useFeedback();
   const {
     status: syncStatus,
+    knownOffline,
     drafts: offlineDrafts,
     isSyncing: offlineSyncing,
     queueDrafts,
@@ -181,8 +190,7 @@ export function Dashboard() {
   const [suggestionResult, setSuggestionResult] = useState<CategorySuggestionV3Result>({ status: 'disabled', confidence: 'none', candidates: [], modelVersion: 3 });
   const [suggestionProposalId, setSuggestionProposalId] = useState<string | null>(null);
   const [proposalEligibleId, setProposalEligibleId] = useState<string | null>(null);
-  const [queuedSuggestionResults, setQueuedSuggestionResults] = useState<Record<string, CategorySuggestionV3Result>>({});
-  const [queuedSuggestionProposalIds, setQueuedSuggestionProposalIds] = useState<Record<string, string | null>>({});
+  const [queuedSuggestionResults, setQueuedSuggestionResults] = useState<Record<string, CategorySuggestionV3Result & { note: string }>>({});
   const [suggestionStatsVersion, setSuggestionStatsVersion] = useState(0);
 
   const [amountStr, setAmountStr] = useState(restoredTabState.amountStr);
@@ -462,7 +470,7 @@ export function Dashboard() {
     setCategoryMemoryVersion(version => version + 1);
   }, [categorySuggestionsV2Ready, user]);
 
-  const queueOfflineExpenses = useCallback((items: any[], label: string) => {
+  const queueOfflineExpenses = useCallback((items: any[], label?: string) => {
     if (!user) return;
     queueDrafts(items.map(item => ({
       id: item.id,
@@ -475,7 +483,7 @@ export function Dashboard() {
     })));
     recordMemoryForExpenses(items);
     setMutationStatus('idle');
-    registerUndo({
+    if (label) registerUndo({
       label,
       undo: async () => {
         const itemIds = items.map(item => item.id);
@@ -524,7 +532,7 @@ export function Dashboard() {
     if (!user) return;
 
     const unsubCats = subscribeToCategories(user.id, (cats) => {
-      setCategories(cats);
+      setCategories(current => JSON.stringify(current) === JSON.stringify(cats) ? current : cats);
       setCategoriesLoaded(true);
     }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
 
@@ -608,7 +616,7 @@ export function Dashboard() {
     const cached = readCategorySuggestionCache(user.id);
     if (cached.aliases.length > 0) setSuggestionAliases(cached.aliases);
     const unsubscribeAliases = subscribeToCategorySuggestionAliases(user.id, (aliases) => {
-      setSuggestionAliases(aliases);
+      setSuggestionAliases(current => JSON.stringify(current) === JSON.stringify(aliases) ? current : aliases);
       cacheCategorySuggestionAliases(user.id, aliases);
     }, (error) => {
       logSupabaseError(error, OperationType.GET, `users/${user.id}/category-suggestion-aliases`);
@@ -666,48 +674,60 @@ export function Dashboard() {
     };
   }, [categories, categorySuggestionsV2Ready, note, suggestionAliases, suggestionStatsVersion, suggestionV3Status, user]);
 
+  const queuedSuggestionsCache = useRef<{
+    key: object;
+    entries: Record<string, CategorySuggestionV3Result & { note: string }>;
+  } | undefined>(undefined);
+  const queuedSuggestionsKey = useMemo(() => ({}), [user?.id, categories, suggestionAliases, suggestionStatsVersion]);
+  const queuedNotesKey = JSON.stringify(queuedExpenses.map(item => [item.id, String(item.note || '').trim()]));
+  const queuedNotes = useMemo(() => JSON.parse(queuedNotesKey) as Array<[string, string]>, [queuedNotesKey]);
   useEffect(() => {
-    if (!user || !categorySuggestionsV2Ready || queuedExpenses.length === 0) {
+    if (batchSaving) return;
+    if (!user || !categorySuggestionsV2Ready || queuedNotes.length === 0) {
+      queuedSuggestionsCache.current = undefined;
       setQueuedSuggestionResults({});
-      setQueuedSuggestionProposalIds({});
       return;
     }
 
+    const cached = queuedSuggestionsCache.current?.key === queuedSuggestionsKey
+      ? queuedSuggestionsCache.current.entries : {};
+    const entries = Object.fromEntries(queuedNotes.flatMap(([id, note]) =>
+      cached[id]?.note === note ? [[id, cached[id]]] : []));
+    setQueuedSuggestionResults(entries);
+    const unresolved = queuedNotes.filter(([id, note]) => note && !entries[id]);
+    if (!unresolved.length) return;
+
     let active = true;
-    const timer = window.setTimeout(() => {
-      void Promise.all(queuedExpenses.map(async (item) => {
-        const itemNote = String(item.note || '').trim();
-        if (!itemNote) return [item.id, { status: 'ready', confidence: 'none', candidates: [], modelVersion: 3 } satisfies CategorySuggestionV3Result] as const;
-        try {
-          const result = await getCategorySuggestionV3(itemNote);
-          return [item.id, result] as const;
-        } catch (error) {
-          const signals = await deriveCategorySuggestionSignals(user.id, itemNote);
-          const local = await getCategorySuggestions({
-            userId: user.id,
-            note: itemNote,
-            categories,
-            aliases: suggestionAliases,
-            evidence: readFreshCategorySuggestionEvidence(user.id, signals.map(signal => signal.key)),
-          }).catch(() => ({ confidence: 'none' as const, candidates: [], modelVersion: 2 as const }));
-          if (!isNetworkLikeError(error)) {
-            logSupabaseError(error, OperationType.GET, `users/${user.id}/category-suggestions-v2/batch-evidence`);
+    const timer = window.setTimeout(async () => {
+      for (let offset = 0; offset < unresolved.length && active; offset += 4) {
+        const results = await Promise.all(unresolved.slice(offset, offset + 4).map(async ([id, itemNote]) => {
+          try {
+            const result = await getCategorySuggestionV3(itemNote);
+            return [id, { ...result, note: itemNote }] as const;
+          } catch (error) {
+            if (!isNetworkLikeError(error)) {
+              logSupabaseError(error, OperationType.GET, `users/${user.id}/category-suggestions-v2/batch-evidence`);
+            }
+            const signals = await deriveCategorySuggestionSignals(user.id, itemNote);
+            const result = await getCategorySuggestions({
+              userId: user.id, note: itemNote, categories, aliases: suggestionAliases,
+              evidence: readFreshCategorySuggestionEvidence(user.id, signals.map(signal => signal.key)),
+            }).catch(() => ({ confidence: 'none' as const, candidates: [] }));
+            return [id, { status: 'ready', confidence: result.confidence, candidates: result.candidates, modelVersion: 3, note: itemNote }] as const;
           }
-          return [item.id, { status: 'ready', confidence: local.confidence, candidates: local.candidates, modelVersion: 3 } satisfies CategorySuggestionV3Result] as const;
-        }
-      })).then((entries) => {
-        if (active) {
-          setQueuedSuggestionResults(Object.fromEntries(entries));
-          setQueuedSuggestionProposalIds(Object.fromEntries(entries.map(([id, result]) => [id, result.proposalId || null])));
-        }
-      });
+        }));
+        if (!active) return;
+        Object.assign(entries, Object.fromEntries(results));
+        queuedSuggestionsCache.current = { key: queuedSuggestionsKey, entries };
+        setQueuedSuggestionResults({ ...entries });
+      }
     }, 300);
 
     return () => {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [categories, categorySuggestionsV2Ready, queuedExpenses, suggestionAliases, suggestionStatsVersion, user]);
+  }, [batchSaving, categories, categorySuggestionsV2Ready, queuedNotes, queuedSuggestionsKey, suggestionAliases, user]);
 
   useEffect(() => {
     if (!user) return;
@@ -760,7 +780,8 @@ export function Dashboard() {
       chooseCategory(category.id);
       closeQuickAddCategory();
     } catch (error) {
-       logSupabaseError(error, OperationType.CREATE, `users/${user.id}/categories`);
+      notify(t('common.error'), 'error');
+      logSupabaseError(error, OperationType.CREATE, `users/${user.id}/categories`);
     } finally {
       setAddingCat(false);
     }
@@ -781,37 +802,40 @@ export function Dashboard() {
     setMutationStatus('saving');
     applyOptimisticExpenses([optimisticExpense]);
 
-    try {
-      const savedExpense = categorySuggestionsV2Ready
-        ? await saveExpenseV3({
-          id: optimisticExpense.id,
-          amount: optimisticExpense.amount,
-          categoryId: optimisticExpense.categoryId,
-          date: optimisticExpense.date,
-          timestamp: optimisticExpense.timestamp,
-          note: optimisticExpense.note,
-        }, optimisticExpense.suggestionProposalId)
-        : await createExpense(user.id, {
-          amount: optimisticExpense.amount,
-          categoryId: optimisticExpense.categoryId,
-          date: optimisticExpense.date,
-          timestamp: optimisticExpense.timestamp,
-          note: optimisticExpense.note,
-        }, optimisticExpense.id);
-      updateLocalExpense(savedExpense);
-      registerUndo({
-        label: t('undo.addedExpense'),
-        undo: async () => {
-          await deleteExpense(user.id, optimisticExpense.id);
-        },
-      });
-      recordMemoryForExpenses([optimisticExpense]);
+    const finishSave = (savedExpense: Awaited<ReturnType<typeof createExpense>>) => {
+      if (savedExpense.deletedAt) {
+        rollbackOptimisticExpenses([optimisticExpense.id]);
+      } else {
+        updateLocalExpense(savedExpense);
+        registerUndo({
+          label: t('undo.addedExpense'),
+          undo: async () => { await deleteExpense(user.id, savedExpense.id); },
+        });
+        recordMemoryForExpenses([optimisticExpense]);
+      }
       resetSelectedCategoryToDefault();
       setMutationStatus('idle');
+    };
+
+    if (knownOffline) {
+      queueOfflineExpenses([optimisticExpense], t('undo.addedExpense'));
+      resetSelectedCategoryToDefault();
+      return;
+    }
+    try {
+      const savedExpense = categorySuggestionsV2Ready
+        ? await saveExpenseV3(optimisticExpense, optimisticExpense.suggestionProposalId)
+        : await createExpense(user.id, optimisticExpense, optimisticExpense.id);
+      finishSave(savedExpense);
     } catch (error) {
-      if (isNetworkLikeError(error)) {
-        queueOfflineExpenses([optimisticExpense], t('undo.addedExpense'));
-        resetSelectedCategoryToDefault();
+      if (isUnconfirmedSave(error)) {
+        const [confirmed] = await fetchExpensesByIds(user.id, [optimisticExpense.id]).catch(() => []);
+        if (confirmed) {
+          finishSave(confirmed);
+        } else {
+          queueOfflineExpenses([optimisticExpense], t('undo.addedExpense'));
+          resetSelectedCategoryToDefault();
+        }
         return;
       }
       rollbackOptimisticExpenses([optimisticExpense.id]);
@@ -940,52 +964,83 @@ export function Dashboard() {
         categoryId: resolveQueuedExpenseCategoryId(categories, item.categoryId) as string,
         note: String(item.note || '').trim(),
         timestamp: dateToTimestamp(item.date),
-        suggestionProposalId: item.suggestionProposalId || queuedSuggestionProposalIds[item.id] || null,
+        suggestionProposalId: queuedSuggestionResults[item.id]?.note === String(item.note || '').trim()
+          ? queuedSuggestionResults[item.id]?.proposalId || null
+          : null,
       };
     });
     setBatchSaving(true);
-    setQueuedExpenses([]);
     setMutationStatus('saving');
     applyOptimisticExpenses(itemsToSave);
 
-    try {
-      const savedExpenses = categorySuggestionsV2Ready
-        ? await saveExpensesV3(itemsToSave.map(item => ({
-          id: item.id,
-          amount: item.amount,
-          categoryId: item.categoryId,
-          date: item.date,
-          timestamp: item.timestamp,
-          note: item.note,
-          suggestionProposalId: item.suggestionProposalId || null,
-        })))
-        : await createExpenses(user.id, itemsToSave.map(item => ({
-          id: item.id,
-          amount: item.amount,
-          categoryId: item.categoryId,
-          date: item.date,
-          timestamp: item.timestamp,
-          note: item.note,
-        })));
-      savedExpenses.forEach(updateLocalExpense);
-      registerUndo({
-        label: t('undo.addedBatch', { count: itemsToSave.length }),
-        undo: async () => {
-          await Promise.all(itemsToSave.map(item => deleteExpense(user.id, item.id)));
-        },
-      });
-      recordMemoryForExpenses(itemsToSave);
-      setMutationStatus('idle');
-    } catch (error) {
-      if (isNetworkLikeError(error)) {
-        queueOfflineExpenses(itemsToSave, t('undo.addedBatch', { count: itemsToSave.length }));
-        return;
+    const savedIds: string[] = [];
+    let pending: typeof itemsToSave = [];
+    let rejected: typeof itemsToSave = [];
+    const dequeue = (items: { id: string }[]) => {
+      const ids = new Set(items.map(item => item.id));
+      setQueuedExpenses(current => current.filter(item => !ids.has(item.id)));
+    };
+    const applyConfirmed = (records: Awaited<ReturnType<typeof createExpenses>>) => {
+      dequeue(records);
+      for (const record of records) {
+        if (record.deletedAt) {
+          rollbackOptimisticExpenses([record.id]);
+        } else {
+          updateLocalExpense(record);
+          savedIds.push(record.id);
+        }
       }
-      rollbackOptimisticExpenses(itemsToSave.map(item => item.id));
-      setQueuedExpenses((current) => [...itemsToSave, ...current]);
-      setMutationStatus('error');
-      console.error('Failed to save batch expenses:', error);
-      notify(t('common.error'), 'error');
+    };
+    try {
+      for (let offset = 0; offset < itemsToSave.length; offset += 100) {
+        const batch = itemsToSave.slice(offset, offset + 100);
+        if (knownOffline) {
+          pending = itemsToSave.slice(offset);
+          break;
+        }
+        try {
+          applyConfirmed(categorySuggestionsV2Ready
+            ? await saveExpensesV3(batch)
+            : await createExpenses(user.id, batch));
+        } catch (error) {
+          if (isUnconfirmedSave(error) || (error as { code?: string })?.code === '23505') {
+            const known = await fetchExpensesByIds(user.id, batch.map(item => item.id)).catch(() => []);
+            applyConfirmed(known);
+            const knownIds = new Set(known.map(item => item.id));
+            pending = itemsToSave.slice(offset).filter(item => !knownIds.has(item.id));
+          } else {
+            console.error('Failed to save batch expenses:', error);
+            rejected = itemsToSave.slice(offset);
+          }
+          break;
+        }
+      }
+
+      if (pending.length) {
+        queueOfflineExpenses(pending);
+        dequeue(pending);
+        notify(t('dashboard.batchPending', { saved: savedIds.length, pending: pending.length }), 'success');
+      }
+      if (rejected.length) {
+        rollbackOptimisticExpenses(rejected.map(item => item.id));
+        notify(t('dashboard.batchPartial', { saved: savedIds.length, remaining: rejected.length }), 'error');
+      }
+      const pendingIds = pending.map(item => item.id);
+      const confirmed = new Set(savedIds);
+      recordMemoryForExpenses(itemsToSave.filter(item => confirmed.has(item.id)));
+      if (savedIds.length || pendingIds.length) {
+        registerUndo({
+          label: t('undo.addedBatch', { count: savedIds.length + pendingIds.length }),
+          undo: async () => {
+            rollbackOptimisticExpenses(pendingIds);
+            await Promise.all([
+              ...savedIds.map(id => deleteExpense(user.id, id)),
+              ...pendingIds.map(id => discardDraft(id)),
+            ]);
+          },
+        });
+      }
+      setMutationStatus(rejected.length ? 'error' : 'idle');
     } finally {
       setBatchSaving(false);
     }
@@ -1522,7 +1577,7 @@ export function Dashboard() {
             </div>
 
             {queuedExpenses.length > 0 && (
-              <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 space-y-4">
+              <fieldset disabled={batchSaving} className="min-w-0 rounded-2xl border border-primary/20 bg-primary/5 p-4 space-y-4">
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
                   <div>
                     <p className="text-[10px] font-black uppercase tracking-widest text-primary">
@@ -1603,7 +1658,7 @@ export function Dashboard() {
                               <option key={category.id} value={category.id}>{category.name}</option>
                             ))}
                           </select>
-                          {categorySuggestionsV2Ready && queuedSuggestionResults[item.id]?.confidence !== 'none' && (
+                          {categorySuggestionsV2Ready && queuedSuggestionResults[item.id]?.note === String(item.note || '').trim() && queuedSuggestionResults[item.id]?.confidence !== 'none' && (
                             <div className="flex flex-wrap gap-1.5">
                               {queuedSuggestionResults[item.id].candidates
                                 .slice(0, queuedSuggestionResults[item.id].confidence === 'high' ? 1 : 3)
@@ -1712,7 +1767,7 @@ export function Dashboard() {
                                 <option key={category.id} value={category.id}>{category.name}</option>
                               ))}
                             </select>
-                            {categorySuggestionsV2Ready && queuedSuggestionResults[item.id]?.confidence !== 'none' && (
+                            {categorySuggestionsV2Ready && queuedSuggestionResults[item.id]?.note === String(item.note || '').trim() && queuedSuggestionResults[item.id]?.confidence !== 'none' && (
                               <div className="flex flex-wrap gap-1.5">
                                 {queuedSuggestionResults[item.id].candidates
                                   .slice(0, queuedSuggestionResults[item.id].confidence === 'high' ? 1 : 3)
@@ -1798,7 +1853,7 @@ export function Dashboard() {
                 >
                   {batchSaving ? t('dashboard.saving') : t('dashboard.saveBatch', { count: queuedExpenses.length })}
                 </button>
-              </div>
+              </fieldset>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

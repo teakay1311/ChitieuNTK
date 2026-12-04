@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  buildSpendingAnomalies,
   detectSpendingAnomaly,
   getSpendingAlertPreferences,
   setSpendingAlertPreferences,
@@ -21,6 +22,15 @@ describe('spending anomaly detection', () => {
     expect(detectSpendingAnomaly({ amount: 30, categoryId: 'food', date: '2026-07-13' }, history)).toMatchObject({ severity: 'danger' });
     expect(detectSpendingAnomaly({ amount: 100, categoryId: 'travel', date: '2026-07-13' }, history)).toBeNull();
     expect(detectSpendingAnomaly({ id: 'history-4', amount: 2_000, categoryId: 'food', date: '2026-07-13' }, history)).toBeNull();
+  });
+
+  it('preserves the per-record median after grouping and sorting history once', () => {
+    const records = [5, 10, 10, 15, 50, 100, 150, 2_000].map((amount, index) => ({
+      id: `history-${index}`, amount, categoryId: index === 7 ? 'travel' : 'food', date: '2026-07-01',
+    }));
+    const expected = records.map(record => detectSpendingAnomaly(record, records))
+      .filter(Boolean).sort((a, b) => b!.amount - a!.amount);
+    expect(buildSpendingAnomalies(records, records)).toEqual(expected);
   });
 
   it('keeps alert preferences isolated by account and safely handles invalid JSON', () => {

@@ -1,6 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
-import { discardOfflineExpenseDraft, fetchCategories, isCategorySelectable } from '../lib/supabase';
+import { discardOfflineExpenseDraft } from '../lib/supabase';
 import {
   addOfflineExpenseDiscard,
   enqueueOfflineDrafts,
@@ -22,6 +22,7 @@ type OfflineSyncContextValue = {
   status: SyncStatus;
   drafts: OfflineExpenseDraft[];
   isSyncing: boolean;
+  knownOffline: boolean;
   queueDrafts: (drafts: Array<ExpenseInput & { id: string }>) => void;
   syncNow: (ids?: string[]) => Promise<void>;
   retryDraft: (id: string) => Promise<void>;
@@ -43,6 +44,13 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
   const [status, setStatus] = useState<SyncStatus>('synced');
   const [isSyncing, setIsSyncing] = useState(false);
   const syncingRef = useRef(false);
+  const offlineRef = useRef(false);
+  const currentUserId = useRef(user?.id);
+  currentUserId.current = user?.id;
+  const retryTimer = useRef<number | undefined>(undefined);
+  const retriedNetwork = useRef(false);
+  const [knownOffline, setKnownOffline] = useState(false);
+  const ownedDrafts = useMemo(() => drafts.filter(draft => draft.userId === user?.id), [drafts, user?.id]);
 
   const refreshDrafts = useCallback(() => {
     const next = user ? getOfflineDrafts(user.id) : [];
@@ -55,15 +63,21 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     }
   }, [user]);
 
-  const syncNow = useCallback(async (ids?: string[]) => {
+  const syncNow = useCallback(async (ids?: string[]): Promise<void> => {
     if (!user || syncingRef.current) return;
+    if (offlineRef.current) {
+      setStatus('offline');
+      return;
+    }
 
+    const isCurrentUser = () => currentUserId.current === user.id;
     syncingRef.current = true;
     setIsSyncing(true);
     setStatus('saving');
     try {
       const discards = getOfflineExpenseDiscards(user.id);
       for (const discard of discards) {
+        if (!isCurrentUser()) return;
         await discardOfflineExpenseDraft(user.id, discard.id);
         removeOfflineExpenseDiscards(user.id, [discard.id]);
       }
@@ -74,18 +88,21 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
         refreshDrafts();
         return;
       }
-      const categories = await fetchCategories(user.id);
-      const categoryById = new Map(categories.map(category => [category.id, category]));
-      const result = await syncOfflineDrafts(user.id, {
-        ids,
-        validateDraft: (draft) => {
-          const category = categoryById.get(draft.categoryId);
-          return category && isCategorySelectable(category) ? null : 'CATEGORY_NEEDS_REVIEW';
-        },
-      });
+      const result = await syncOfflineDrafts(user.id, { ids, isCurrentUser });
+      if (!isCurrentUser()) return;
       setDrafts(result.remaining);
-      setStatus(result.remaining.length === 0 ? 'synced' : result.failed > 0 ? 'error' : 'queued');
+      if (result.remaining.some(draft => draft.lastError === 'NETWORK_ERROR')) {
+        setStatus('offline');
+        if (!retriedNetwork.current) {
+          retriedNetwork.current = true;
+          retryTimer.current = window.setTimeout(() => { if (isCurrentUser()) void syncNow(); }, 900);
+        }
+      } else {
+        retriedNetwork.current = false;
+        setStatus(result.remaining.length === 0 ? 'synced' : result.failed > 0 ? 'error' : 'queued');
+      }
     } catch (error) {
+      if (!isCurrentUser()) return;
       const latestDrafts = getOfflineDrafts(user.id);
       setDrafts(current => current.length === latestDrafts.length
         && current.every((draft, index) => draft.id === latestDrafts[index]?.id && draft.updatedAt === latestDrafts[index]?.updatedAt)
@@ -135,7 +152,7 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
 
   const retryDraft = useCallback(async (id: string) => {
     await syncNow([id]);
-  }, [syncNow]);
+  }, [syncNow, user]);
 
   useEffect(() => {
     refreshDrafts();
@@ -148,24 +165,43 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
   }, [refreshDrafts]);
 
   useEffect(() => {
-    const handleOnline = () => void syncNow();
+    const handleOffline = () => {
+      offlineRef.current = true;
+      setKnownOffline(true);
+    };
+    retriedNetwork.current = false;
+    if (user && getOfflineDrafts(user.id).some(draft => isNetworkLikeError(draft.lastError))) void syncNow();
+    const handleOnline = () => {
+      offlineRef.current = false;
+      retriedNetwork.current = false;
+      setKnownOffline(false);
+      void syncNow();
+    };
+    window.addEventListener('offline', handleOffline);
     window.addEventListener('online', handleOnline);
     return () => {
+      window.clearTimeout(retryTimer.current);
+      window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
     };
-  }, [syncNow]);
+  }, [syncNow, user]);
 
   useEffect(() => {
     if (!user || syncingRef.current) return;
-    const readyDraftIds = drafts.filter(draft => !draft.lastError).map(draft => draft.id);
+    if (offlineRef.current) {
+      setStatus('offline');
+      return;
+    }
+    const readyDraftIds = ownedDrafts.filter(draft => !draft.lastError).map(draft => draft.id);
     if (readyDraftIds.length > 0 || getOfflineExpenseDiscards(user.id).length > 0) void syncNow(readyDraftIds);
-  }, [drafts, syncNow, user]);
+  }, [ownedDrafts, syncNow, user]);
 
   return (
     <OfflineSyncContext.Provider value={{
       status,
-      drafts,
+      drafts: ownedDrafts,
       isSyncing,
+      knownOffline,
       queueDrafts,
       syncNow,
       retryDraft,

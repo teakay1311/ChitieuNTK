@@ -16,7 +16,6 @@ import {
   logSupabaseError,
   mergeCategory,
   OperationType,
-  permanentlyDeleteExpense,
   permanentlyDeleteExpenses,
   restoreExpense,
   restoreStarterCategories,
@@ -367,6 +366,7 @@ export function Settings() {
       setShowSavedToast(true);
       setTimeout(() => setShowSavedToast(false), 3000);
     } catch (error) {
+      notify(t('common.error'), 'error');
        logSupabaseError(error, OperationType.UPDATE, `users/${user.id}`);
     } finally {
       setSavingBudget(false);
@@ -426,6 +426,7 @@ export function Settings() {
       document.body.removeChild(link);
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (error) {
+      notify(t('common.error'), 'error');
        logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`);
     }
   };
@@ -598,6 +599,7 @@ export function Settings() {
       const inserted = await restoreStarterCategories();
       setStarterRestoreMessage(t('settings.restoreStarterCategoriesResult', { count: inserted }));
     } catch (error) {
+      notify(t('common.error'), 'error');
       logSupabaseError(error, OperationType.CREATE, `users/${user.id}/categories/starter`);
       setStarterRestoreMessage(t('common.error'));
     } finally {
@@ -625,6 +627,7 @@ export function Settings() {
       });
       closeAddCategory();
     } catch (error) {
+      notify(t('common.error'), 'error');
       logSupabaseError(error, OperationType.CREATE, `users/${user.id}/categories`);
     } finally {
       setSubmitting(false);
@@ -654,6 +657,7 @@ export function Settings() {
           setCategoryUsage((current) => ({ ...current, [category.id]: error.count }));
           notify(t('settings.deleteCategoryBlocked', { count: error.count }), 'error');
         } else {
+          notify((error as { code?: string })?.code === '23503' ? t('settings.categoryLinked') : t('common.error'), 'error');
           logSupabaseError(error, OperationType.DELETE, `users/${user.id}/categories/${category.id}`);
         }
       } finally {
@@ -668,6 +672,7 @@ export function Settings() {
     try {
       await updateCategoryState(user.id, category.id, { hidden: !category.hiddenAt });
     } catch (error) {
+      notify(t('common.error'), 'error');
       logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}`);
     } finally {
       setCategoryBusyId('');
@@ -680,6 +685,7 @@ export function Settings() {
     try {
       await updateCategoryState(user.id, category.id, { archived: !category.archivedAt });
     } catch (error) {
+      notify(t('common.error'), 'error');
       logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}`);
     } finally {
       setCategoryBusyId('');
@@ -702,6 +708,7 @@ export function Settings() {
       setMergeTargets((current) => ({ ...current, [category.id]: '' }));
       await refreshCategoryUsage();
     } catch (error) {
+      notify(t('common.error'), 'error');
       logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}/merge`);
     } finally {
       setCategoryBusyId('');
@@ -805,6 +812,7 @@ export function Settings() {
         },
       });
     } catch (error) {
+      notify(t('common.error'), 'error');
       setDeletedExpenses(previousDeletedExpenses);
       logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/expenses/${expense.id}`);
     } finally {
@@ -812,36 +820,35 @@ export function Settings() {
     }
   };
 
-  const handlePermanentDeleteExpense = async (expense: any) => {
-    if (!user || trashBusy || !confirm(t('settings.deleteForeverConfirm'))) return;
-    const previousDeletedExpenses = deletedExpenses;
+  const deleteFromTrash = async (ids: string[]) => {
+    if (!user) return;
     setTrashBusy(true);
-    setDeletedExpenses((current) => current.filter(item => item.id !== expense.id));
     try {
-      await permanentlyDeleteExpense(user.id, expense.id);
-      await refreshCategoryUsage();
+      await permanentlyDeleteExpenses(user.id, ids);
     } catch (error) {
-      setDeletedExpenses(previousDeletedExpenses);
-      logSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
+      notify(t('settings.trashDeleteError'), 'error');
+      logSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/trash`);
     } finally {
-      setTrashBusy(false);
+      try {
+        setDeletedExpenses(await fetchExpenses(user.id, { deleted: 'deleted' }));
+        await refreshCategoryUsage();
+      } catch (error) {
+        notify(t('common.loadError'), 'error');
+        logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses/trash`);
+      } finally {
+        setTrashBusy(false);
+      }
     }
+  };
+
+  const handlePermanentDeleteExpense = async (expense: { id: string }) => {
+    if (!user || trashBusy || !confirm(t('settings.deleteForeverConfirm'))) return;
+    await deleteFromTrash([expense.id]);
   };
 
   const handleEmptyTrash = async () => {
     if (!user || trashBusy || deletedExpenses.length === 0 || !confirm(t('settings.emptyTrashConfirm'))) return;
-    const previousDeletedExpenses = deletedExpenses;
-    setTrashBusy(true);
-    setDeletedExpenses([]);
-    try {
-      await permanentlyDeleteExpenses(user.id, previousDeletedExpenses.map(item => item.id));
-      await refreshCategoryUsage();
-    } catch (error) {
-      setDeletedExpenses(previousDeletedExpenses);
-      logSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/trash`);
-    } finally {
-      setTrashBusy(false);
-    }
+    await deleteFromTrash(deletedExpenses.map(item => item.id));
   };
 
   return (

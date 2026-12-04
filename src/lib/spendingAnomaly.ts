@@ -51,9 +51,12 @@ export function detectSpendingAnomaly(
   if (referenceAmounts.length < 5) return null;
 
   const baseline = median(referenceAmounts);
+  return describeAnomaly(candidate, baseline);
+}
+
+function describeAnomaly(candidate: AnomalyExpense, baseline: number): SpendingAnomaly | null {
   const multiple = baseline > 0 ? candidate.amount / baseline : 0;
   if (multiple < 2) return null;
-
   return {
     expenseId: candidate.id || '',
     fingerprint: getAnomalyFingerprint(candidate),
@@ -61,7 +64,7 @@ export function detectSpendingAnomaly(
     amount: candidate.amount,
     baseline,
     multiple,
-    categoryId: candidate.categoryId,
+    categoryId: candidate.categoryId!,
     date: candidate.date,
     timestamp: candidate.timestamp || 0,
     pending: Boolean(candidate.pending),
@@ -69,10 +72,38 @@ export function detectSpendingAnomaly(
 }
 
 export function buildSpendingAnomalies(candidates: AnomalyExpense[], history: ExpenseLike[]) {
-  return candidates
-    .map(expense => detectSpendingAnomaly(expense, history))
-    .filter((item): item is SpendingAnomaly => Boolean(item))
-    .sort((left, right) => right.date.localeCompare(left.date) || right.timestamp - left.timestamp || right.amount - left.amount);
+  const groups = new Map<string, { expenses: ExpenseLike[]; positions: Map<string, number> }>();
+  for (const expense of history) {
+    if (!expense.categoryId || !(expense.amount > 0)) continue;
+    let group = groups.get(expense.categoryId);
+    if (!group) {
+      group = { expenses: [], positions: new Map() };
+      groups.set(expense.categoryId, group);
+    }
+    group.expenses.push(expense);
+  }
+  for (const { expenses, positions } of groups.values()) {
+    expenses.sort((left, right) => left.amount - right.amount);
+    expenses.forEach((expense, index) => {
+      if (expense.id) positions.set(expense.id, positions.has(expense.id) ? -1 : index);
+    });
+  }
+  return candidates.flatMap(candidate => {
+    const group = candidate.categoryId ? groups.get(candidate.categoryId) : undefined;
+    if (!group || candidate.amount <= 0) return [];
+    const excluded = candidate.id ? group.positions.get(candidate.id) : undefined;
+    if (excluded === -1) {
+      const anomaly = detectSpendingAnomaly(candidate, group.expenses);
+      return anomaly ? [anomaly] : [];
+    }
+    const count = group.expenses.length - (excluded === undefined ? 0 : 1);
+    if (count < 5) return [];
+    const amountAt = (index: number) => group.expenses[excluded !== undefined && index >= excluded ? index + 1 : index].amount;
+    const middle = Math.floor(count / 2);
+    const baseline = count % 2 === 0 ? (amountAt(middle - 1) + amountAt(middle)) / 2 : amountAt(middle);
+    const anomaly = describeAnomaly(candidate, baseline);
+    return anomaly ? [anomaly] : [];
+  }).sort((left, right) => right.date.localeCompare(left.date) || right.timestamp - left.timestamp || right.amount - left.amount);
 }
 
 const emptyPreferences = (): SpendingAlertPreferences => ({ seen: [], dismissed: [] });

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { fetchExpenseComparisonSummary, isCategorySelectable, logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenseChanges } from '../lib/supabase';
+import { fetchExpenseComparisonSummary, type CategoryRecord, logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenseChanges } from '../lib/supabase';
 import { cn, getSingleLineCurrencyTextClass, parseAmount } from '../lib/utils';
 import { getIcon } from '../lib/icons';
 import { endOfMonth, endOfYear, format, isValid, parseISO, startOfMonth, startOfYear, subMonths } from 'date-fns';
@@ -12,6 +12,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { usePrivacy } from '../contexts/PrivacyContext';
 import { useTheme } from '../contexts/ThemeContext';
 import {
+  calculateDeltaPercent,
   getComparisonRange,
   isValidDateRange,
   type ComparisonMode,
@@ -19,6 +20,8 @@ import {
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useOfflineSync } from '../contexts/OfflineSyncContext';
 import { readTabState, writeTabState } from '../lib/tabState';
+import { addDraftsToReport, filterReportDrafts, getReportDrafts } from '../lib/reportDrafts';
+import { usePendingReportIds, useReportInputs, useReportReady } from '../hooks/useReportInputs';
 
 type FilterType = 'month' | 'last_month' | 'year' | 'custom';
 
@@ -49,36 +52,12 @@ const getComparisonTabState = (userId: string | undefined) => {
   };
 };
 
-const filterExpenses = (
-  items: any[],
-  categories: any[],
-  searchTerm: string,
-  categoryFilter: string,
-  minAmount: string,
-  maxAmount: string
-) => {
-  const min = parseAmount(minAmount);
-  const max = parseAmount(maxAmount);
-  const keyword = searchTerm.trim().toLowerCase();
-
-  return items.filter(expense => {
-    const category = categories.find(item => item.id === expense.categoryId);
-    const note = String(expense.note || '').toLowerCase();
-    const categoryName = String(category?.name || '').toLowerCase();
-    const matchesKeyword = !keyword || note.includes(keyword) || categoryName.includes(keyword);
-    const matchesCategory = categoryFilter === 'all' || expense.categoryId === categoryFilter;
-    const matchesMin = min <= 0 || expense.amount >= min;
-    const matchesMax = max <= 0 || expense.amount <= max;
-    return matchesKeyword && matchesCategory && matchesMin && matchesMax;
-  });
-};
-
 export function Comparison() {
   const { user } = useAuth();
   const { t, language } = useLanguage();
   const { privacyMode, formatPrivateCurrency } = usePrivacy();
   const { actualTheme } = useTheme();
-  const { drafts } = useOfflineSync();
+  const { drafts, knownOffline } = useOfflineSync();
   const restoredTabState = useMemo(() => getComparisonTabState(user?.id), [user?.id]);
   const tickColor = actualTheme === 'dark' ? '#e5e7eb' : '#111827';
   const chartTooltipStyle = actualTheme === 'dark'
@@ -86,9 +65,15 @@ export function Comparison() {
     : { borderRadius: '12px', border: '1px solid #E6E2DC', backgroundColor: '#FFFFFF', boxShadow: '0 1px 3px rgb(0 0 0 / 0.08)', color: '#1F1E1B' };
   const currentLocale = language === 'vi' ? vi : enUS;
 
-  const [categories, setCategories] = useState<any[]>([]);
-  const [currentSummary, setCurrentSummary] = useState<Awaited<ReturnType<typeof fetchExpenseComparisonSummary>>['current'] | null>(null);
-  const [comparisonSummary, setComparisonSummary] = useState<Awaited<ReturnType<typeof fetchExpenseComparisonSummary>>['comparison'] | null>(null);
+  const [categoryData, setCategoryData] = useState<{ userId: string; items: CategoryRecord[] }>();
+  const categories = useMemo(() => categoryData?.userId === user?.id ? categoryData?.items ?? [] : [], [categoryData, user?.id]);
+  const [snapshot, setSnapshot] = useState<{
+    key: string;
+    data: Awaited<ReturnType<typeof fetchExpenseComparisonSummary>>;
+    drafts: typeof drafts;
+  }>();
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [startDate, setStartDate] = useState(restoredTabState.startDate);
   const [endDate, setEndDate] = useState(restoredTabState.endDate);
@@ -101,24 +86,22 @@ export function Comparison() {
   const [categoryFilter, setCategoryFilter] = useState(restoredTabState.categoryFilter);
   const [minAmount, setMinAmount] = useState(restoredTabState.minAmount);
   const [maxAmount, setMaxAmount] = useState(restoredTabState.maxAmount);
-  const [loadedCurrentQueryKey, setLoadedCurrentQueryKey] = useState('');
-  const [loadedComparisonQueryKey, setLoadedComparisonQueryKey] = useState('');
-  const [currentLoadErrorKey, setCurrentLoadErrorKey] = useState<string | null>(null);
-  const [comparisonLoadErrorKey, setComparisonLoadErrorKey] = useState<string | null>(null);
+  const [loadErrorKey, setLoadErrorKey] = useState<string | null>(null);
+  const { applied, waiting, valid: amountRangeIsValid } = useReportInputs(searchTerm, minAmount, maxAmount);
+  const pendingIds = usePendingReportIds(drafts, user?.id);
   const dateRangeIsValid = useMemo(() => isValidDateRange({ startDate, endDate }), [endDate, startDate]);
-  const currentRange = useMemo(() => ({ startDate, endDate }), [startDate, endDate]);
-  const comparisonRange = useMemo(
-    () => getComparisonRange(currentRange, comparisonMode),
-    [comparisonMode, currentRange]
-  );
-  const currentQueryKey = `${user?.id || 'signed-out'}:${startDate}:${endDate}:${searchTerm}:${categoryFilter}:${minAmount}:${maxAmount}:${refreshVersion}`;
-  const comparisonQueryKey = comparisonRange
-    ? `${user?.id || 'signed-out'}:${comparisonRange.startDate}:${comparisonRange.endDate}`
-    : `${user?.id || 'signed-out'}:none`;
-  const currentExpensesLoading = Boolean(user) && dateRangeIsValid && loadedCurrentQueryKey !== currentQueryKey;
-  const comparisonExpensesLoading = Boolean(user) && dateRangeIsValid && Boolean(comparisonRange) && loadedComparisonQueryKey !== comparisonQueryKey;
-  const expensesLoading = currentExpensesLoading || comparisonExpensesLoading;
-  const expensesLoadError = currentLoadErrorKey === currentQueryKey || comparisonLoadErrorKey === comparisonQueryKey;
+  const comparisonRange = useMemo(() => getComparisonRange({ startDate, endDate }, comparisonMode), [comparisonMode, endDate, startDate]);
+  const baseFilter = useMemo(() => ({
+    ...applied, pendingIds,
+    categoryId: categoryFilter === 'all' ? undefined : categoryFilter,
+  }), [applied, pendingIds, categoryFilter]);
+  const currentFilter = useMemo(() => ({ ...baseFilter, startDate, endDate }), [baseFilter, endDate, startDate]);
+  const comparisonFilter = useMemo(() => comparisonRange ? { ...baseFilter, ...comparisonRange } : null, [baseFilter, comparisonRange]);
+  const queryKey = JSON.stringify([user?.id, startDate, endDate, comparisonMode, applied, categoryFilter]);
+  const currentSnapshot = snapshot?.key === queryKey ? snapshot : undefined;
+  const expensesLoadError = loadErrorKey === queryKey;
+  const expensesLoading = Boolean(user && comparisonFilter) && dateRangeIsValid && amountRangeIsValid && !currentSnapshot && !expensesLoadError;
+  useReportReady(!expensesLoading || !dateRangeIsValid || !amountRangeIsValid);
   const closePeriodFilter = () => setShowFilterDropdown(false);
   const { dialogRef: periodDialogRef, captureTrigger: capturePeriodTrigger } = useDialogFocus<HTMLDivElement>(showFilterDropdown, closePeriodFilter);
   const closeMobileFilters = () => setShowMobileFilters(false);
@@ -138,60 +121,34 @@ export function Comparison() {
   }, [activeFilter, categoryFilter, comparisonMode, endDate, maxAmount, minAmount, searchTerm, startDate, user?.id]);
 
   useEffect(() => {
-    if (categoryFilter !== 'all' && categories.length > 0 && !categories.some(category => isCategorySelectable(category) && category.id === categoryFilter)) {
+    if (categoryFilter !== 'all' && categoryData?.userId === user?.id && categoryData && !categories.some(category => category.id === categoryFilter)) {
       setCategoryFilter('all');
     }
-  }, [categories, categoryFilter]);
+  }, [categories, categoryData, categoryFilter, user?.id]);
 
   useEffect(() => {
     if (!user) return;
     const unsubscribe = subscribeToCategories(user.id, (items) => {
-      setCategories(items);
+      setCategoryData({ userId: user.id, items });
     }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
     return () => unsubscribe();
   }, [user]);
 
-  const comparisonFilter = useMemo(() => ({
-    startDate: comparisonRange?.startDate || startDate,
-    endDate: comparisonRange?.endDate || endDate,
-    search: searchTerm,
-    categoryId: categoryFilter === 'all' ? undefined : categoryFilter,
-    minAmount: parseAmount(minAmount) || undefined,
-    maxAmount: parseAmount(maxAmount) || undefined,
-  }), [categoryFilter, comparisonRange?.endDate, comparisonRange?.startDate, endDate, maxAmount, minAmount, searchTerm, startDate]);
-  const currentFilter = useMemo(() => ({ ...comparisonFilter, startDate, endDate }), [comparisonFilter, endDate, startDate]);
-
   useEffect(() => {
-    if (!user || !dateRangeIsValid || !comparisonRange) {
-      setCurrentSummary(null);
-      setComparisonSummary(null);
-      setLoadedCurrentQueryKey(currentQueryKey);
-      setLoadedComparisonQueryKey(comparisonQueryKey);
-      setCurrentLoadErrorKey(null);
-      setComparisonLoadErrorKey(null);
-      return;
-    }
+    if (!user || !dateRangeIsValid || !amountRangeIsValid || !comparisonFilter || waiting) return;
     let active = true;
-    setCurrentLoadErrorKey(null);
-    setComparisonLoadErrorKey(null);
-    void fetchExpenseComparisonSummary(currentFilter, comparisonFilter).then((result) => {
+    const requestedDrafts = draftsRef.current.filter(draft => draft.userId === user.id && pendingIds.includes(draft.id));
+    void fetchExpenseComparisonSummary(currentFilter, comparisonFilter).then(data => {
       if (!active) return;
-      setCurrentSummary(result.current);
-      setComparisonSummary(result.comparison);
-      setLoadedCurrentQueryKey(currentQueryKey);
-      setLoadedComparisonQueryKey(comparisonQueryKey);
-    }).catch((error) => {
+      setSnapshot({ key: queryKey, data, drafts: requestedDrafts });
+      setLoadErrorKey(null);
+    }).catch(error => {
       if (!active) return;
-      setCurrentSummary(null);
-      setComparisonSummary(null);
-      setLoadedCurrentQueryKey(currentQueryKey);
-      setLoadedComparisonQueryKey(comparisonQueryKey);
-      setCurrentLoadErrorKey(currentQueryKey);
-      setComparisonLoadErrorKey(comparisonQueryKey);
+      setLoadErrorKey(queryKey);
       logSupabaseError(error, OperationType.GET, `users/${user.id}/expense-comparison`);
     });
     return () => { active = false; };
-  }, [comparisonFilter, comparisonQueryKey, comparisonRange, currentFilter, currentQueryKey, dateRangeIsValid, user]);
+  }, [amountRangeIsValid, comparisonFilter, currentFilter, dateRangeIsValid, pendingIds, queryKey, refreshVersion, user, waiting]);
 
   useEffect(() => {
     if (!user) return;
@@ -206,27 +163,17 @@ export function Comparison() {
     };
   }, [user]);
 
-  const draftMatchesFilter = (draft: any) => {
-    const amount = Number(draft.amount || 0);
-    const category = categories.find(item => item.id === draft.categoryId);
-    const keyword = searchTerm.trim().toLocaleLowerCase();
-    return (!keyword || String(draft.note || '').toLocaleLowerCase().includes(keyword) || String(category?.name || '').toLocaleLowerCase().includes(keyword))
-      && (categoryFilter === 'all' || draft.categoryId === categoryFilter)
-      && (!parseAmount(minAmount) || amount >= parseAmount(minAmount))
-      && (!parseAmount(maxAmount) || amount <= parseAmount(maxAmount));
-  };
-  const currentDrafts = drafts.filter(draft => draft.date >= startDate && draft.date <= endDate && draftMatchesFilter(draft));
-  const comparisonDrafts = comparisonRange ? drafts.filter(draft => draft.date >= comparisonRange.startDate && draft.date <= comparisonRange.endDate && draftMatchesFilter(draft)) : [];
-  const pendingExpenseCount = currentDrafts.length + comparisonDrafts.length;
-  const withPendingDrafts = (summary: typeof currentSummary, pending: any[]) => {
-    if (!summary || pending.length === 0) return summary;
-    const categoryAmounts = new Map<string | null, number>(summary.categoryTotals.map(item => [item.categoryId, item.amount]));
-    pending.forEach((draft) => categoryAmounts.set(draft.categoryId, (categoryAmounts.get(draft.categoryId) || 0) + Number(draft.amount || 0)));
-    const pendingTotal = pending.reduce((sum, draft) => sum + Number(draft.amount || 0), 0);
-    return { ...summary, totalAmount: summary.totalAmount + pendingTotal, largestAmount: Math.max(summary.largestAmount, ...pending.map(draft => Number(draft.amount || 0))), transactionCount: summary.transactionCount + pending.length, categoryTotals: [...categoryAmounts.entries()].map(([categoryId, amount]) => ({ categoryId, amount })) };
-  };
-  const currentSummaryWithDrafts = withPendingDrafts(currentSummary, currentDrafts);
-  const comparisonSummaryWithDrafts = withPendingDrafts(comparisonSummary, comparisonDrafts);
+  const currentSummary = currentSnapshot?.data.current;
+  const comparisonSummary = currentSnapshot?.data.comparison;
+  const displayedDrafts = getReportDrafts(currentSnapshot?.drafts, drafts, knownOffline || expensesLoadError);
+  const savedIds = [...(currentSummary?.savedPendingIds ?? []), ...(comparisonSummary?.savedPendingIds ?? [])];
+  const currentDrafts = filterReportDrafts(displayedDrafts, user?.id, currentFilter, categories, savedIds);
+  const comparisonDrafts = comparisonFilter
+    ? filterReportDrafts(displayedDrafts, user?.id, comparisonFilter, categories, savedIds)
+    : [];
+  const pendingExpenseCount = new Set([...currentDrafts, ...comparisonDrafts].map(draft => draft.id)).size;
+  const currentSummaryWithDrafts = addDraftsToReport(currentSummary, currentDrafts, 'day');
+  const comparisonSummaryWithDrafts = addDraftsToReport(comparisonSummary, comparisonDrafts, 'day');
   type ComparisonCategoryTotal = { id: string; name: string; color: string; icon: string; amount: number };
   const mapCategoryTotals = (summary: typeof currentSummary): ComparisonCategoryTotal[] => (summary?.categoryTotals || []).map(({ categoryId, amount }): ComparisonCategoryTotal => {
     const category = categories.find(item => item.id === categoryId);
@@ -239,7 +186,9 @@ export function Comparison() {
     const current = new Map<string, ComparisonCategoryTotal>(categoryTotals.map(item => [item.id, item]));
     return [...new Set([...current.keys(), ...prior.keys()])].map((id) => {
       const item = current.get(id) || prior.get(id)!;
-      return { ...item, amount: current.get(id)?.amount || 0, previousAmount: prior.get(id)?.amount || 0 };
+      const amount = current.get(id)?.amount ?? 0;
+      const previousAmount = prior.get(id)?.amount ?? 0;
+      return { ...item, amount, previousAmount, delta: amount - previousAmount, deltaPercent: calculateDeltaPercent(amount, previousAmount) };
     }).sort((a, b) => b.amount - a.amount);
   }, [categoryTotals, comparisonCategoryTotals]);
   const totalExpense = currentSummaryWithDrafts?.totalAmount || 0;
@@ -249,7 +198,7 @@ export function Comparison() {
   const currentDailyAverage = currentSummaryWithDrafts && currentSummaryWithDrafts.inclusivePeriodDays > 0 ? totalExpense / currentSummaryWithDrafts.inclusivePeriodDays : 0;
   const comparisonDailyAverage = comparisonSummaryWithDrafts && comparisonSummaryWithDrafts.inclusivePeriodDays > 0 ? comparisonTotalExpense / comparisonSummaryWithDrafts.inclusivePeriodDays : 0;
   const comparisonDelta = totalExpense - comparisonTotalExpense;
-  const comparisonDeltaPercent = comparisonTotalExpense > 0 ? (comparisonDelta / comparisonTotalExpense) * 100 : null;
+  const comparisonDeltaPercent = calculateDeltaPercent(totalExpense, comparisonTotalExpense);
   const comparisonChartData = useMemo(
     () => categoryComparisonRows.slice(0, 8).map(row => ({
       name: row.name,
@@ -338,6 +287,8 @@ export function Comparison() {
       </select>
       <input
         aria-label={t('reports.minAmount')}
+        aria-invalid={!amountRangeIsValid}
+        aria-describedby={!amountRangeIsValid ? 'report-amount-range-error' : undefined}
         value={minAmount}
         onChange={(event) => setMinAmount(event.target.value)}
         inputMode="numeric"
@@ -346,6 +297,8 @@ export function Comparison() {
       />
       <input
         aria-label={t('reports.maxAmount')}
+        aria-invalid={!amountRangeIsValid}
+        aria-describedby={!amountRangeIsValid ? 'report-amount-range-error' : undefined}
         value={maxAmount}
         onChange={(event) => setMaxAmount(event.target.value)}
         inputMode="numeric"
@@ -549,9 +502,9 @@ export function Comparison() {
         )}
       </AnimatePresence>
 
-      {!dateRangeIsValid ? (
-        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300">
-          {t('reports.invalidDateRange')}
+      {!dateRangeIsValid || !amountRangeIsValid ? (
+        <div id={!amountRangeIsValid ? 'report-amount-range-error' : undefined} role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300">
+          {t(dateRangeIsValid ? 'reports.invalidAmountRange' : 'reports.invalidDateRange')}
         </div>
       ) : expensesLoading ? (
         <div role="status" className="rounded-2xl border border-[#E6E2DC] bg-white px-4 py-8 text-center text-sm font-bold text-[#6F6B64] dark:border-[#34312D] dark:bg-[#1C1B19] dark:text-[#B8B2A9]">
@@ -561,7 +514,7 @@ export function Comparison() {
         <>
       {expensesLoadError && (
         <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300">
-          {t('common.loadError')}
+          {t(currentSnapshot ? 'reports.refreshError' : 'common.loadError')}
         </div>
       )}
       {pendingExpenseCount > 0 && (

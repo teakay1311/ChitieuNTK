@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Settings } from './Settings';
 import Papa from 'papaparse';
-import { commitExpenseImport, deleteCategory, fetchCategoryUsage, fetchExpenses, permanentlyDeleteExpense, updateDefaultExpenseCategory } from '../lib/supabase';
+import { commitExpenseImport, deleteCategory, fetchCategoryUsage, fetchExpenses, permanentlyDeleteExpenses, updateDefaultExpenseCategory } from '../lib/supabase';
 
 const contextState = vi.hoisted(() => ({
   auth: { user: { id: 'user-1', email: 'user@example.com' as string | undefined }, logout: vi.fn() },
@@ -163,7 +163,8 @@ describe('Settings CSV import', () => {
     contextState.categories = [{ id: 'food', name: 'Food', icon: 'Utensils', color: '#ef4444' }];
     contextState.deletedExpenses = [{ id: 'expense-1', categoryId: 'food', amount: 50000, date: '2026-07-01', note: 'Lunch', deletedAt: '2026-07-02' }];
     vi.mocked(fetchCategoryUsage).mockResolvedValueOnce({ food: 1 }).mockResolvedValue({ food: 0 });
-    vi.mocked(permanentlyDeleteExpense).mockResolvedValue(undefined);
+    vi.mocked(permanentlyDeleteExpenses).mockResolvedValue(undefined);
+    vi.mocked(fetchExpenses).mockResolvedValueOnce([]);
     vi.stubGlobal('confirm', () => true);
 
     render(<Settings />);

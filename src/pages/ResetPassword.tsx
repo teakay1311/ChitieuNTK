@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { usesCloudBackend } from '../lib/cloudBackend';
+import { cloudAuth, usesCloudBackend } from '../lib/cloudBackend';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { useLanguage } from '../contexts/LanguageContext';
 import { PASSWORD_RECOVERY_STORAGE_KEY, backendAuth, updatePassword } from '../lib/supabase';
@@ -20,6 +20,19 @@ export function ResetPassword() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [canReset, setCanReset] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [resetSession, setResetSession] = useState<'signed_in' | 'unknown' | null>(null);
+
+  const finishCloudReset = async () => {
+    try {
+      if (await cloudAuth.reconcilePasswordReset() === 'signed_out') {
+        navigate('/login?passwordReset=1', { replace: true });
+      } else {
+        setResetSession('signed_in');
+      }
+    } catch {
+      setResetSession('unknown');
+    }
+  };
 
   const hashParams = useMemo(() => getHashParams(location.hash), [location.hash]);
 
@@ -92,8 +105,15 @@ export function ResetPassword() {
     try {
       await updatePassword(password);
       sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
-      if (!usesCloudBackend) await backendAuth.signOut();
-      navigate('/login?passwordReset=1', { replace: true });
+      if (usesCloudBackend) {
+        setPassword('');
+        setConfirmPassword('');
+        setResetSession('unknown');
+        await finishCloudReset();
+      } else {
+        await backendAuth.signOut();
+        navigate('/login?passwordReset=1', { replace: true });
+      }
     } catch (err: any) {
       const message = String(err?.message || '').toLowerCase();
       if (message.includes('session') || message.includes('jwt')) {
@@ -108,7 +128,18 @@ export function ResetPassword() {
 
   return (
     <AuthLayout title={t('resetPassword.title')} subtitle={t('resetPassword.subtitle')}>
-      {checkingSession ? (
+      {resetSession ? (
+        <div className="space-y-4">
+          <p role="status">{t('resetPassword.passwordChanged')}</p>
+          {resetSession === 'signed_in' ? <Link to="/">{t('nav.dashboard')}</Link> : (
+            <button type="button" disabled={loading} onClick={async () => {
+              setLoading(true);
+              await finishCloudReset();
+              setLoading(false);
+            }}>{t('resetPassword.retrySessionCheck')}</button>
+          )}
+        </div>
+      ) : checkingSession ? (
         <div className="flex flex-col items-center justify-center gap-4 py-8 text-center">
           <div className="w-8 h-8 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
           <p className="text-sm font-bold text-gray-500 dark:text-gray-400">{t('resetPassword.checking')}</p>

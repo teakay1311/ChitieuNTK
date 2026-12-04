@@ -28,7 +28,9 @@ export const cloudDataFetch: typeof fetch = async (input, init) => {
     method: request.method, headers, signal: request.signal,
     body: request.body ? await request.text() : undefined,
   });
-  if (response.headers.get('x-chitieu-mutation') === '1') window.dispatchEvent(new Event('chitieu-cloud-refresh'));
+  if (response.headers.get('x-chitieu-mutation') === '1' && url.pathname !== '/rest/v1/rpc/get_category_suggestion_v3') {
+    window.dispatchEvent(new Event('chitieu-cloud-refresh'));
+  }
   return response;
 };
 
@@ -45,12 +47,30 @@ async function authRequest(path: string, payload?: object) {
   const response = await cloudRequest('/api/auth/' + path, payload ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
   } : {});
-  const data = await response.json();
-  const error = response.ok ? null : Object.assign(new Error(data.message || 'AUTH_ERROR'), { code: data.code, status: response.status });
+  const body = await response.text();
+  let data;
+  try {
+    data = JSON.parse(body);
+    if (data === null ? path !== 'get-session' : typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('Unexpected authentication response');
+    }
+    if (response.ok && ((path === 'sign-in/email' && !loggedIn(data))
+      || (path === 'get-session' && data !== null && !loggedIn(data))
+      || (path === 'reset-password' && data?.status !== true))) {
+      throw new Error('Incomplete authentication response');
+    }
+  } catch {
+    return { data: null, error: Object.assign(new Error('AUTH_RESPONSE_INVALID'), {
+      code: 'AUTH_RESPONSE_INVALID', status: response.status,
+    }) };
+  }
+  const error = response.ok ? null : Object.assign(new Error(data?.message || 'AUTH_ERROR'), { code: data?.code, status: response.status });
   return { data, error };
 }
 const loggedIn = (data: { user?: { id: string; email: string } } | null): CloudSession =>
-  data?.user ? { user: { id: data.user.id, email: data.user.email, is_anonymous: false } } : null;
+  typeof data?.user?.id === 'string' && typeof data.user.email === 'string'
+    ? { user: { id: data.user.id, email: data.user.email, is_anonymous: false } }
+    : null;
 
 export const cloudAuth = {
   async getSession() {
@@ -91,6 +111,13 @@ export const cloudAuth = {
   updateUser(payload: { password: string }) {
     const token = new URLSearchParams(window.location.search).get('token');
     return authRequest('reset-password', { newPassword: payload.password, token });
+  },
+  async reconcilePasswordReset() {
+    const version = sessionVersion;
+    const { data } = await cloudAuth.getSession();
+    if (data.session || version !== sessionVersion) return 'signed_in';
+    publish('SIGNED_OUT', null);
+    return 'signed_out';
   },
   async signOut() {
     const reply = await authRequest('sign-out', {});

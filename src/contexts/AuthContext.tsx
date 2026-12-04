@@ -7,6 +7,7 @@ import {
   backendAuth,
 } from '../lib/supabase';
 import { clearUserTabStates } from '../lib/tabState';
+import { usesCloudBackend } from '../lib/cloudBackend';
 
 export type AuthState = 'checking_session' | 'bootstrapping' | 'ready' | 'initialization_error' | 'session_error';
 
@@ -105,7 +106,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } else if (event === 'SIGNED_OUT') {
         sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
       }
-      setTimeout(() => loadUser(session?.user ?? null), 0);
+      if (usesCloudBackend && event === 'SIGNED_OUT') {
+        void loadUser(null);
+      } else {
+        setTimeout(() => loadUser(session?.user ?? null), 0);
+      }
     });
 
     return () => {

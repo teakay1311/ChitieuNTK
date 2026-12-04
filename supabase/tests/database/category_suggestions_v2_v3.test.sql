@@ -4,7 +4,7 @@
 
 begin;
 
-select plan(18);
+select plan(21);
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -133,6 +133,25 @@ select ok((public.get_category_suggestion_v3('My Cafe')->>'proposalId') is not n
 select lives_ok($$select public.save_expense_v3('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee3',10000,'cccccccc-cccc-cccc-cccc-ccccccccccc1',current_date,3,'My Cafe',(public.get_category_suggestion_v3('My Cafe')->>'proposalId')::uuid)$$, 'V3 save accepts a same-user proposal');
 reset role;
 select is((select count(*) from public.category_suggestion_outcomes where user_id=auth.uid()), 1::bigint, 'proposal is consumed once into a server-derived outcome');
+
+insert into public.category_suggestion_proposals (
+  id, user_id, normalized_note_fingerprint, candidates, confidence, created_at, expires_at
+)
+select ('a1000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
+  '33333333-3333-3333-3333-333333333333', repeat('a', 64), '[{}]'::jsonb, 'high',
+  now() - interval '5 minutes' + n * interval '1 second', now() + interval '5 minutes'
+from generate_series(1, 100) n;
+
+set local role authenticated;
+select ok(public.get_category_suggestion_v3('My Cafe') ? 'proposalId', 'a new proposal can be created past the retention limit');
+reset role;
+select is((select count(*) from public.category_suggestion_proposals where user_id = auth.uid()),100::bigint,
+  'proposal retention keeps 100 rows after inserting');
+select ok(
+  not exists (select 1 from public.category_suggestion_proposals where id = 'a1000000-0000-4000-8000-000000000001')
+    and exists (select 1 from public.category_suggestion_proposals where id = 'a1000000-0000-4000-8000-000000000100'),
+  'retention removes old proposals and preserves the most recent ones'
+);
 
 select set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', true);
 set local role authenticated;

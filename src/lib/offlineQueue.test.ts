@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { syncOfflineExpenseDraft } = vi.hoisted(() => ({ syncOfflineExpenseDraft: vi.fn() }));
+const { syncOfflineExpenseDraft, fetchExpensesByIds } = vi.hoisted(() => ({
+  syncOfflineExpenseDraft: vi.fn(), fetchExpensesByIds: vi.fn(),
+}));
 
-vi.mock('./supabase', () => ({ syncOfflineExpenseDraft }));
+vi.mock('./supabase', () => ({ syncOfflineExpenseDraft, fetchExpensesByIds }));
 
 import {
   addOfflineExpenseDiscard,
@@ -47,6 +49,18 @@ describe('offline expense queue', () => {
     syncOfflineExpenseDraft.mockResolvedValue('saved');
 
     await expect(syncOfflineDrafts(USER_ID)).resolves.toMatchObject({ synced: 1, failed: 0, remaining: [] });
+  });
+
+  it('keeps a draft when a conflict cannot be confirmed for the current account', async () => {
+    enqueueOfflineDrafts(USER_ID, [DRAFT]);
+    syncOfflineExpenseDraft.mockRejectedValueOnce({ code: '23505' });
+    fetchExpensesByIds.mockResolvedValueOnce([]);
+    await expect(syncOfflineDrafts(USER_ID)).resolves.toMatchObject({ synced: 0, failed: 1 });
+    expect(getOfflineDrafts(USER_ID)).toHaveLength(1);
+
+    syncOfflineExpenseDraft.mockRejectedValueOnce({ code: '23505' });
+    fetchExpensesByIds.mockResolvedValueOnce([{ ...DRAFT, deletedAt: '2026-07-12' }]);
+    await expect(syncOfflineDrafts(USER_ID)).resolves.toMatchObject({ synced: 0, failed: 0, remaining: [] });
   });
 
   it('retains a draft that needs a category review and permits editing it', async () => {
@@ -94,6 +108,8 @@ describe('offline expense queue', () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
     expect(isNetworkLikeError(new Error('permission denied'))).toBe(false);
     expect(isNetworkLikeError(new TypeError('Failed to fetch'))).toBe(true);
+    expect(isNetworkLikeError({ message: 'TypeError: Load failed', details: '', code: '' })).toBe(true);
+    expect(isNetworkLikeError({ message: 'OFFLINE_DRAFT_INVALID', code: 'P0001' })).toBe(false);
     expect(isNetworkLikeError({ message: 'TypeError: Failed to fetch', details: '', hint: '', code: '' })).toBe(true);
   });
 

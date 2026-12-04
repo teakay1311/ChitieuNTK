@@ -25,7 +25,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { usePrivacy } from '../../contexts/PrivacyContext';
 import { useUndo } from '../../contexts/UndoContext';
 import { useOfflineSync } from '../../contexts/OfflineSyncContext';
-import { searchExpenses, subscribeToCategories, subscribeToExpenses, type CategoryRecord } from '../../lib/supabase';
+import { searchExpenses, subscribeToCategories, subscribeToExpenses, type CategoryRecord, type ExpenseRecord } from '../../lib/supabase';
 import { normalizeSearchText, searchOfflineDrafts, type GlobalSearchItem } from '../../lib/globalSearch';
 import { mergeExpensesWithPendingDrafts } from '../../lib/analytics';
 import {
@@ -48,7 +48,11 @@ export function AppLayout() {
   const { undoLastAction, canUndo } = useUndo();
   const { drafts } = useOfflineSync();
   const [categories, setCategories] = React.useState<CategoryRecord[]>([]);
-  const [historicalExpenses, setHistoricalExpenses] = React.useState<any[]>([]);
+  const [alertHistory, setAlertHistory] = React.useState<{ key: string; expenses: ExpenseRecord[] }>();
+  const [historyAllowedFor, setHistoryAllowedFor] = React.useState<string>();
+  const reportContext = React.useMemo(() => ({
+    reportReady: () => setHistoryAllowedFor(user?.id),
+  }), [user?.id]);
   const [activeTool, setActiveTool] = React.useState<'search' | 'alerts' | null>(null);
   const [searchQuery, setSearchQuery] = React.useState('');
   const [searchItems, setSearchItems] = React.useState<GlobalSearchItem[]>([]);
@@ -98,13 +102,17 @@ export function AppLayout() {
     () => [...visibleOfflineSearchItems, ...searchItems],
     [searchItems, visibleOfflineSearchItems]
   );
+  const historyKey = JSON.stringify([user?.id, historyStartDate, currentMonthEndDate]);
+  const historyReady = alertHistory?.key === historyKey;
+  const isReportRoute = location.pathname === '/reports' || location.pathname === '/comparison';
+  const shouldLoadHistory = Boolean(user && (!isReportRoute || alertsOpen || historyAllowedFor === user.id));
   const linkedHistoricalExpenses = React.useMemo(
     () => mergeExpensesWithPendingDrafts(
-      historicalExpenses,
-      drafts,
+      alertHistory?.key === historyKey ? alertHistory.expenses : [],
+      drafts.filter(draft => draft.userId === user?.id),
       { startDate: historyStartDate, endDate: currentMonthEndDate }
     ),
-    [currentMonthEndDate, drafts, historicalExpenses, historyStartDate]
+    [alertHistory, historyKey, drafts, user?.id, historyStartDate, currentMonthEndDate]
   );
   const currentAnomalies = React.useMemo(() => {
     const candidates = linkedHistoricalExpenses.filter(
@@ -124,24 +132,22 @@ export function AppLayout() {
   }, []);
 
   React.useEffect(() => {
-    if (!user) {
-      setCategories([]);
-      setHistoricalExpenses([]);
-      return;
-    }
-    setAlertPreferencesState(getSpendingAlertPreferences(user.id));
-    const unsubscribeCategories = subscribeToCategories(user.id, setCategories, () => setCategories([]));
-    const unsubscribeExpenses = subscribeToExpenses(
+    setCategories([]);
+    setAlertPreferencesState(user ? getSpendingAlertPreferences(user.id) : { seen: [], dismissed: [] });
+    if (!user) return;
+    return subscribeToCategories(user.id, setCategories, () => setCategories([]));
+  }, [user]);
+
+  React.useEffect(() => {
+    if (!user || !shouldLoadHistory) return;
+    setHistoryAllowedFor(user.id);
+    return subscribeToExpenses(
       user.id,
       { startDate: historyStartDate, endDate: currentMonthEndDate },
-      setHistoricalExpenses,
-      () => setHistoricalExpenses([])
+      expenses => setAlertHistory({ key: historyKey, expenses }),
+      () => setAlertHistory(current => current?.key === historyKey ? current : { key: historyKey, expenses: [] }),
     );
-    return () => {
-      unsubscribeCategories();
-      unsubscribeExpenses();
-    };
-  }, [currentMonthEndDate, historyStartDate, user]);
+  }, [currentMonthEndDate, historyKey, historyStartDate, shouldLoadHistory, user]);
 
   React.useEffect(() => {
     if (!searchOpen || !user || !searchReady) {
@@ -200,15 +206,25 @@ export function AppLayout() {
     setAlertPreferencesState(setSpendingAlertPreferences(user.id, next));
   };
 
+  const markVisibleAlertsSeen = (items = visibleAnomalies) => {
+    const nextSeen = [...new Set([...alertPreferences.seen, ...items.map(item => item.fingerprint)])].slice(-200);
+    if (nextSeen.length === alertPreferences.seen.length
+      && nextSeen.every((fingerprint, index) => fingerprint === alertPreferences.seen[index])) return;
+    saveAlertPreferences({ ...alertPreferences, seen: nextSeen });
+  };
+
   const openAlerts = (trigger?: HTMLElement | null) => {
     if (trigger) lastToolTriggerRef.current = trigger;
     captureAlertsTrigger(trigger);
     setActiveTool('alerts');
-    saveAlertPreferences({
-      ...alertPreferences,
-      seen: [...alertPreferences.seen, ...visibleAnomalies.map(item => item.fingerprint)],
-    });
+    markVisibleAlertsSeen();
   };
+
+  const visibleAlertsRef = React.useRef(markVisibleAlertsSeen);
+  visibleAlertsRef.current = markVisibleAlertsSeen;
+  React.useEffect(() => {
+    if (alertsOpen && historyReady) visibleAlertsRef.current();
+  }, [alertsOpen, historyReady]);
 
   const openSearchItem = (item: GlobalSearchItem) => {
     setActiveTool(null);
@@ -440,7 +456,7 @@ export function AppLayout() {
 
       <main id="main-content" className="relative flex-1 overflow-x-hidden pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0">
         <div className="mx-auto min-h-dvh w-full max-w-7xl px-4 py-5 sm:px-6 sm:py-7 lg:px-10 lg:py-9">
-          <Outlet />
+          <Outlet context={reportContext} />
         </div>
       </main>
 
@@ -578,7 +594,8 @@ export function AppLayout() {
               </div>
 
               <div className="flex-1 overflow-y-auto p-3">
-                {visibleAnomalies.length === 0 && (
+                {!historyReady && <p role="status" className="py-6 text-center text-sm">{t('common.loading')}</p>}
+                {historyReady && visibleAnomalies.length === 0 && (
                   <div className="flex min-h-48 flex-col items-center justify-center px-6 text-center">
                     <span className="mb-3 flex size-10 items-center justify-center rounded-xl bg-[#F1EFEB] text-[#6F6B64] dark:bg-[#292723] dark:text-[#B8B2A9]"><Bell className="size-4" /></span>
                     <p className="text-pretty text-sm text-[#6F6B64] dark:text-[#B8B2A9]">{t('globalTools.alertsEmpty')}</p>

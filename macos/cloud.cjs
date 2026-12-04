@@ -42,14 +42,18 @@ function registerDesktopApi(origin, isAppUrl) {
       body: typeof input.body === 'string' ? input.body : undefined,
     });
     const authToken = response.headers.get('set-auth-token');
-    if (response.ok && url.pathname === '/api/auth/sign-out') save(undefined);
+    const body = input.method === 'HEAD' || !response.body ? null : await response.text();
+    if (response.ok && saved === requestToken && (
+      url.pathname === '/api/auth/sign-out'
+      || (url.pathname === '/api/auth/get-session' && body?.trim() === 'null')
+    )) save(undefined);
     else if (response.ok && authToken && saved === requestToken) save(authToken);
 
     const exposedHeaders = Array.from(response.headers).filter(([name]) =>
       ['content-type', 'content-range', 'x-chitieu-mutation'].includes(name));
     return {
       status: response.status, headers: exposedHeaders,
-      body: input.method === 'HEAD' || !response.body ? null : await response.text(),
+      body,
     };
   });
 }

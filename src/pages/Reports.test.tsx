@@ -43,11 +43,16 @@ vi.mock('../lib/supabase', () => ({
   logSupabaseError: vi.fn(),
   OperationType: { GET: 'GET' },
   restoreExpense: vi.fn(),
-  fetchExpenseReportSummary: vi.fn(async () => {
-    const total = state.expenses.reduce((sum, item) => sum + item.amount, 0);
-    return { totalAmount: total, largestAmount: Math.max(0, ...state.expenses.map(item => item.amount)), transactionCount: state.expenses.length, categoryTotals: total ? [{ categoryId: 'food', amount: total }] : [], timeTotals: [], populatedBucketCount: 0, inclusivePeriodDays: 0 };
+  fetchExpenseReportPage: vi.fn(async (filter: { categoryId?: string; pendingIds?: string[] }, _sort: unknown, page: number, pageSize: number) => {
+    const saved = state.expenses.filter(expense => !filter.categoryId || expense.categoryId === filter.categoryId);
+    const total = saved.reduce((sum, item) => sum + item.amount, 0);
+    const summary = {
+      totalAmount: total, largestAmount: Math.max(0, ...saved.map(item => item.amount)), transactionCount: saved.length,
+      categoryTotals: total ? [{ categoryId: 'food', amount: total }] : [], timeTotals: [], populatedBucketCount: 0,
+      inclusivePeriodDays: 0, savedPendingIds: state.expenses.map(item => item.id).filter(id => filter.pendingIds?.includes(id)),
+    };
+    return { rows: saved.slice((page - 1) * pageSize, page * pageSize), totalCount: saved.length, page, pageSize, summary };
   }),
-  fetchExpenseReportPage: vi.fn(async (_filter: unknown, _sort: unknown, page: number, pageSize: number) => ({ rows: state.expenses.slice((page - 1) * pageSize, page * pageSize), totalCount: state.expenses.length, page, pageSize })),
   subscribeToCategories: (_userId: string, onData: (items: any[]) => void) => {
     onData([{ id: 'food', name: 'Food', color: '#ef4444', icon: 'Utensils' }]);
     return vi.fn();

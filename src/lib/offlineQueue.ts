@@ -1,5 +1,6 @@
 import {
   syncOfflineExpenseDraft,
+  fetchExpensesByIds,
   syncOfflineExpenseDraftV2,
   syncOfflineExpenseDraftV3,
   type ExpenseInput,
@@ -26,6 +27,7 @@ export type OfflineSyncResult = {
 export type OfflineSyncOptions = {
   ids?: string[];
   validateDraft?: (draft: OfflineExpenseDraft) => string | null | Promise<string | null>;
+  isCurrentUser?: () => boolean;
 };
 
 const STORAGE_KEY = 'chi-tieu-ntk-offline-expenses-v1';
@@ -211,7 +213,7 @@ export function isNetworkLikeError(error: unknown) {
     ? [error.message, error.details, error.hint].filter(value => typeof value === 'string').join(' ')
     : String(error);
   const message = error instanceof Error ? `${error.message} ${details}` : details;
-  return /failed to fetch|network|fetch|timeout|timed out|offline/i.test(message);
+  return /failed to fetch|fetch failed|network.?error|network request|timed? ?out|\boffline\b|(?:^|:\s*)load failed\b/i.test(message);
 }
 
 function isDuplicateIdError(error: unknown) {
@@ -227,6 +229,7 @@ export async function syncOfflineDrafts(userId: string, options: OfflineSyncOpti
   let failed = 0;
 
   for (const draft of drafts) {
+    if (options.isCurrentUser?.() === false) break;
     try {
       if (getOfflineExpenseDiscards(userId).some(discard => discard.id === draft.id)) {
         removeOfflineDrafts(userId, [draft.id]);
@@ -244,6 +247,7 @@ export async function syncOfflineDrafts(userId: string, options: OfflineSyncOpti
         } : item));
         continue;
       }
+      if (options.isCurrentUser?.() === false) break;
       if (!getOfflineDrafts(userId).some(item => item.id === draft.id)
         || getOfflineExpenseDiscards(userId).some(discard => discard.id === draft.id)) {
         continue;
@@ -267,21 +271,27 @@ export async function syncOfflineDrafts(userId: string, options: OfflineSyncOpti
       removeOfflineDrafts(userId, [draft.id]);
     } catch (error) {
       if (isDuplicateIdError(error)) {
-        synced += 1;
-        removeOfflineDrafts(userId, [draft.id]);
-        continue;
+        const [existing] = await fetchExpensesByIds(userId, [draft.id]).catch(() => []);
+        if (existing) {
+          if (!existing.deletedAt) synced += 1;
+          removeOfflineDrafts(userId, [draft.id]);
+          continue;
+        }
       }
 
       failed += 1;
       const latest = readAllDrafts();
-      const message = error instanceof Error ? error.message : String(error);
+      if (options.isCurrentUser?.() === false) break;
+      const networkFailure = isNetworkLikeError(error);
+      const message = networkFailure ? 'NETWORK_ERROR'
+        : isRecord(error) && typeof error.message === 'string' ? error.message : String(error);
       writeAllDrafts(latest.map(item => item.id === draft.id ? {
         ...item,
         attempts: item.attempts + 1,
         updatedAt: new Date().toISOString(),
         lastError: message,
       } : item));
-      if (isNetworkLikeError(error)) break;
+      if (networkFailure) break;
     }
   }
 

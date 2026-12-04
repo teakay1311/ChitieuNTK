@@ -152,6 +152,7 @@ export type ExpenseReportFilter = {
   categoryId?: string;
   minAmount?: number;
   maxAmount?: number;
+  pendingIds?: string[];
 };
 
 export type ExpenseSort = 'newest' | 'oldest' | 'amount_desc' | 'amount_asc' | 'category_az' | 'note_az';
@@ -164,6 +165,7 @@ export type ExpenseReportSummary = {
   timeTotals: Array<{ bucket: string; amount: number }>;
   populatedBucketCount: number;
   inclusivePeriodDays: number;
+  savedPendingIds?: string[];
 };
 
 export type ExpenseReportPage = {
@@ -171,6 +173,7 @@ export type ExpenseReportPage = {
   totalCount: number;
   page: number;
   pageSize: number;
+  summary?: ExpenseReportSummary;
 };
 
 export type CategorySuggestionAliasRecord = CategorySuggestionAlias & {
@@ -477,7 +480,7 @@ export async function resetCategorySuggestionsV2() {
   if (error) throw error;
 }
 
-export async function getCategorySuggestionStatusV3(): Promise<{ enabled: boolean; status: CategorySuggestionV3Status; modelVersion: 3 }> {
+export async function getCategorySuggestionStatusV3(): Promise<{ enabled: boolean; status: CategorySuggestionV3Status; modelVersion: 3; statsRevision?: string }> {
   const { data, error } = await supabase.rpc('get_category_suggestion_status_v3');
   if (error) throw error;
   return {
@@ -486,6 +489,7 @@ export async function getCategorySuggestionStatusV3(): Promise<{ enabled: boolea
       ? data.status
       : 'disabled',
     modelVersion: 3,
+    statsRevision: typeof data?.statsRevision === 'string' ? data.statsRevision : undefined,
   };
 }
 
@@ -655,6 +659,33 @@ export async function searchExpenses(
   return { items, totalCount, nextOffset };
 }
 
+export class ExpenseConfirmationError extends Error {
+  constructor() {
+    super('EXPENSE_CONFIRMATION_INVALID');
+  }
+}
+
+function confirmSavedExpense(row: Parameters<typeof mapExpense>[0], id: string) {
+  if (!row || row.id !== id || typeof row.user_id !== 'string' || typeof row.date !== 'string'
+    || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !Number.isFinite(Number(row.amount)) || Number(row.amount) <= 0) {
+    throw new ExpenseConfirmationError();
+  }
+  return mapExpense(row);
+}
+
+function confirmSavedBatch(rows: Parameters<typeof mapExpense>[0][] | null, ids: string[]) {
+  if (!Array.isArray(rows) || rows.length !== ids.length) throw new ExpenseConfirmationError();
+  const byId = new Map(rows.map(row => [row?.id, row]));
+  return ids.map(id => confirmSavedExpense(byId.get(id), id));
+}
+
+export async function fetchExpensesByIds(userId: string, ids: string[]) {
+  if (ids.length === 0) return [];
+  const { data, error } = await supabase.from('expenses').select('*').eq('user_id', userId).in('id', ids);
+  if (error) throw error;
+  return (data || []).map(mapExpense);
+}
+
 export async function createExpense(
   userId: string,
   expense: ExpenseInput,
@@ -678,7 +709,7 @@ export async function createExpense(
     .single();
 
   if (error) throw error;
-  return mapExpense(data);
+  return confirmSavedExpense(data, id);
 }
 
 export async function saveExpenseV2(
@@ -697,9 +728,9 @@ export async function saveExpenseV2(
       confidence: suggestionContext.confidence,
       source: suggestionContext.source,
     } : null,
-  });
+  }).single();
   if (error) throw error;
-  return mapExpense(data);
+  return confirmSavedExpense(data, expense.id);
 }
 
 export async function saveExpensesV2(
@@ -718,7 +749,7 @@ export async function saveExpensesV2(
     })),
   });
   if (error) throw error;
-  return (data || []).map(mapExpense);
+  return confirmSavedBatch(data, expenses.map(expense => expense.id));
 }
 
 export async function saveExpenseV3(
@@ -733,9 +764,9 @@ export async function saveExpenseV3(
     p_timestamp: expense.timestamp,
     p_note: expense.note,
     p_suggestion_proposal_id: suggestionProposalId || null,
-  });
+  }).single();
   if (error) throw error;
-  return mapExpense(data);
+  return confirmSavedExpense(data, expense.id);
 }
 
 export async function saveExpensesV3(
@@ -754,7 +785,7 @@ export async function saveExpensesV3(
     })),
   });
   if (error) throw error;
-  return (data || []).map(mapExpense);
+  return confirmSavedBatch(data, expenses.map(expense => expense.id));
 }
 
 export type OfflineDraftSyncStatus = 'saved' | 'cancelled';
@@ -770,7 +801,8 @@ export async function syncOfflineExpenseDraft(userId: string, draft: ExpenseInpu
     p_note: draft.note,
   });
   if (error) throw error;
-  return data?.status === 'cancelled' ? 'cancelled' : 'saved';
+  if (data?.status !== 'saved' && data?.status !== 'cancelled') throw new ExpenseConfirmationError();
+  return data.status;
 }
 
 export async function syncOfflineExpenseDraftV2(
@@ -790,7 +822,8 @@ export async function syncOfflineExpenseDraftV2(
     } : null,
   });
   if (error) throw error;
-  return data?.status === 'cancelled' ? 'cancelled' : 'saved';
+  if (data?.status !== 'saved' && data?.status !== 'cancelled') throw new ExpenseConfirmationError();
+  return data.status;
 }
 
 export async function syncOfflineExpenseDraftV3(
@@ -806,7 +839,8 @@ export async function syncOfflineExpenseDraftV3(
     p_suggestion_proposal_id: draft.suggestionProposalId || null,
   });
   if (error) throw error;
-  return data?.status === 'cancelled' ? 'cancelled' : 'saved';
+  if (data?.status !== 'saved' && data?.status !== 'cancelled') throw new ExpenseConfirmationError();
+  return data.status;
 }
 
 export async function discardOfflineExpenseDraft(userId: string, id: string) {
@@ -839,7 +873,7 @@ export async function createExpenses(
     .select();
 
   if (error) throw error;
-  return (data || []).map(mapExpense);
+  return confirmSavedBatch(data, expenses.map(expense => expense.id));
 }
 
 export async function updateExpense(
@@ -906,25 +940,17 @@ export async function restoreExpense(userId: string, id: string) {
 }
 
 export async function permanentlyDeleteExpense(userId: string, id: string) {
-  const { error } = await supabase
-    .from('expenses')
-    .delete()
-    .eq('user_id', userId)
-    .eq('id', id);
-
-  if (error) throw error;
+  await permanentlyDeleteExpenses(userId, [id]);
 }
 
 export async function permanentlyDeleteExpenses(userId: string, ids: string[]) {
-  if (ids.length === 0) return;
-
-  const { error } = await supabase
-    .from('expenses')
-    .delete()
-    .eq('user_id', userId)
-    .in('id', ids);
-
-  if (error) throw error;
+  for (let offset = 0; offset < ids.length; offset += 50) {
+    const { error } = await supabase.from('expenses').delete()
+      .eq('user_id', userId)
+      .not('deleted_at', 'is', null)
+      .in('id', ids.slice(offset, offset + 50));
+    if (error) throw error;
+  }
 }
 
 export async function updateMonthlyBudget(userId: string, monthlyBudget: number) {
@@ -956,14 +982,10 @@ const reportFilterPayload = (filter: ExpenseReportFilter) => ({
   categoryId: filter.categoryId || '',
   minAmount: filter.minAmount ?? null,
   maxAmount: filter.maxAmount ?? null,
+  ...(filter.pendingIds?.length ? { pendingIds: filter.pendingIds } : {}),
 });
 
-export async function fetchExpenseReportSummary(filter: ExpenseReportFilter, timeBucket: 'day' | 'month'): Promise<ExpenseReportSummary> {
-  const { data, error } = await supabase.rpc('get_expense_report_summary_v2', {
-    p_filter: reportFilterPayload(filter),
-    p_time_bucket: timeBucket,
-  });
-  if (error) throw error;
+function mapReportSummary(data: any): ExpenseReportSummary {
   return {
     totalAmount: toSafeReportNumber(data?.totalAmount),
     largestAmount: toSafeReportNumber(data?.largestAmount),
@@ -978,22 +1000,34 @@ export async function fetchExpenseReportSummary(filter: ExpenseReportFilter, tim
     })) : [],
     populatedBucketCount: Number(data?.populatedBucketCount || 0),
     inclusivePeriodDays: Number(data?.inclusivePeriodDays || 0),
+    savedPendingIds: Array.isArray(data?.savedPendingIds) ? data.savedPendingIds.filter((id: unknown) => typeof id === 'string') : [],
   };
 }
 
-export async function fetchExpenseReportPage(filter: ExpenseReportFilter, sort: ExpenseSort, page: number, pageSize = 50): Promise<ExpenseReportPage> {
-  const { data, error } = await supabase.rpc('get_expense_report_page_v2', {
+export async function fetchExpenseReportSummary(filter: ExpenseReportFilter, timeBucket: 'day' | 'month'): Promise<ExpenseReportSummary> {
+  const { data, error } = await supabase.rpc('get_expense_report_summary_v2', {
     p_filter: reportFilterPayload(filter),
+    p_time_bucket: timeBucket,
+  });
+  if (error) throw error;
+  return mapReportSummary(data);
+}
+
+export async function fetchExpenseReportPage(filter: ExpenseReportFilter, sort: ExpenseSort, page: number, pageSize = 50, timeBucket?: 'day' | 'month'): Promise<ExpenseReportPage> {
+  const { data, error } = await supabase.rpc('get_expense_report_page_v2', {
+    p_filter: { ...reportFilterPayload(filter), ...(timeBucket ? { timeBucket } : {}) },
     p_sort: sort,
     p_page: page,
     p_page_size: pageSize,
   });
   if (error) throw error;
+  if (timeBucket && !data?.summary) throw new Error('REPORT_SUMMARY_MISSING');
   return {
     rows: Array.isArray(data?.rows) ? data.rows.map(mapExpense) : [],
     totalCount: Number(data?.totalCount || 0),
     page: Number(data?.page || page),
     pageSize: Number(data?.pageSize || pageSize),
+    ...(data?.summary ? { summary: mapReportSummary(data.summary) } : {}),
   };
 }
 
@@ -1003,16 +1037,7 @@ export async function fetchExpenseComparisonSummary(current: ExpenseReportFilter
     p_comparison_filter: reportFilterPayload(comparison),
   });
   if (error) throw error;
-  const mapSummary = (summary: any): ExpenseReportSummary => ({
-    totalAmount: toSafeReportNumber(summary?.totalAmount),
-    largestAmount: toSafeReportNumber(summary?.largestAmount),
-    transactionCount: Number(summary?.transactionCount || 0),
-    categoryTotals: Array.isArray(summary?.categoryTotals) ? summary.categoryTotals.map((item: any) => ({ categoryId: typeof item.categoryId === 'string' ? item.categoryId : null, amount: toSafeReportNumber(item.amount) })) : [],
-    timeTotals: Array.isArray(summary?.timeTotals) ? summary.timeTotals.map((item: any) => ({ bucket: String(item.bucket || ''), amount: toSafeReportNumber(item.amount) })) : [],
-    populatedBucketCount: Number(summary?.populatedBucketCount || 0),
-    inclusivePeriodDays: Number(summary?.inclusivePeriodDays || 0),
-  });
-  return { current: mapSummary(data?.current), comparison: mapSummary(data?.comparison) };
+  return { current: mapReportSummary(data?.current), comparison: mapReportSummary(data?.comparison) };
 }
 
 export async function fetchCategoryUsage(userId: string) {
@@ -1240,7 +1265,23 @@ export function subscribeToCategorySuggestionStats(
   userId: string,
   onChange: () => void,
 ) {
-  if (usesCloudBackend) return subscribeToCloudChanges(onChange);
+  if (usesCloudBackend) {
+    let active = true;
+    let version = 0;
+    let revision: string | undefined;
+    const refresh = () => {
+      const requested = ++version;
+      void getCategorySuggestionStatusV3().then(status => {
+        if (!active || requested !== version || !status.statsRevision) return;
+        const changed = revision !== undefined && revision !== status.statsRevision;
+        revision = status.statsRevision;
+        if (changed) onChange();
+      }).catch(() => {});
+    };
+    refresh();
+    const stop = subscribeToCloudChanges(refresh);
+    return () => { active = false; stop(); };
+  }
   const channel = supabase
     .channel(`category-suggestion-stats:${userId}:${crypto.randomUUID()}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'category_suggestion_signal_stats', filter: `user_id=eq.${userId}` }, onChange)

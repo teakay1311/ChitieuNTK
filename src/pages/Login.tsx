@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { signInDemo, signInWithEmail } from '../lib/supabase';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { useLanguage } from '../contexts/LanguageContext';
+import { usesCloudBackend } from '../lib/cloudBackend';
 
 export function Login() {
   const [email, setEmail] = useState('');
@@ -23,9 +24,11 @@ export function Login() {
     const message = String(err?.message || '').toLowerCase();
     const code = String(err?.code || '').toLowerCase();
 
-    if (code === 'invalid_credentials' || message.includes('invalid login credentials')) {
+    if (code === 'invalid_credentials' || code === 'invalid_email_or_password' || message.includes('invalid login credentials')) {
       return t('auth.invalidCredentials') || 'Invalid email or password.';
     }
+    if (code === 'email_not_verified') return t('auth.emailNotVerified');
+    if (code === 'auth_response_invalid') return t('auth.error');
 
     if (code === 'anonymous_provider_disabled') {
       return t('auth.demoUnavailable');
@@ -69,9 +72,9 @@ export function Login() {
     }
   };
 
-  const routeError = searchParams.get('authError');
+  const routeError = (searchParams.get('authError') || searchParams.get('error'))?.toLowerCase();
   const displayedError = error || (routeError ? (
-    routeError === 'otp_expired' ? t('auth.linkExpired') : t('auth.authLinkInvalid')
+    routeError === 'otp_expired' || routeError === 'token_expired' ? t('auth.linkExpired') : t('auth.authLinkInvalid')
   ) : '');
   const infoMessage = !displayedError && searchParams.get('verified') === '1'
     ? t('auth.emailVerified')
@@ -166,7 +169,7 @@ export function Login() {
           </button>
         </div>
         
-        <div className="pt-1">
+        {!usesCloudBackend && <div className="pt-1">
           <button
             type="button"
             onClick={handleTestLogin}
@@ -175,7 +178,7 @@ export function Login() {
           >
             {t('common.tryDemo')}
           </button>
-        </div>
+        </div>}
       </form>
 
       <div className="mt-10 text-center">
