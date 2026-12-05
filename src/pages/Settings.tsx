@@ -13,7 +13,7 @@ import {
   fetchExpenses,
   isCategoryInUseError,
   isCategorySelectable,
-  logSupabaseError,
+  logBackendError,
   mergeCategory,
   OperationType,
   permanentlyDeleteExpenses,
@@ -32,7 +32,7 @@ import {
   previewExpenseImport,
   getCategorySuggestionStatusV3,
   resetCategorySuggestionsV3,
-} from '../lib/supabase';
+} from '../lib/backend';
 import { normalizeCategorySuggestionText, SUGGESTION_INTENTS, type SuggestionIntent } from '../lib/categorySuggestionV2';
 import { cacheCategorySuggestionAliases, clearCategorySuggestionCache } from '../lib/categorySuggestionCache';
 import { getIcon, AVAILABLE_ICONS } from '../lib/icons';
@@ -238,7 +238,7 @@ export function Settings() {
       });
       setCategoryUsage(counts);
     } catch (error) {
-      logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (category usage)`);
+      logBackendError(error, OperationType.GET, `users/${user.id}/expenses (category usage)`);
     }
   }, [user]);
 
@@ -278,18 +278,18 @@ export function Settings() {
       setProfileLoaded(true);
     }, (error) => {
       setProfileLoaded(true);
-      logSupabaseError(error, OperationType.GET, `users/${user.id}`);
+      logBackendError(error, OperationType.GET, `users/${user.id}`);
     });
 
     const unsubCats = subscribeToCategories(user.id, (items) => {
       setCategories(items);
       setCategoriesLoaded(true);
-    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
+    }, (error) => logBackendError(error, OperationType.GET, `users/${user.id}/categories`));
 
     const unsubTrash = subscribeToDeletedExpenses(user.id, (items) => {
       setDeletedExpenses(items);
       void refreshCategoryUsage();
-    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses/trash`));
+    }, (error) => logBackendError(error, OperationType.GET, `users/${user.id}/expenses/trash`));
     const refreshOfflineUsage = () => {
       void refreshCategoryUsage();
     };
@@ -325,7 +325,7 @@ export function Settings() {
       if (active) setSuggestionV3Enabled(status.enabled);
     }).catch((error) => {
       if (active) setSuggestionV3Enabled(false);
-      logSupabaseError(error, OperationType.GET, `users/${user.id}/category-suggestions-v3/status`);
+      logBackendError(error, OperationType.GET, `users/${user.id}/category-suggestions-v3/status`);
     });
     return () => { active = false; };
   }, [user]);
@@ -345,7 +345,7 @@ export function Settings() {
         }
       })
       .catch((error) => {
-        if (active) logSupabaseError(error, OperationType.GET, `users/${user.id}/category-suggestion-aliases`);
+        if (active) logBackendError(error, OperationType.GET, `users/${user.id}/category-suggestion-aliases`);
       });
 
     return () => {
@@ -367,7 +367,7 @@ export function Settings() {
       setTimeout(() => setShowSavedToast(false), 3000);
     } catch (error) {
       notify(t('common.error'), 'error');
-       logSupabaseError(error, OperationType.UPDATE, `users/${user.id}`);
+       logBackendError(error, OperationType.UPDATE, `users/${user.id}`);
     } finally {
       setSavingBudget(false);
     }
@@ -394,7 +394,7 @@ export function Settings() {
       } else {
         setDefaultCategoryMessage(t('settings.defaultCategorySaveError'));
       }
-      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/default-expense-category`);
+      logBackendError(error, OperationType.UPDATE, `users/${user.id}/default-expense-category`);
     } finally {
       setSavingDefaultCategory(false);
     }
@@ -427,7 +427,7 @@ export function Settings() {
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (error) {
       notify(t('common.error'), 'error');
-       logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`);
+       logBackendError(error, OperationType.GET, `users/${user.id}/expenses`);
     }
   };
 
@@ -600,7 +600,7 @@ export function Settings() {
       setStarterRestoreMessage(t('settings.restoreStarterCategoriesResult', { count: inserted }));
     } catch (error) {
       notify(t('common.error'), 'error');
-      logSupabaseError(error, OperationType.CREATE, `users/${user.id}/categories/starter`);
+      logBackendError(error, OperationType.CREATE, `users/${user.id}/categories/starter`);
       setStarterRestoreMessage(t('common.error'));
     } finally {
       setRestoringStarterCategories(false);
@@ -628,7 +628,7 @@ export function Settings() {
       closeAddCategory();
     } catch (error) {
       notify(t('common.error'), 'error');
-      logSupabaseError(error, OperationType.CREATE, `users/${user.id}/categories`);
+      logBackendError(error, OperationType.CREATE, `users/${user.id}/categories`);
     } finally {
       setSubmitting(false);
     }
@@ -658,7 +658,7 @@ export function Settings() {
           notify(t('settings.deleteCategoryBlocked', { count: error.count }), 'error');
         } else {
           notify((error as { code?: string })?.code === '23503' ? t('settings.categoryLinked') : t('common.error'), 'error');
-          logSupabaseError(error, OperationType.DELETE, `users/${user.id}/categories/${category.id}`);
+          logBackendError(error, OperationType.DELETE, `users/${user.id}/categories/${category.id}`);
         }
       } finally {
         setCategoryBusyId('');
@@ -673,7 +673,7 @@ export function Settings() {
       await updateCategoryState(user.id, category.id, { hidden: !category.hiddenAt });
     } catch (error) {
       notify(t('common.error'), 'error');
-      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}`);
+      logBackendError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}`);
     } finally {
       setCategoryBusyId('');
     }
@@ -686,7 +686,7 @@ export function Settings() {
       await updateCategoryState(user.id, category.id, { archived: !category.archivedAt });
     } catch (error) {
       notify(t('common.error'), 'error');
-      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}`);
+      logBackendError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}`);
     } finally {
       setCategoryBusyId('');
     }
@@ -709,7 +709,7 @@ export function Settings() {
       await refreshCategoryUsage();
     } catch (error) {
       notify(t('common.error'), 'error');
-      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}/merge`);
+      logBackendError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}/merge`);
     } finally {
       setCategoryBusyId('');
     }
@@ -730,7 +730,7 @@ export function Settings() {
       });
     } catch (error) {
       notify(t('settings.suggestionIntentConflict'), 'error');
-      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}/suggestion-intent`);
+      logBackendError(error, OperationType.UPDATE, `users/${user.id}/categories/${category.id}/suggestion-intent`);
     } finally {
       setCategoryBusyId('');
     }
@@ -755,7 +755,7 @@ export function Settings() {
       clearAliasEditor();
     } catch (error) {
       notify(t('settings.suggestionAliasError'), 'error');
-      logSupabaseError(error, OperationType.WRITE, `users/${user.id}/category-suggestion-aliases`);
+      logBackendError(error, OperationType.WRITE, `users/${user.id}/category-suggestion-aliases`);
     } finally {
       setSuggestionBusy(false);
     }
@@ -777,7 +777,7 @@ export function Settings() {
       if (editingAliasId === alias.id) clearAliasEditor();
     } catch (error) {
       notify(t('settings.suggestionAliasError'), 'error');
-      logSupabaseError(error, OperationType.DELETE, `users/${user.id}/category-suggestion-aliases/${alias.id}`);
+      logBackendError(error, OperationType.DELETE, `users/${user.id}/category-suggestion-aliases/${alias.id}`);
     } finally {
       setSuggestionBusy(false);
     }
@@ -792,7 +792,7 @@ export function Settings() {
       notify(t('settings.suggestionResetSuccess'), 'success');
     } catch (error) {
       notify(t('settings.suggestionAliasError'), 'error');
-      logSupabaseError(error, OperationType.WRITE, `users/${user.id}/category-suggestions-v3/reset`);
+      logBackendError(error, OperationType.WRITE, `users/${user.id}/category-suggestions-v3/reset`);
     } finally {
       setSuggestionBusy(false);
     }
@@ -814,7 +814,7 @@ export function Settings() {
     } catch (error) {
       notify(t('common.error'), 'error');
       setDeletedExpenses(previousDeletedExpenses);
-      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/expenses/${expense.id}`);
+      logBackendError(error, OperationType.UPDATE, `users/${user.id}/expenses/${expense.id}`);
     } finally {
       setTrashBusy(false);
     }
@@ -827,14 +827,14 @@ export function Settings() {
       await permanentlyDeleteExpenses(user.id, ids);
     } catch (error) {
       notify(t('settings.trashDeleteError'), 'error');
-      logSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/trash`);
+      logBackendError(error, OperationType.DELETE, `users/${user.id}/expenses/trash`);
     } finally {
       try {
         setDeletedExpenses(await fetchExpenses(user.id, { deleted: 'deleted' }));
         await refreshCategoryUsage();
       } catch (error) {
         notify(t('common.loadError'), 'error');
-        logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses/trash`);
+        logBackendError(error, OperationType.GET, `users/${user.id}/expenses/trash`);
       } finally {
         setTrashBusy(false);
       }

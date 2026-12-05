@@ -7,9 +7,9 @@ Staging dùng Worker `chitieu-ntk-staging` và database riêng, chỉ dùng dữ
 ## Môi trường và secrets
 
 - Cài Node.js 22 và chạy `npm ci --include=optional`. CI kiểm thử ứng dụng và quy
-  trình chuyển trên PostgreSQL 17. `VITE_BACKEND=cloudflare` chọn API mới, còn
-  bản web hiện tại tiếp tục dùng cấu hình Supabase. `VITE_APP_URL` phải là HTTPS
-  origin của Worker đích.
+  trình chuyển trên PostgreSQL 17. `VITE_APP_URL` là HTTPS origin của Worker đích.
+  Migration nằm trong `db/migrations/`. Dùng `npm run test:db` với PostgreSQL 17
+  loopback có extension pgTAP để chạy `db/tests/` trên một database tạm.
 - Worker có các binding Hyperdrive `APP_DB`, `AUTH_DB` và, riêng production,
   `MAINTENANCE_DB`. Tắt cache cho tất cả. Dùng login role riêng có membership
   tương ứng `ntk_api`, `ntk_auth` và `ntk_maintenance`. Chạy
@@ -22,13 +22,48 @@ Staging dùng Worker `chitieu-ntk-staging` và database riêng, chỉ dùng dữ
 - Workflow **Deploy Cloudflare** dùng GitHub environment `staging` hoặc
   `production`. Cấu hình `CLOUDFLARE_API_TOKEN` trong secrets và
   `CLOUDFLARE_ACCOUNT_ID`, `NTK_APP_URL`, `NTK_APP_HYPERDRIVE_ID`,
-  `NTK_AUTH_HYPERDRIVE_ID`, `NTK_EMAIL_FROM` trong variables. Production còn
-  cần `NTK_MAINTENANCE_HYPERDRIVE_ID`. Để `NTK_MAINTENANCE_MODE=on` tới khi
-  nghiệm thu. Token deploy chỉ cần quyền với tài nguyên Worker hữu quan. Dùng
-  environment protection trước khi cho workflow production chạy.
-- Build DMG staging bằng `VITE_BACKEND=cloudflare`, URL staging và
+  `NTK_AUTH_HYPERDRIVE_ID`, `NTK_EMAIL_FROM`, `NTK_NEON_PROJECT_ID` và
+  `NTK_NEON_BRANCH_ID` trong variables. Production còn cần
+  `NTK_MAINTENANCE_HYPERDRIVE_ID`. Token Cloudflare cần quyền đọc Hyperdrive
+  của account chứa `APP_DB` bên cạnh quyền deploy Worker. Đặt
+  `NTK_NEON_API_KEY` (giới hạn vào project tương ứng) và
+  `NTK_SCHEMA_CHECK_DATABASE_URL` (URL PostgreSQL TLS của tài khoản chỉ đọc)
+  trong secrets riêng của từng environment. Tài khoản này chỉ cần kết nối và
+  đọc catalog PostgreSQL. Giữ `NTK_MAINTENANCE_MODE=on` tới khi nghiệm thu.
+  Dùng environment protection trước khi cho workflow production chạy.
+- Các lần deploy thật từ Actions và CLI đều đối chiếu origin của `APP_DB` với
+  endpoint Neon trong nhánh đã khai báo, rồi so khớp bốn hàm trong catalog với
+  hai migration `20261205010000` và `20261205020000`. Khi đích hoặc schema
+  lệch, workflow dừng trước build và deploy. Xác minh đúng database trước khi
+  xử lý migration thiếu bằng quy trình đã duyệt. Script deploy chỉ đọc
+  catalog. `node scripts/neon/deploy.mjs staging --dry-run` dựng bản build và
+  chạy Wrangler dry-run, bỏ qua bước đối chiếu đích từ xa.
+- Build DMG staging bằng `VITE_APP_URL` trỏ tới Worker staging và
   `NTK_DMG_CHANNEL=staging npm run build:mac`. Mở DMG trên hồ sơ thử. Bản
   production dùng URL production khi build và bỏ biến kênh staging.
+
+## Đăng nhập và kiểm thử local
+
+1. Dùng PostgreSQL 17 loopback với database QA trống. Chạy
+   `node --import tsx scripts/neon/setup.ts` với `NTK_TARGET_DATABASE_URL`
+   của database QA. Dùng hai login role local có membership tương ứng
+   `ntk_api` và `ntk_auth` và tài khoản thử đã xác minh email.
+2. Tạo `.dev.vars` (đã được Git bỏ qua) theo mẫu dưới đây và dùng thông tin
+   riêng của QA. Chạy `npm run build` nếu chưa có thư mục asset `dist`.
+
+   ```dotenv
+   APP_URL=http://127.0.0.1:3000
+   AUTH_SECRET=<chuoi-ngau-nhien-it-nhat-32-ky-tu-chi-dung-local>
+   LOCAL_APP_DB_URL=postgresql://qa_api:<mat-khau>@127.0.0.1:5432/chitieu_qa
+   LOCAL_AUTH_DB_URL=postgresql://qa_auth:<mat-khau>@127.0.0.1:5432/chitieu_qa
+   MAINTENANCE_MODE=off
+   ```
+
+3. Chạy `npm run dev:worker` và `npm run dev` trong hai terminal. Mở
+   `http://127.0.0.1:3000`. Vite chuyển tiếp `/api/` tới Wrangler cổng
+   8787. Trình duyệt dùng chính origin Vite cho phiên và link reset. Dùng tài
+   khoản QA đã xác minh để thử đăng nhập. Các luồng gửi mail cần cấu hình
+   Brevo riêng nếu muốn thử gửi thật.
 
 ## Chuyển dữ liệu và quay lui
 

@@ -12,7 +12,7 @@ import {
   initializeCategorySuggestionsV3,
   deleteExpense,
   isCategorySelectable,
-  logSupabaseError,
+  logBackendError,
   OperationType,
   restoreExpense,
   saveExpenseV3,
@@ -23,8 +23,8 @@ import {
   subscribeToExpenses,
   subscribeToProfile,
   updateExpense,
-} from '../lib/supabase';
-import { parseAmount, cn, dateToTimestamp, getSingleLineCurrencyTextClass } from '../lib/utils';
+} from '../lib/backend';
+import { parseAmount, cn, dateToTimestamp, expenseSaveKey, getSingleLineCurrencyTextClass } from '../lib/utils';
 import { getIcon, AVAILABLE_ICONS } from '../lib/icons';
 import { format, parseISO, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import { vi, enUS } from 'date-fns/locale';
@@ -34,7 +34,10 @@ import { useUndo } from '../contexts/UndoContext';
 import { useOfflineSync } from '../contexts/OfflineSyncContext';
 import { useFeedback } from '../contexts/FeedbackContext';
 import { motion, AnimatePresence } from 'motion/react';
-import { isNetworkLikeError } from '../lib/offlineQueue';
+import {
+  dismissConflictingOfflineDraft, getOfflineDrafts, hasOfflineDraftConflict, isNetworkLikeError,
+  offlineDraftRevision, subscribeToOfflineDraftDismissals, type OfflineDraftInput, type OfflineExpenseDraft,
+} from '../lib/offlineQueue';
 import { buildPersonalInsights } from '../lib/insights';
 import { parseSmartAmount } from '../lib/amountParser';
 import { parseQueuedExpenseAmount, resolveQueuedExpenseCategoryId } from '../lib/batchQueue';
@@ -46,7 +49,7 @@ import {
   type CategorySuggestionAlias,
   type CategorySuggestionResult,
 } from '../lib/categorySuggestionV2';
-import type { CategorySuggestionV3Result } from '../lib/supabase';
+import type { CategorySuggestionV3Result, ExpenseInput } from '../lib/backend';
 import {
   cacheCategorySuggestionAliases,
   cacheCategorySuggestionEvidence,
@@ -86,6 +89,8 @@ const NOTE_STOP_WORDS = new Set([
   'and', 'for', 'from', 'this', 'that', 'mua', 'tien', 'phi', 'lan',
 ]);
 
+type QuickSaveAttempt = { id: string; key: string; submitted?: boolean };
+
 const getDashboardTabState = (userId: string | undefined) => {
   const saved = readTabState(userId, 'dashboard', {
     amountStr: '',
@@ -93,6 +98,7 @@ const getDashboardTabState = (userId: string | undefined) => {
     selectedCategory: '',
     date: format(new Date(), 'yyyy-MM-dd'),
     queuedExpenses: [] as any[],
+    quickSaveAttempt: null as QuickSaveAttempt | null,
     showQuickAdd: false,
     newCatName: '',
   });
@@ -105,6 +111,8 @@ const getDashboardTabState = (userId: string | undefined) => {
     selectedCategory: '',
     date: typeof saved.date === 'string' ? saved.date : format(new Date(), 'yyyy-MM-dd'),
     queuedExpenses: Array.isArray(saved.queuedExpenses) ? saved.queuedExpenses : [],
+    quickSaveAttempt: typeof saved.quickSaveAttempt?.id === 'string' && typeof saved.quickSaveAttempt.key === 'string'
+      ? saved.quickSaveAttempt : null,
     showQuickAdd: saved.showQuickAdd === true,
     newCatName: typeof saved.newCatName === 'string' ? saved.newCatName : '',
   };
@@ -130,9 +138,11 @@ const getCompactCurrencyTextClass = (value: string) => {
 };
 
 function isUnconfirmedSave(error: unknown) {
-  const failure = error as { code?: string; message?: string } | null;
+  const failure = error as { code?: string; message?: string; status?: number } | null;
+  const status = failure?.status ?? 0;
   return isNetworkLikeError(error) || error instanceof ExpenseConfirmationError
-    || failure?.code === 'PGRST116' || /gateway|service unavailable|^5\d\d\b/i.test(failure?.message || '');
+    || (status >= 500 && status < 600) || failure?.code === 'PGRST116'
+    || /gateway|service unavailable|^5\d\d\b/i.test(failure?.message || '');
 }
 
 const mergeRecentExpenses = (current: any[], additions: any[]) => {
@@ -158,6 +168,7 @@ const mergeDashboardExpenses = (saved: any[], drafts: any[], range: DateRange) =
 export function Dashboard() {
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
+  const userId = user?.id;
   const { t, language } = useLanguage();
   const { formatPrivateCurrency } = usePrivacy();
   const { registerUndo } = useUndo();
@@ -179,6 +190,7 @@ export function Dashboard() {
   const [currentMonthExpenses, setCurrentMonthExpenses] = useState<any[]>([]);
   const [previousMonthExpenses, setPreviousMonthExpenses] = useState<any[]>([]);
   const [historicalExpenses, setHistoricalExpenses] = useState<any[]>([]);
+  const [expenseRefreshVersion, setExpenseRefreshVersion] = useState(0);
   const [budget, setBudget] = useState<number>(0);
   const [suggestionProfile, setSuggestionProfile] = useState<any | null>(null);
   const [defaultExpenseCategoryId, setDefaultExpenseCategoryId] = useState<string | null>(
@@ -198,6 +210,13 @@ export function Dashboard() {
   const [selectedCategory, setSelectedCategory] = useState(restoredTabState.selectedCategory);
   const [selectedCategoryOrigin, setSelectedCategoryOrigin] = useState<'none' | 'default' | 'user-action'>('none');
   const [date, setDate] = useState(restoredTabState.date);
+  const [storedQuickSaveAttempt, setQuickSaveAttempt] = useState(restoredTabState.quickSaveAttempt);
+  const quickSaveAttempt = user && storedQuickSaveAttempt?.key.startsWith(`[${JSON.stringify(user.id)},`)
+    ? storedQuickSaveAttempt : null;
+  const [quickSavingKey, setQuickSavingKey] = useState<string | null>(null);
+  const quickEntryKey = JSON.stringify([user?.id, amountStr, note, selectedCategory, date]);
+  const currentQuickEntryKey = useRef(quickEntryKey);
+  currentQuickEntryKey.current = quickEntryKey;
   const [queuedExpenses, setQueuedExpenses] = useState<any[]>(restoredTabState.queuedExpenses);
   const [batchSaving, setBatchSaving] = useState(false);
   const [mutationStatus, setMutationStatus] = useState<'idle' | 'saving' | 'error'>('idle');
@@ -243,10 +262,11 @@ export function Dashboard() {
       selectedCategory: '',
       date,
       queuedExpenses,
+      quickSaveAttempt,
       showQuickAdd,
       newCatName,
     });
-  }, [amountStr, categorySuggestionsV2Ready, date, newCatName, note, queuedExpenses, selectedCategory, showQuickAdd, user?.id]);
+  }, [amountStr, categorySuggestionsV2Ready, date, newCatName, note, queuedExpenses, quickSaveAttempt, selectedCategory, showQuickAdd, user?.id]);
   const highlightedDraftId = searchParams.get('draft');
   const displayedOfflineDrafts = useMemo(() => {
     const firstDrafts = offlineDrafts.slice(0, 4);
@@ -366,7 +386,7 @@ export function Dashboard() {
   };
 
   const buildDraftExpense = (
-    id = crypto.randomUUID(),
+    id: string = crypto.randomUUID(),
     options: { includeDefaultCategory?: boolean; requireCategory?: boolean } = {},
   ) => {
     const includeDefaultCategory = options.includeDefaultCategory !== false;
@@ -417,12 +437,14 @@ export function Dashboard() {
     if (previousMonthItems.length > 0) setPreviousMonthExpenses((current) => mergeMonthExpenses(current, previousMonthItems));
   };
 
-  const rollbackOptimisticExpenses = (ids: string[]) => {
-    setExpenses((current) => current.filter(item => !ids.includes(item.id)));
-    setCurrentMonthExpenses((current) => current.filter(item => !ids.includes(item.id)));
-    setPreviousMonthExpenses((current) => current.filter(item => !ids.includes(item.id)));
-    setHistoricalExpenses((current) => current.filter(item => !ids.includes(item.id)));
-  };
+  const rollbackOptimisticExpenses = useCallback((ids: string[], pendingOnly = false) => {
+    const affectedIds = new Set(ids);
+    const keep = (item: { id: string; pending?: boolean }) => !affectedIds.has(item.id) || (pendingOnly && !item.pending);
+    setExpenses(current => current.filter(keep));
+    setCurrentMonthExpenses(current => current.filter(keep));
+    setPreviousMonthExpenses(current => current.filter(keep));
+    setHistoricalExpenses(current => current.filter(keep));
+  }, []);
 
   const getSyncLabel = () => {
     if (displaySyncStatus === 'saving') return t('dashboard.syncSaving');
@@ -462,27 +484,28 @@ export function Dashboard() {
 
   const recordMemoryForExpenses = useCallback((items: Array<{ note?: string; categoryId?: string }>) => {
     if (!user || categorySuggestionsV2Ready) return;
-    items.forEach(item => {
-      if (item.note && item.categoryId) {
-        recordCategoryMemory(user.id, item.note, item.categoryId);
-      }
-    });
-    setCategoryMemoryVersion(version => version + 1);
+    try {
+      items.forEach(item => {
+        if (item.note && item.categoryId) {
+          recordCategoryMemory(user.id, item.note, item.categoryId);
+        }
+      });
+      setCategoryMemoryVersion(version => version + 1);
+    } catch (error) {
+      console.warn('Failed to update category memory:', error);
+    }
   }, [categorySuggestionsV2Ready, user]);
 
-  const queueOfflineExpenses = useCallback((items: any[], label?: string) => {
-    if (!user) return;
-    queueDrafts(items.map(item => ({
-      id: item.id,
-      amount: item.amount,
-      categoryId: item.categoryId,
-      date: item.date,
-      timestamp: item.timestamp,
-      note: item.note || '',
-      suggestionProposalId: item.suggestionProposalId || null,
-    })));
+  const queueOfflineExpenses = useCallback((items: OfflineDraftInput[], label?: string) => {
+    try {
+      queueDrafts(items.map(({ id, amount, categoryId, date, timestamp, note, suggestionProposalId, neverSubmitted }) => ({
+        id, amount, categoryId, date, timestamp, note, suggestionProposalId, neverSubmitted,
+      })));
+    } catch (error) {
+      console.error('Failed to queue expenses:', error);
+      return false;
+    }
     recordMemoryForExpenses(items);
-    setMutationStatus('idle');
     if (label) registerUndo({
       label,
       undo: async () => {
@@ -491,13 +514,26 @@ export function Dashboard() {
         await Promise.all(itemIds.map(id => discardDraft(id)));
       },
     });
-  }, [discardDraft, queueDrafts, recordMemoryForExpenses, registerUndo, user]);
+    return true;
+  }, [discardDraft, queueDrafts, recordMemoryForExpenses, registerUndo, rollbackOptimisticExpenses]);
 
-  const handleRemoveOfflineDraft = async (id: string) => {
+  const handleRemoveOfflineDraft = async (draft: OfflineExpenseDraft) => {
     if (!user) return;
     if (!confirm(t('dashboard.offlineDiscardConfirm'))) return;
-    rollbackOptimisticExpenses([id]);
-    await discardDraft(id);
+    const latest = getOfflineDrafts(user.id).find(item => item.id === draft.id);
+    if (!latest || offlineDraftRevision(latest) !== offlineDraftRevision(draft)) return;
+    try {
+      if (hasOfflineDraftConflict(latest)) {
+        dismissConflictingOfflineDraft(latest);
+        return;
+      }
+      const cancellation = discardDraft(draft.id);
+      rollbackOptimisticExpenses([draft.id]);
+      await cancellation;
+    } catch (error) {
+      console.error('Failed to remove offline draft:', error);
+      notify(t('common.error'), 'error');
+    }
   };
 
   const chooseCategory = useCallback((categoryId: string) => {
@@ -534,7 +570,7 @@ export function Dashboard() {
     const unsubCats = subscribeToCategories(user.id, (cats) => {
       setCategories(current => JSON.stringify(current) === JSON.stringify(cats) ? current : cats);
       setCategoriesLoaded(true);
-    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
+    }, (error) => logBackendError(error, OperationType.GET, `users/${user.id}/categories`));
 
     const unsubBudget = subscribeToProfile(user.id, (profile) => {
       setBudget(profile?.monthlyBudget || 0);
@@ -545,9 +581,36 @@ export function Dashboard() {
       setProfileLoaded(true);
     }, (error) => {
       setProfileLoaded(true);
-      logSupabaseError(error, OperationType.GET, `users/${user.id}`);
+      logBackendError(error, OperationType.GET, `users/${user.id}`);
     });
 
+    return () => {
+      unsubCats();
+      unsubBudget();
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const handled = new Set<string>();
+    return subscribeToOfflineDraftDismissals(userId, markers => {
+      if (!markers.length) return;
+      const retiredIds = new Set<string>();
+      const current = new Set(getOfflineDrafts(userId).map(draft => draft.id));
+      for (const marker of markers) {
+        const key = JSON.stringify([marker.id, marker.revision]);
+        if (handled.has(key)) continue;
+        handled.add(key);
+        if (!current.has(marker.id)) retiredIds.add(marker.id);
+      }
+      if (!retiredIds.size) return;
+      rollbackOptimisticExpenses([...retiredIds], true);
+      setExpenseRefreshVersion(version => version + 1);
+    });
+  }, [userId, rollbackOptimisticExpenses]);
+
+  useEffect(() => {
+    if (!user) return;
     const unsubHistorical = subscribeToExpenses(user.id, { startDate: historyStartDate, endDate: currentMonthEndDate }, (items) => {
       setHistoricalExpenses((current) => {
         const pendingItems = current.filter(item => item.pending && !items.some(saved => saved.id === item.id));
@@ -558,24 +621,28 @@ export function Dashboard() {
         const pendingItems = current.filter(item => item.pending && !currentItems.some(saved => saved.id === item.id));
         return mergeMonthExpenses(currentItems, pendingItems);
       });
-      setPreviousMonthExpenses(items.filter(item => item.date >= previousMonthStartDate && item.date <= previousMonthEndDate));
+      const previousItems = items.filter(item => item.date >= previousMonthStartDate && item.date <= previousMonthEndDate);
+      const savedIds = new Set(items.map(item => item.id));
+      setPreviousMonthExpenses(current => {
+        const pendingItems = current.filter(item => item.pending && !savedIds.has(item.id)
+          && item.date >= previousMonthStartDate && item.date <= previousMonthEndDate);
+        return mergeMonthExpenses(previousItems, pendingItems);
+      });
       setHistoryLoaded(true);
-    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses (history)`));
+    }, (error) => logBackendError(error, OperationType.GET, `users/${user.id}/expenses (history)`));
 
     const unsubExp = subscribeToExpenses(user.id, { limit: 10 }, (items) => {
       setExpenses((current) => {
         const pendingItems = current.filter(item => item.pending && !items.some(saved => saved.id === item.id));
         return mergeRecentExpenses(items, pendingItems);
       });
-    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses`));
+    }, (error) => logBackendError(error, OperationType.GET, `users/${user.id}/expenses`));
 
     return () => {
-      unsubCats();
-      unsubBudget();
       unsubHistorical();
       unsubExp();
     };
-  }, [user, currentMonthEndDate, currentMonthStartDate, historyStartDate, previousMonthEndDate, previousMonthStartDate]);
+  }, [user, currentMonthEndDate, currentMonthStartDate, historyStartDate, previousMonthEndDate, previousMonthStartDate, expenseRefreshVersion]);
 
   useEffect(() => {
     if (!user || !profileLoaded || !categoriesLoaded) return;
@@ -600,7 +667,7 @@ export function Dashboard() {
       }
     }).catch(error => {
       if (active) setSuggestionV3Status('uninitialized');
-      logSupabaseError(error, OperationType.WRITE, `users/${user.id}/category-suggestions-v3/initialize`);
+      logBackendError(error, OperationType.WRITE, `users/${user.id}/category-suggestions-v3/initialize`);
     });
     return () => { active = false; };
   }, [user]);
@@ -619,7 +686,7 @@ export function Dashboard() {
       setSuggestionAliases(current => JSON.stringify(current) === JSON.stringify(aliases) ? current : aliases);
       cacheCategorySuggestionAliases(user.id, aliases);
     }, (error) => {
-      logSupabaseError(error, OperationType.GET, `users/${user.id}/category-suggestion-aliases`);
+      logBackendError(error, OperationType.GET, `users/${user.id}/category-suggestion-aliases`);
     });
     const unsubscribeStats = subscribeToCategorySuggestionStats(user.id, () => {
       clearCategorySuggestionEvidence(user.id);
@@ -663,7 +730,7 @@ export function Dashboard() {
             setProposalEligibleId(null);
           }
           if (!isNetworkLikeError(error)) {
-            logSupabaseError(error, OperationType.GET, `users/${user.id}/category-suggestions-v2/evidence`);
+            logBackendError(error, OperationType.GET, `users/${user.id}/category-suggestions-v2/evidence`);
           }
         }
       })();
@@ -706,7 +773,7 @@ export function Dashboard() {
             return [id, { ...result, note: itemNote }] as const;
           } catch (error) {
             if (!isNetworkLikeError(error)) {
-              logSupabaseError(error, OperationType.GET, `users/${user.id}/category-suggestions-v2/batch-evidence`);
+              logBackendError(error, OperationType.GET, `users/${user.id}/category-suggestions-v2/batch-evidence`);
             }
             const signals = await deriveCategorySuggestionSignals(user.id, itemNote);
             const result = await getCategorySuggestions({
@@ -781,7 +848,7 @@ export function Dashboard() {
       closeQuickAddCategory();
     } catch (error) {
       notify(t('common.error'), 'error');
-      logSupabaseError(error, OperationType.CREATE, `users/${user.id}/categories`);
+      logBackendError(error, OperationType.CREATE, `users/${user.id}/categories`);
     } finally {
       setAddingCat(false);
     }
@@ -789,20 +856,45 @@ export function Dashboard() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || quickSavingKey !== null) return;
 
-    const optimisticExpense = buildDraftExpense();
+    const optimisticExpense = buildDraftExpense(quickSaveAttempt?.id);
     if (!optimisticExpense) return;
+    const attemptKey = expenseSaveKey(user.id, optimisticExpense);
+    const submittedAttempt = quickSaveAttempt && quickSaveAttempt.submitted !== false ? quickSaveAttempt : null;
+    const editedRetry = Boolean(submittedAttempt && submittedAttempt.key !== attemptKey);
+    const attempt = submittedAttempt ?? { id: optimisticExpense.id, key: attemptKey, submitted: false };
 
-    const previousAmountStr = amountStr;
-    const previousNote = note;
-
-    setAmountStr('');
-    setNote('');
+    setQuickSavingKey(quickEntryKey);
+    setQuickSaveAttempt(attempt);
     setMutationStatus('saving');
     applyOptimisticExpenses([optimisticExpense]);
 
+    const completeEntry = () => {
+      setQuickSaveAttempt(null);
+      if (currentQuickEntryKey.current === quickEntryKey) {
+        setAmountStr('');
+        setNote('');
+        resetSelectedCategoryToDefault();
+      }
+      setMutationStatus('idle');
+    };
+    const failEntry = (message = t('common.error')) => {
+      rollbackOptimisticExpenses([optimisticExpense.id], true);
+      setMutationStatus('error');
+      notify(message, 'error');
+    };
+    const saveOffline = (neverSubmitted?: boolean) => {
+      if (editedRetry) failEntry(t('dashboard.quickRetryOnline'));
+      else if (queueOfflineExpenses([{ ...optimisticExpense, neverSubmitted }], t('undo.addedExpense'))) completeEntry();
+      else failEntry();
+    };
     const finishSave = (savedExpense: Awaited<ReturnType<typeof createExpense>>) => {
+      if (expenseSaveKey(user.id, savedExpense) !== attemptKey) {
+        failEntry(t('dashboard.quickSaveConflict'));
+        if (!savedExpense.deletedAt) updateLocalExpense(savedExpense);
+        return;
+      }
       if (savedExpense.deletedAt) {
         rollbackOptimisticExpenses([optimisticExpense.id]);
       } else {
@@ -813,48 +905,61 @@ export function Dashboard() {
         });
         recordMemoryForExpenses([optimisticExpense]);
       }
-      resetSelectedCategoryToDefault();
-      setMutationStatus('idle');
+      completeEntry();
     };
 
-    if (knownOffline) {
-      queueOfflineExpenses([optimisticExpense], t('undo.addedExpense'));
-      resetSelectedCategoryToDefault();
-      return;
-    }
     try {
+      if (knownOffline) {
+        saveOffline(!quickSaveAttempt || quickSaveAttempt.submitted === false);
+        return;
+      }
+      if (submittedAttempt) {
+        const records = await fetchExpensesByIds(user.id, [optimisticExpense.id]).catch(() => null);
+        if (!records) {
+          saveOffline();
+          return;
+        }
+        if (records[0]) {
+          finishSave(records[0]);
+          return;
+        }
+      }
+      setQuickSaveAttempt({ id: optimisticExpense.id, key: attemptKey, submitted: true });
       const savedExpense = categorySuggestionsV2Ready
         ? await saveExpenseV3(optimisticExpense, optimisticExpense.suggestionProposalId)
         : await createExpense(user.id, optimisticExpense, optimisticExpense.id);
       finishSave(savedExpense);
     } catch (error) {
-      if (isUnconfirmedSave(error)) {
-        const [confirmed] = await fetchExpensesByIds(user.id, [optimisticExpense.id]).catch(() => []);
-        if (confirmed) {
-          finishSave(confirmed);
+      if (isUnconfirmedSave(error) || (quickSaveAttempt && (error as { code?: string })?.code === '23505')) {
+        const records = await fetchExpensesByIds(user.id, [optimisticExpense.id]).catch(() => null);
+        if (records?.[0]) {
+          finishSave(records[0]);
         } else {
-          queueOfflineExpenses([optimisticExpense], t('undo.addedExpense'));
-          resetSelectedCategoryToDefault();
+          saveOffline();
         }
         return;
       }
-      rollbackOptimisticExpenses([optimisticExpense.id]);
-      setAmountStr((current) => current || previousAmountStr);
-      setNote((current) => current || previousNote);
-      setMutationStatus('error');
+      if (!submittedAttempt) setQuickSaveAttempt(null);
       console.error('Failed to save expense:', error);
-      notify(t('common.error'), 'error');
+      failEntry();
+    } finally {
+      setQuickSavingKey(null);
     }
   };
 
   const handleAddToBatch = () => {
-    const draft = buildDraftExpense(crypto.randomUUID(), {
-      includeDefaultCategory: false,
+    if (quickSavingKey !== null) return;
+    const draft = buildDraftExpense(quickSaveAttempt?.id, {
+      includeDefaultCategory: Boolean(quickSaveAttempt),
       requireCategory: false,
     });
     if (!draft) return;
 
-    setQueuedExpenses((current) => [...current, { ...draft, needsReview: !draft.note.trim() }]);
+    const item = quickSaveAttempt && quickSaveAttempt.submitted !== false
+      ? { ...draft, submittedKey: quickSaveAttempt.key } : draft;
+    setQueuedExpenses(current => current.some(row => row.id === item.id)
+      ? current : [...current, { ...item, needsReview: !item.note.trim() }]);
+    setQuickSaveAttempt(null);
     setAmountStr('');
     setNote('');
   };
@@ -884,6 +989,7 @@ export function Dashboard() {
     ]);
     setAmountStr('');
     setNote('');
+    setQuickSaveAttempt(null);
     return true;
   }, [date, resolveQuickEntryCategoryId, user]);
 
@@ -974,6 +1080,9 @@ export function Dashboard() {
     applyOptimisticExpenses(itemsToSave);
 
     const savedIds: string[] = [];
+    const conflictingRecords = new Map<string, Awaited<ReturnType<typeof createExpense>>>();
+    const submitted = new Map(itemsToSave.map(item => [item.id, expenseSaveKey(user.id, item)]));
+    const sentIds = new Set<string>();
     let pending: typeof itemsToSave = [];
     let rejected: typeof itemsToSave = [];
     const dequeue = (items: { id: string }[]) => {
@@ -981,8 +1090,13 @@ export function Dashboard() {
       setQueuedExpenses(current => current.filter(item => !ids.has(item.id)));
     };
     const applyConfirmed = (records: Awaited<ReturnType<typeof createExpenses>>) => {
-      dequeue(records);
+      const matching = [];
       for (const record of records) {
+        if (submitted.get(record.id) !== expenseSaveKey(user.id, record)) {
+          conflictingRecords.set(record.id, record);
+          continue;
+        }
+        matching.push(record);
         if (record.deletedAt) {
           rollbackOptimisticExpenses([record.id]);
         } else {
@@ -990,6 +1104,7 @@ export function Dashboard() {
           savedIds.push(record.id);
         }
       }
+      dequeue(matching);
     };
     try {
       for (let offset = 0; offset < itemsToSave.length; offset += 100) {
@@ -999,6 +1114,7 @@ export function Dashboard() {
           break;
         }
         try {
+          batch.forEach(item => sentIds.add(item.id));
           applyConfirmed(categorySuggestionsV2Ready
             ? await saveExpensesV3(batch)
             : await createExpenses(user.id, batch));
@@ -1008,6 +1124,9 @@ export function Dashboard() {
             applyConfirmed(known);
             const knownIds = new Set(known.map(item => item.id));
             pending = itemsToSave.slice(offset).filter(item => !knownIds.has(item.id));
+            const uncertain = new Set(batch.filter(item => !knownIds.has(item.id)).map(item => item.id));
+            setQueuedExpenses(current => current.map(item => uncertain.has(item.id) && !item.submittedKey
+              ? { ...item, submittedKey: submitted.get(item.id) } : item));
           } else {
             console.error('Failed to save batch expenses:', error);
             rejected = itemsToSave.slice(offset);
@@ -1016,14 +1135,37 @@ export function Dashboard() {
         }
       }
 
+      const editedRetries = pending.filter(item => item.submittedKey && item.submittedKey !== submitted.get(item.id));
+      rejected.push(...editedRetries);
+      const rejectedIds = new Set(rejected.map(item => item.id));
+      pending = pending.filter(item => !rejectedIds.has(item.id));
       if (pending.length) {
-        queueOfflineExpenses(pending);
-        dequeue(pending);
-        notify(t('dashboard.batchPending', { saved: savedIds.length, pending: pending.length }), 'success');
+        if (queueOfflineExpenses(pending.map(item => ({
+          ...item, neverSubmitted: !item.submittedKey && !sentIds.has(item.id),
+        })))) {
+          dequeue(pending);
+          notify(t('dashboard.batchPending', { saved: savedIds.length, pending: pending.length }), 'success');
+        } else {
+          rejected.push(...pending);
+          pending = [];
+        }
       }
       if (rejected.length) {
-        rollbackOptimisticExpenses(rejected.map(item => item.id));
-        notify(t('dashboard.batchPartial', { saved: savedIds.length, remaining: rejected.length }), 'error');
+        rollbackOptimisticExpenses(rejected.map(item => item.id), true);
+        notify(editedRetries.length === rejected.length
+          ? t('dashboard.quickRetryOnline')
+          : t('dashboard.batchPartial', { saved: savedIds.length, remaining: rejected.length }), 'error');
+      }
+      if (conflictingRecords.size) {
+        setQueuedExpenses(current => current.map(item => {
+          const record = conflictingRecords.get(item.id);
+          return record ? { ...item, submittedKey: expenseSaveKey(user.id, record) } : item;
+        }));
+        rollbackOptimisticExpenses([...conflictingRecords.keys()]);
+        for (const record of conflictingRecords.values()) {
+          if (!record.deletedAt) updateLocalExpense(record);
+        }
+        notify(t('dashboard.batchSaveConflict'), 'error');
       }
       const pendingIds = pending.map(item => item.id);
       const confirmed = new Set(savedIds);
@@ -1040,7 +1182,7 @@ export function Dashboard() {
           },
         });
       }
-      setMutationStatus(rejected.length ? 'error' : 'idle');
+      setMutationStatus(rejected.length || conflictingRecords.size ? 'error' : 'idle');
     } finally {
       setBatchSaving(false);
     }
@@ -1141,7 +1283,7 @@ export function Dashboard() {
       } catch (error) {
          updateLocalExpense(expense);
          setMutationStatus('error');
-         logSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
+         logBackendError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
       }
     }
   };
@@ -1150,6 +1292,7 @@ export function Dashboard() {
   const clearQuickEntryDraft = useCallback(() => {
     setAmountStr('');
     setNote('');
+    setQuickSaveAttempt(null);
   }, []);
   const quickEntryShortcutHandler = useQuickEntryShortcuts({
     canSave: currentAmount > 0,
@@ -1385,6 +1528,9 @@ export function Dashboard() {
                         {draft.date} · {formatPrivateCurrency(draft.amount)}
                         {draft.lastError ? ` · ${t('dashboard.offlineNeedsReview')}` : ''}
                       </p>
+                      {hasOfflineDraftConflict(draft) && (
+                        <p className="text-[10px] text-rose-700 dark:text-rose-300">{t('dashboard.batchSaveConflict')}</p>
+                      )}
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
@@ -1413,7 +1559,7 @@ export function Dashboard() {
                     <button
                       type="button"
                       aria-label={t('common.delete')}
-                      onClick={() => void handleRemoveOfflineDraft(draft.id)}
+                      onClick={() => void handleRemoveOfflineDraft(draft)}
                       className="flex h-8 w-8 items-center justify-center rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20"
                     >
                       {getIcon('Trash2', 15)}
@@ -1860,7 +2006,7 @@ export function Dashboard() {
               <button
                 type="button"
                 onClick={handleAddToBatch}
-                disabled={currentAmount <= 0}
+                disabled={quickSavingKey !== null || currentAmount <= 0}
                 className="flex w-full justify-center rounded-xl border border-primary/20 bg-primary/5 px-4 py-3.5 text-sm font-semibold text-primary hover:bg-primary/10 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
               >
                 {t('dashboard.addToBatch')}
@@ -1868,7 +2014,7 @@ export function Dashboard() {
 
               <button
                  type="submit"
-                 disabled={currentAmount <= 0}
+                 disabled={quickSavingKey !== null || currentAmount <= 0}
                  className="flex w-full justify-center rounded-xl border border-transparent bg-primary px-4 py-3.5 text-sm font-semibold text-primary-foreground hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
                >
                  {t('dashboard.saveTransaction')}

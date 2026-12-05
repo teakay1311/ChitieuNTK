@@ -2,12 +2,9 @@ begin;
 
 select plan(11);
 
-insert into auth.users (
-  id, instance_id, aud, role, email, encrypted_password,
-  email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at
-) values
-  ('55555555-5555-5555-5555-555555555555', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'default-a@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now()),
-  ('66666666-6666-6666-6666-666666666666', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'default-b@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now());
+insert into public.app_users (id, email, name, "emailVerified", "createdAt", "updatedAt") values
+  ('55555555-5555-5555-5555-555555555555', 'default-a@example.test', 'QA fixture', true, now(), now()),
+  ('66666666-6666-6666-6666-666666666666', 'default-b@example.test', 'QA fixture', true, now(), now());
 
 insert into public.profiles (id, email) values
   ('55555555-5555-5555-5555-555555555555', 'default-a@example.test'),
@@ -18,8 +15,7 @@ insert into public.categories (id, user_id, name, icon, color) values
   ('55555555-5555-5555-5555-555555555552', '55555555-5555-5555-5555-555555555555', 'Di chuyển', 'Car', '#3b82f6'),
   ('66666666-6666-6666-6666-666666666661', '66666666-6666-6666-6666-666666666666', 'Khác', 'Circle', '#64748b');
 
-select set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', true);
-select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', true);
 set local role authenticated;
 
 select throws_ok(
@@ -41,7 +37,7 @@ select is(
   'setting a default changes only the profile preference'
 );
 
-select set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', true);
+select set_config('request.jwt.claims', '{"sub":"66666666-6666-6666-6666-666666666666","role":"authenticated"}', true);
 set local role authenticated;
 
 select throws_ok(
@@ -81,7 +77,7 @@ select is(
   'merging a default category clears it instead of following the merge target'
 );
 
-select set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', true);
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', true);
 set local role authenticated;
 
 select lives_ok(

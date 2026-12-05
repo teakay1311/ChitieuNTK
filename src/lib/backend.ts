@@ -1,5 +1,5 @@
-import { createClient, type User } from '@supabase/supabase-js';
-import { cloudAuth, cloudDataFetch, subscribeToCloudChanges, usesCloudBackend } from './cloudBackend';
+import { createClient } from '@supabase/supabase-js';
+import { cloudAuth, cloudDataFetch, subscribeToCloudChanges, type CloudUser } from './cloudBackend';
 import type { GlobalSearchPage, SearchMatchReason } from './globalSearch';
 import type {
   CategorySuggestionAlias,
@@ -9,24 +9,14 @@ import type {
   SuggestionSource,
 } from './categorySuggestionV2';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-const appUrl = import.meta.env.VITE_APP_URL as string | undefined;
-
-export const isSupabaseConfigured = usesCloudBackend || Boolean(supabaseUrl && supabaseAnonKey);
 export const PASSWORD_RECOVERY_STORAGE_KEY = 'chi-tieu-ntk-password-recovery';
 
-export const supabase = createClient(
-  usesCloudBackend ? 'https://chitieu.invalid' : supabaseUrl || 'https://placeholder.supabase.co',
-  usesCloudBackend ? 'public-client' : supabaseAnonKey || 'placeholder-anon-key',
-  usesCloudBackend ? {
-    global: { fetch: cloudDataFetch },
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  } : undefined,
-);
-export const backendAuth = usesCloudBackend ? cloudAuth as unknown as typeof supabase.auth : supabase.auth;
-
-export type AppUser = User;
+const dataClient = createClient('https://chitieu.invalid', 'public-client', {
+  global: { fetch: cloudDataFetch },
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+});
+export const backendAuth = cloudAuth;
+export type AppUser = CloudUser;
 
 export enum OperationType {
   CREATE = 'create',
@@ -37,45 +27,22 @@ export enum OperationType {
   WRITE = 'write',
 }
 
-export interface SupabaseErrorInfo {
+export interface BackendErrorInfo {
   error: string;
   operationType: OperationType;
   path: string | null;
 }
 
-export function handleSupabaseError(error: unknown, operationType: OperationType, path: string | null) {
-  const errInfo: SupabaseErrorInfo = {
+export function logBackendError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo: BackendErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     operationType,
     path,
   };
-  console.error('Supabase Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  console.error('Backend Error: ', JSON.stringify(errInfo));
 }
 
-export function logSupabaseError(error: unknown, operationType: OperationType, path: string | null) {
-  const errInfo: SupabaseErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    operationType,
-    path,
-  };
-  console.error('Supabase Error: ', JSON.stringify(errInfo));
-}
-
-export function requireSupabaseConfig() {
-  if (!isSupabaseConfigured) {
-    throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in environment variables.');
-  }
-}
-
-export function getAuthRedirectUrl(path = '/') {
-  const baseUrl = appUrl || (typeof window !== 'undefined' ? window.location.origin : '');
-  const normalizedBase = baseUrl.replace(/\/$/, '');
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  return `${normalizedBase}${normalizedPath}`;
-}
-
-export const nowIso = () => new Date().toISOString();
+const nowIso = () => new Date().toISOString();
 
 export const mapProfile = (row: any) => ({
   id: row.id,
@@ -166,6 +133,7 @@ export type ExpenseReportSummary = {
   populatedBucketCount: number;
   inclusivePeriodDays: number;
   savedPendingIds?: string[];
+  includedPendingIds?: string[];
 };
 
 export type ExpenseReportPage = {
@@ -246,40 +214,22 @@ export type SystemCheckResult = {
 };
 
 export async function signInWithEmail(email: string, password: string) {
-  requireSupabaseConfig();
   const { error } = await backendAuth.signInWithPassword({ email, password });
   if (error) throw error;
 }
 
-export async function signInDemo() {
-  requireSupabaseConfig();
-  const { error } = await backendAuth.signInAnonymously();
-  if (error) throw error;
-}
-
 export async function signUpWithEmail(email: string, password: string) {
-  requireSupabaseConfig();
-  const { data, error } = await backendAuth.signUp({
-    email,
-    password,
-    options: {
-      emailRedirectTo: getAuthRedirectUrl('/auth/callback?type=signup'),
-    },
-  });
+  const { data, error } = await backendAuth.signUp({ email, password });
   if (error) throw error;
   return data;
 }
 
 export async function sendPasswordReset(email: string) {
-  requireSupabaseConfig();
-  const { error } = await backendAuth.resetPasswordForEmail(email, {
-    redirectTo: getAuthRedirectUrl('/reset-password'),
-  });
+  const { error } = await backendAuth.resetPasswordForEmail(email);
   if (error) throw error;
 }
 
 export async function updatePassword(password: string) {
-  requireSupabaseConfig();
   const { error } = await backendAuth.updateUser({ password });
   if (error) throw error;
 }
@@ -290,7 +240,7 @@ export async function signOut() {
 }
 
 export async function fetchProfile(userId: string) {
-  const { data, error } = await supabase
+  const { data, error } = await dataClient
     .from('profiles')
     .select('*')
     .eq('id', userId)
@@ -300,25 +250,20 @@ export async function fetchProfile(userId: string) {
   return data ? mapProfile(data) : null;
 }
 
-export async function ensureProfile(user: User) {
-  void user;
-  return bootstrapUserData();
-}
-
 export async function bootstrapUserData() {
-  const { data, error } = await supabase.rpc('bootstrap_user_data').single();
+  const { data, error } = await dataClient.rpc('bootstrap_user_data').single();
   if (error) throw error;
   return mapProfile(data);
 }
 
 export async function restoreStarterCategories() {
-  const { data, error } = await supabase.rpc('restore_starter_categories');
+  const { data, error } = await dataClient.rpc('restore_starter_categories');
   if (error) throw error;
   return Number(data || 0);
 }
 
 export async function fetchCategories(userId: string) {
-  const { data, error } = await supabase
+  const { data, error } = await dataClient
     .from('categories')
     .select('*')
     .eq('user_id', userId)
@@ -333,7 +278,7 @@ export async function createCategory(
   category: { name: string; icon: string; color: string },
   id: string = crypto.randomUUID()
 ) {
-  const { data, error } = await supabase
+  const { data, error } = await dataClient
     .from('categories')
     .insert({
       id,
@@ -351,7 +296,7 @@ export async function createCategory(
 }
 
 export async function countExpensesForCategory(userId: string, id: string) {
-  const { count, error } = await supabase
+  const { count, error } = await dataClient
     .from('expenses')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId)
@@ -365,7 +310,7 @@ export async function deleteCategory(userId: string, id: string) {
   const usageCount = await countExpensesForCategory(userId, id);
   if (usageCount > 0) throw new CategoryInUseError(usageCount);
 
-  const { error } = await supabase
+  const { error } = await dataClient
     .from('categories')
     .delete()
     .eq('user_id', userId)
@@ -404,7 +349,7 @@ export async function updateCategoryState(
     payload.suggestion_intent = updates.suggestionIntent || null;
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await dataClient
     .from('categories')
     .update(payload)
     .eq('user_id', userId)
@@ -428,7 +373,7 @@ const mapCategorySuggestionAlias = (row: any): CategorySuggestionAliasRecord => 
 });
 
 export async function fetchCategorySuggestionAliases(userId: string) {
-  const { data, error } = await supabase
+  const { data, error } = await dataClient
     .from('category_suggestion_aliases')
     .select('*')
     .eq('user_id', userId)
@@ -439,7 +384,7 @@ export async function fetchCategorySuggestionAliases(userId: string) {
 }
 
 export async function createCategorySuggestionAlias(userId: string, input: { categoryId: string; phrase: string }) {
-  const { data, error } = await supabase
+  const { data, error } = await dataClient
     .from('category_suggestion_aliases')
     .insert({ user_id: userId, category_id: input.categoryId, phrase: input.phrase })
     .select()
@@ -449,7 +394,7 @@ export async function createCategorySuggestionAlias(userId: string, input: { cat
 }
 
 export async function updateCategorySuggestionAlias(userId: string, id: string, input: { categoryId: string; phrase: string }) {
-  const { data, error } = await supabase
+  const { data, error } = await dataClient
     .from('category_suggestion_aliases')
     .update({ category_id: input.categoryId, phrase: input.phrase, updated_at: nowIso() })
     .eq('user_id', userId)
@@ -461,7 +406,7 @@ export async function updateCategorySuggestionAlias(userId: string, id: string, 
 }
 
 export async function deleteCategorySuggestionAlias(userId: string, id: string) {
-  const { error } = await supabase
+  const { error } = await dataClient
     .from('category_suggestion_aliases')
     .update({ deleted_at: nowIso(), updated_at: nowIso() })
     .eq('user_id', userId)
@@ -470,18 +415,18 @@ export async function deleteCategorySuggestionAlias(userId: string, id: string) 
 }
 
 export async function initializeCategorySuggestionsV2() {
-  const { data, error } = await supabase.rpc('initialize_category_suggestions_v2');
+  const { data, error } = await dataClient.rpc('initialize_category_suggestions_v2');
   if (error) throw error;
   return data;
 }
 
 export async function resetCategorySuggestionsV2() {
-  const { error } = await supabase.rpc('reset_category_suggestions_v2');
+  const { error } = await dataClient.rpc('reset_category_suggestions_v2');
   if (error) throw error;
 }
 
 export async function getCategorySuggestionStatusV3(): Promise<{ enabled: boolean; status: CategorySuggestionV3Status; modelVersion: 3; statsRevision?: string }> {
-  const { data, error } = await supabase.rpc('get_category_suggestion_status_v3');
+  const { data, error } = await dataClient.rpc('get_category_suggestion_status_v3');
   if (error) throw error;
   return {
     enabled: data?.enabled === true,
@@ -494,18 +439,18 @@ export async function getCategorySuggestionStatusV3(): Promise<{ enabled: boolea
 }
 
 export async function initializeCategorySuggestionsV3() {
-  const { data, error } = await supabase.rpc('initialize_category_suggestions_v3');
+  const { data, error } = await dataClient.rpc('initialize_category_suggestions_v3');
   if (error) throw error;
   return data as { status: 'ready'; feedbackCount?: number; modelVersion: 3 };
 }
 
 export async function resetCategorySuggestionsV3() {
-  const { error } = await supabase.rpc('reset_category_suggestions_v3');
+  const { error } = await dataClient.rpc('reset_category_suggestions_v3');
   if (error) throw error;
 }
 
 export async function getCategorySuggestionV3(note: string): Promise<CategorySuggestionV3Result> {
-  const { data, error } = await supabase.rpc('get_category_suggestion_v3', { p_note: note });
+  const { data, error } = await dataClient.rpc('get_category_suggestion_v3', { p_note: note });
   if (error) throw error;
   const status: CategorySuggestionV3Status = data?.status === 'ready' || data?.status === 'initializing' || data?.status === 'uninitialized'
     ? data.status
@@ -529,7 +474,7 @@ export async function getCategorySuggestionV3(note: string): Promise<CategorySug
 
 export async function fetchCategorySuggestionEvidence(signalKeys: string[]): Promise<CategorySuggestionEvidence[]> {
   if (signalKeys.length === 0) return [];
-  const { data, error } = await supabase.rpc('get_category_suggestion_evidence_v2', { p_signal_keys: signalKeys });
+  const { data, error } = await dataClient.rpc('get_category_suggestion_evidence_v2', { p_signal_keys: signalKeys });
   if (error) throw error;
   return (data || []).map((row: any) => ({
     categoryId: row.category_id,
@@ -544,7 +489,7 @@ export async function fetchCategorySuggestionEvidence(signalKeys: string[]): Pro
 
 export async function mergeCategory(userId: string, sourceId: string, targetId: string) {
   void userId;
-  const { data, error } = await supabase.rpc('merge_category', {
+  const { data, error } = await dataClient.rpc('merge_category', {
     p_source_id: sourceId,
     p_target_id: targetId,
   }).single();
@@ -558,8 +503,8 @@ export async function fetchExpenses(
 ) {
   const buildRequest = (includeCount = false) => {
     let request = includeCount
-      ? supabase.from('expenses').select('*', { count: 'exact' })
-      : supabase.from('expenses').select('*');
+      ? dataClient.from('expenses').select('*', { count: 'exact' })
+      : dataClient.from('expenses').select('*');
 
     request = request
       .eq('user_id', userId)
@@ -617,7 +562,7 @@ export async function fetchExpenses(
 }
 
 export async function fetchExpenseById(userId: string, id: string) {
-  const { data, error } = await supabase
+  const { data, error } = await dataClient
     .from('expenses')
     .select('*')
     .eq('user_id', userId)
@@ -634,7 +579,7 @@ export async function searchExpenses(
   limit = 20,
   offset = 0
 ): Promise<GlobalSearchPage> {
-  const { data, error } = await supabase.rpc('search_expenses', {
+  const { data, error } = await dataClient.rpc('search_expenses', {
     p_query: query,
     p_amount: amount > 0 ? amount : null,
     p_limit: limit,
@@ -681,7 +626,7 @@ function confirmSavedBatch(rows: Parameters<typeof mapExpense>[0][] | null, ids:
 
 export async function fetchExpensesByIds(userId: string, ids: string[]) {
   if (ids.length === 0) return [];
-  const { data, error } = await supabase.from('expenses').select('*').eq('user_id', userId).in('id', ids);
+  const { data, error } = await dataClient.from('expenses').select('*').eq('user_id', userId).in('id', ids);
   if (error) throw error;
   return (data || []).map(mapExpense);
 }
@@ -691,7 +636,7 @@ export async function createExpense(
   expense: ExpenseInput,
   id: string = crypto.randomUUID()
 ) {
-  const { data, error } = await supabase
+  const { data, error, status } = await dataClient
     .from('expenses')
     .insert({
       id,
@@ -708,7 +653,7 @@ export async function createExpense(
     .select()
     .single();
 
-  if (error) throw error;
+  if (error) throw Object.assign(error, { status });
   return confirmSavedExpense(data, id);
 }
 
@@ -716,7 +661,7 @@ export async function saveExpenseV2(
   expense: ExpenseInput & { id: string },
   suggestionContext?: SuggestionContext | null,
 ) {
-  const { data, error } = await supabase.rpc('save_expense_v2', {
+  const { data, error } = await dataClient.rpc('save_expense_v2', {
     p_expense_id: expense.id,
     p_amount: expense.amount,
     p_category_id: expense.categoryId,
@@ -737,7 +682,7 @@ export async function saveExpensesV2(
   expenses: Array<ExpenseInput & { id: string; suggestionContext?: SuggestionContext | null }>,
 ) {
   if (expenses.length === 0) return [];
-  const { data, error } = await supabase.rpc('save_expenses_v2', {
+  const { data, error } = await dataClient.rpc('save_expenses_v2', {
     p_expenses: expenses.map(expense => ({
       id: expense.id,
       amount: expense.amount,
@@ -756,7 +701,7 @@ export async function saveExpenseV3(
   expense: ExpenseInput & { id: string },
   suggestionProposalId?: string | null,
 ) {
-  const { data, error } = await supabase.rpc('save_expense_v3', {
+  const { data, error, status } = await dataClient.rpc('save_expense_v3', {
     p_expense_id: expense.id,
     p_amount: expense.amount,
     p_category_id: expense.categoryId,
@@ -765,7 +710,7 @@ export async function saveExpenseV3(
     p_note: expense.note,
     p_suggestion_proposal_id: suggestionProposalId || null,
   }).single();
-  if (error) throw error;
+  if (error) throw Object.assign(error, { status });
   return confirmSavedExpense(data, expense.id);
 }
 
@@ -773,7 +718,7 @@ export async function saveExpensesV3(
   expenses: Array<ExpenseInput & { id: string; suggestionProposalId?: string | null }>,
 ) {
   if (expenses.length === 0) return [];
-  const { data, error } = await supabase.rpc('save_expenses_v3', {
+  const { data, error, status } = await dataClient.rpc('save_expenses_v3', {
     p_expenses: expenses.map(expense => ({
       id: expense.id,
       amount: expense.amount,
@@ -784,7 +729,7 @@ export async function saveExpensesV3(
       suggestionProposalId: expense.suggestionProposalId || null,
     })),
   });
-  if (error) throw error;
+  if (error) throw Object.assign(error, { status });
   return confirmSavedBatch(data, expenses.map(expense => expense.id));
 }
 
@@ -792,7 +737,7 @@ export type OfflineDraftSyncStatus = 'saved' | 'cancelled';
 
 export async function syncOfflineExpenseDraft(userId: string, draft: ExpenseInput & { id: string }): Promise<OfflineDraftSyncStatus> {
   void userId;
-  const { data, error } = await supabase.rpc('sync_offline_expense_draft', {
+  const { data, error } = await dataClient.rpc('sync_offline_expense_draft', {
     p_expense_id: draft.id,
     p_amount: draft.amount,
     p_category_id: draft.categoryId,
@@ -808,7 +753,7 @@ export async function syncOfflineExpenseDraft(userId: string, draft: ExpenseInpu
 export async function syncOfflineExpenseDraftV2(
   draft: ExpenseInput & { id: string; suggestionContext?: SuggestionContext | null },
 ): Promise<OfflineDraftSyncStatus> {
-  const { data, error } = await supabase.rpc('sync_offline_expense_draft_v2', {
+  const { data, error } = await dataClient.rpc('sync_offline_expense_draft_v2', {
     p_expense_id: draft.id,
     p_amount: draft.amount,
     p_category_id: draft.categoryId,
@@ -829,7 +774,7 @@ export async function syncOfflineExpenseDraftV2(
 export async function syncOfflineExpenseDraftV3(
   draft: ExpenseInput & { id: string; suggestionProposalId?: string | null },
 ): Promise<OfflineDraftSyncStatus> {
-  const { data, error } = await supabase.rpc('sync_offline_expense_draft_v3', {
+  const { data, error } = await dataClient.rpc('sync_offline_expense_draft_v3', {
     p_expense_id: draft.id,
     p_amount: draft.amount,
     p_category_id: draft.categoryId,
@@ -845,7 +790,7 @@ export async function syncOfflineExpenseDraftV3(
 
 export async function discardOfflineExpenseDraft(userId: string, id: string) {
   void userId;
-  const { error } = await supabase.rpc('discard_offline_expense_draft', { p_expense_id: id });
+  const { error } = await dataClient.rpc('discard_offline_expense_draft', { p_expense_id: id });
   if (error) throw error;
 }
 
@@ -856,7 +801,7 @@ export async function createExpenses(
   if (expenses.length === 0) return [];
 
   const now = nowIso();
-  const { data, error } = await supabase
+  const { data, error, status } = await dataClient
     .from('expenses')
     .insert(expenses.map(expense => ({
       id: expense.id,
@@ -872,7 +817,7 @@ export async function createExpenses(
     })))
     .select();
 
-  if (error) throw error;
+  if (error) throw Object.assign(error, { status });
   return confirmSavedBatch(data, expenses.map(expense => expense.id));
 }
 
@@ -881,7 +826,7 @@ export async function updateExpense(
   id: string,
   expense: ExpenseInput
 ) {
-  const { data, error } = await supabase
+  const { data, error } = await dataClient
     .from('expenses')
     .update({
       amount: expense.amount,
@@ -901,7 +846,7 @@ export async function updateExpense(
 }
 
 export async function deleteExpense(userId: string, id: string) {
-  const { data, error } = await supabase
+  const { data, error } = await dataClient
     .from('expenses')
     .update({ deleted_at: nowIso(), updated_at: nowIso() })
     .eq('user_id', userId)
@@ -914,7 +859,7 @@ export async function deleteExpense(userId: string, id: string) {
 }
 
 export async function deleteExpenseIfExists(userId: string, id: string) {
-  const { data, error } = await supabase
+  const { data, error } = await dataClient
     .from('expenses')
     .update({ deleted_at: nowIso(), updated_at: nowIso() })
     .eq('user_id', userId)
@@ -927,7 +872,7 @@ export async function deleteExpenseIfExists(userId: string, id: string) {
 }
 
 export async function restoreExpense(userId: string, id: string) {
-  const { data, error } = await supabase
+  const { data, error } = await dataClient
     .from('expenses')
     .update({ deleted_at: null, updated_at: nowIso() })
     .eq('user_id', userId)
@@ -945,7 +890,7 @@ export async function permanentlyDeleteExpense(userId: string, id: string) {
 
 export async function permanentlyDeleteExpenses(userId: string, ids: string[]) {
   for (let offset = 0; offset < ids.length; offset += 50) {
-    const { error } = await supabase.from('expenses').delete()
+    const { error } = await dataClient.from('expenses').delete()
       .eq('user_id', userId)
       .not('deleted_at', 'is', null)
       .in('id', ids.slice(offset, offset + 50));
@@ -955,13 +900,13 @@ export async function permanentlyDeleteExpenses(userId: string, ids: string[]) {
 
 export async function updateMonthlyBudget(userId: string, monthlyBudget: number) {
   void userId;
-  const { error } = await supabase.rpc('update_monthly_budget', { p_monthly_budget: monthlyBudget });
+  const { error } = await dataClient.rpc('update_monthly_budget', { p_monthly_budget: monthlyBudget });
   if (error) throw error;
 }
 
 export async function updateDefaultExpenseCategory(userId: string, categoryId: string | null) {
   void userId;
-  const { error } = await supabase.rpc('update_default_expense_category', {
+  const { error } = await dataClient.rpc('update_default_expense_category', {
     p_category_id: categoryId,
   });
   if (error) throw error;
@@ -985,6 +930,9 @@ const reportFilterPayload = (filter: ExpenseReportFilter) => ({
   ...(filter.pendingIds?.length ? { pendingIds: filter.pendingIds } : {}),
 });
 
+const pendingReportIds = (value: unknown): string[] | undefined =>
+  Array.isArray(value) && value.every(id => typeof id === 'string') ? value : undefined;
+
 function mapReportSummary(data: any): ExpenseReportSummary {
   return {
     totalAmount: toSafeReportNumber(data?.totalAmount),
@@ -1000,12 +948,13 @@ function mapReportSummary(data: any): ExpenseReportSummary {
     })) : [],
     populatedBucketCount: Number(data?.populatedBucketCount || 0),
     inclusivePeriodDays: Number(data?.inclusivePeriodDays || 0),
-    savedPendingIds: Array.isArray(data?.savedPendingIds) ? data.savedPendingIds.filter((id: unknown) => typeof id === 'string') : [],
+    savedPendingIds: pendingReportIds(data?.savedPendingIds),
+    includedPendingIds: pendingReportIds(data?.includedPendingIds),
   };
 }
 
 export async function fetchExpenseReportSummary(filter: ExpenseReportFilter, timeBucket: 'day' | 'month'): Promise<ExpenseReportSummary> {
-  const { data, error } = await supabase.rpc('get_expense_report_summary_v2', {
+  const { data, error } = await dataClient.rpc('get_expense_report_summary_v2', {
     p_filter: reportFilterPayload(filter),
     p_time_bucket: timeBucket,
   });
@@ -1014,7 +963,7 @@ export async function fetchExpenseReportSummary(filter: ExpenseReportFilter, tim
 }
 
 export async function fetchExpenseReportPage(filter: ExpenseReportFilter, sort: ExpenseSort, page: number, pageSize = 50, timeBucket?: 'day' | 'month'): Promise<ExpenseReportPage> {
-  const { data, error } = await supabase.rpc('get_expense_report_page_v2', {
+  const { data, error } = await dataClient.rpc('get_expense_report_page_v2', {
     p_filter: { ...reportFilterPayload(filter), ...(timeBucket ? { timeBucket } : {}) },
     p_sort: sort,
     p_page: page,
@@ -1032,7 +981,7 @@ export async function fetchExpenseReportPage(filter: ExpenseReportFilter, sort: 
 }
 
 export async function fetchExpenseComparisonSummary(current: ExpenseReportFilter, comparison: ExpenseReportFilter) {
-  const { data, error } = await supabase.rpc('get_expense_comparison_summary_v2', {
+  const { data, error } = await dataClient.rpc('get_expense_comparison_summary_v2', {
     p_current_filter: reportFilterPayload(current),
     p_comparison_filter: reportFilterPayload(comparison),
   });
@@ -1042,7 +991,7 @@ export async function fetchExpenseComparisonSummary(current: ExpenseReportFilter
 
 export async function fetchCategoryUsage(userId: string) {
   void userId;
-  const { data, error } = await supabase.rpc('get_category_usage');
+  const { data, error } = await dataClient.rpc('get_category_usage');
   if (error) throw error;
   return ((data || []) as Array<{ category_id: string | null; expense_count: number | string }>).reduce<Record<string, number>>((counts, item) => {
     if (item.category_id) counts[item.category_id] = Number(item.expense_count || 0);
@@ -1051,7 +1000,7 @@ export async function fetchCategoryUsage(userId: string) {
 }
 
 export async function previewExpenseImport(contentHash: string, rows: ExpenseImportRow[]): Promise<ExpenseImportPreview> {
-  const { data, error } = await supabase.rpc('preview_expense_import', {
+  const { data, error } = await dataClient.rpc('preview_expense_import', {
     p_content_hash: contentHash,
     p_rows: rows,
   });
@@ -1071,7 +1020,7 @@ export async function commitExpenseImport(
   rows: ExpenseImportRow[],
   resolution: ExpenseImportResolution
 ): Promise<ExpenseImportResult> {
-  const { data, error } = await supabase.rpc('commit_expense_import', {
+  const { data, error } = await dataClient.rpc('commit_expense_import', {
     p_operation_id: operationId,
     p_content_hash: contentHash,
     p_file_name: fileName,
@@ -1106,9 +1055,9 @@ export async function runSystemChecks(userId: string): Promise<SystemCheckResult
 
   results.push({
     key: 'env',
-    label: usesCloudBackend ? 'Cloudflare API' : 'Supabase env',
-    ok: isSupabaseConfigured,
-    detail: isSupabaseConfigured ? 'OK' : 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY',
+    label: 'Cloudflare API',
+    ok: true,
+    detail: 'OK',
   });
 
   results.push(await runSystemCheck('auth', 'Auth session', async () => {
@@ -1127,40 +1076,6 @@ export async function runSystemChecks(userId: string): Promise<SystemCheckResult
 
   results.push(await runSystemCheck('expenses', 'Expenses table/RLS', async () => {
     await fetchExpenses(userId, { limit: 1 });
-  }));
-
-  if (usesCloudBackend) return results;
-
-  results.push(await runSystemCheck('realtime', 'Realtime channel', async () => {
-    await new Promise<void>((resolve, reject) => {
-      const channel = supabase.channel(`health:${userId}:${crypto.randomUUID()}`);
-      let settled = false;
-      let timer: number;
-
-      const finish = (error?: Error) => {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timer);
-        void supabase.removeChannel(channel);
-        if (error) {
-          reject(error);
-        } else {
-          resolve();
-        }
-      };
-
-      timer = window.setTimeout(() => {
-        finish(new Error('Realtime subscribe timed out.'));
-      }, 5000);
-
-      channel.subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          finish();
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          finish(new Error(`Realtime status: ${status}`));
-        }
-      });
-    });
   }));
 
   return results;
@@ -1184,19 +1099,8 @@ export function subscribeToProfile(
   };
 
   load();
-  if (usesCloudBackend) {
-    const stop = subscribeToCloudChanges(load);
-    return () => { active = false; stop(); };
-  }
-  const channel = supabase
-    .channel(`profile:${userId}:${crypto.randomUUID()}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` }, load)
-    .subscribe();
-
-  return () => {
-    active = false;
-    supabase.removeChannel(channel);
-  };
+  const stop = subscribeToCloudChanges(load);
+  return () => { active = false; stop(); };
 }
 
 export function subscribeToCategories(
@@ -1217,19 +1121,8 @@ export function subscribeToCategories(
   };
 
   load();
-  if (usesCloudBackend) {
-    const stop = subscribeToCloudChanges(load);
-    return () => { active = false; stop(); };
-  }
-  const channel = supabase
-    .channel(`categories:${userId}:${crypto.randomUUID()}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'categories', filter: `user_id=eq.${userId}` }, load)
-    .subscribe();
-
-  return () => {
-    active = false;
-    supabase.removeChannel(channel);
-  };
+  const stop = subscribeToCloudChanges(load);
+  return () => { active = false; stop(); };
 }
 
 export function subscribeToCategorySuggestionAliases(
@@ -1247,46 +1140,29 @@ export function subscribeToCategorySuggestionAliases(
     }
   };
   void load();
-  if (usesCloudBackend) {
-    const stop = subscribeToCloudChanges(load);
-    return () => { active = false; stop(); };
-  }
-  const channel = supabase
-    .channel(`category-suggestion-aliases:${userId}:${crypto.randomUUID()}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'category_suggestion_aliases', filter: `user_id=eq.${userId}` }, load)
-    .subscribe();
-  return () => {
-    active = false;
-    supabase.removeChannel(channel);
-  };
+  const stop = subscribeToCloudChanges(load);
+  return () => { active = false; stop(); };
 }
 
 export function subscribeToCategorySuggestionStats(
-  userId: string,
+  _userId: string,
   onChange: () => void,
 ) {
-  if (usesCloudBackend) {
-    let active = true;
-    let version = 0;
-    let revision: string | undefined;
-    const refresh = () => {
-      const requested = ++version;
-      void getCategorySuggestionStatusV3().then(status => {
-        if (!active || requested !== version || !status.statsRevision) return;
-        const changed = revision !== undefined && revision !== status.statsRevision;
-        revision = status.statsRevision;
-        if (changed) onChange();
-      }).catch(() => {});
-    };
-    refresh();
-    const stop = subscribeToCloudChanges(refresh);
-    return () => { active = false; stop(); };
-  }
-  const channel = supabase
-    .channel(`category-suggestion-stats:${userId}:${crypto.randomUUID()}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'category_suggestion_signal_stats', filter: `user_id=eq.${userId}` }, onChange)
-    .subscribe();
-  return () => supabase.removeChannel(channel);
+  let active = true;
+  let version = 0;
+  let revision: string | undefined;
+  const refresh = () => {
+    const requested = ++version;
+    void getCategorySuggestionStatusV3().then(status => {
+      if (!active || requested !== version || !status.statsRevision) return;
+      const changed = revision !== undefined && revision !== status.statsRevision;
+      revision = status.statsRevision;
+      if (changed) onChange();
+    }).catch(() => {});
+  };
+  refresh();
+  const stop = subscribeToCloudChanges(refresh);
+  return () => { active = false; stop(); };
 }
 
 export function subscribeToExpenses(
@@ -1308,32 +1184,16 @@ export function subscribeToExpenses(
   };
 
   load();
-  if (usesCloudBackend) {
-    const stop = subscribeToCloudChanges(load);
-    return () => { active = false; stop(); };
-  }
-  const channel = supabase
-    .channel(`expenses:${userId}:${crypto.randomUUID()}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses', filter: `user_id=eq.${userId}` }, load)
-    .subscribe();
-
-  return () => {
-    active = false;
-    supabase.removeChannel(channel);
-  };
+  const stop = subscribeToCloudChanges(load);
+  return () => { active = false; stop(); };
 }
 
 /**
  * Realtime invalidation for server-side report queries.  Unlike
  * subscribeToExpenses this never reloads the complete expense collection.
  */
-export function subscribeToExpenseChanges(userId: string, onChange: () => void) {
-  if (usesCloudBackend) return subscribeToCloudChanges(onChange);
-  const channel = supabase
-    .channel(`expense-changes:${userId}:${crypto.randomUUID()}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses', filter: `user_id=eq.${userId}` }, onChange)
-    .subscribe();
-  return () => supabase.removeChannel(channel);
+export function subscribeToExpenseChanges(_userId: string, onChange: () => void) {
+  return subscribeToCloudChanges(onChange);
 }
 
 export function subscribeToDeletedExpenses(

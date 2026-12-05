@@ -6,7 +6,7 @@ export const tables = [
   'category_suggestion_outcomes', 'app_feature_flags', 'category_suggestion_model_state', 'category_suggestion_proposals',
 ] as const;
 
-const migrations = new URL('../../supabase/migrations/', import.meta.url);
+const migrations = new URL('../../db/migrations/', import.meta.url);
 
 export async function appSchema() {
   const names = (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort();

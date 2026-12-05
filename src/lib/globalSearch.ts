@@ -1,5 +1,5 @@
 import type { OfflineExpenseDraft } from './offlineQueue';
-import type { CategoryRecord, ExpenseRecord } from './supabase';
+import type { CategoryRecord, ExpenseRecord } from './backend';
 
 export type SearchMatchReason = 'amount' | 'note' | 'category';
 

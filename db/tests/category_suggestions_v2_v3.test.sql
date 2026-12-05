@@ -6,12 +6,9 @@ begin;
 
 select plan(21);
 
-insert into auth.users (
-  id, instance_id, aud, role, email, encrypted_password,
-  email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at
-) values
-  ('11111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'v2-a@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now()),
-  ('22222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'v2-b@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now());
+insert into public.app_users (id, email, name, "emailVerified", "createdAt", "updatedAt") values
+  ('11111111-1111-1111-1111-111111111111', 'v2-a@example.test', 'QA fixture', true, now(), now()),
+  ('22222222-2222-2222-2222-222222222222', 'v2-b@example.test', 'QA fixture', true, now(), now());
 
 insert into public.profiles (id, email, category_suggestions_v2_enabled)
 values
@@ -33,8 +30,7 @@ select is(
   'normalization matches the V2 Vietnamese fixture'
 );
 
-select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
-select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
 set local role authenticated;
 
 select lives_ok(
@@ -85,7 +81,7 @@ select is(
   'V2 compatibility save ignores client-owned outcome telemetry'
 );
 
-select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', true);
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
 set local role authenticated;
 select is(
   (select count(*) from public.category_suggestion_aliases),
@@ -107,10 +103,9 @@ reset role;
 
 -- ===== Category Suggestions V3 =====
 
-insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
-values
-  ('33333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'v3-a@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now()),
-  ('44444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'v3-b@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now());
+insert into public.app_users (id, email, name, "emailVerified", "createdAt", "updatedAt") values
+  ('33333333-3333-3333-3333-333333333333', 'v3-a@example.test', 'QA fixture', true, now(), now()),
+  ('44444444-4444-4444-4444-444444444444', 'v3-b@example.test', 'QA fixture', true, now(), now());
 
 insert into public.profiles (id, email) values
   ('33333333-3333-3333-3333-333333333333', 'v3-a@example.test'),
@@ -120,8 +115,7 @@ insert into public.categories (id, user_id, name, icon, color, suggestion_intent
   ('dddddddd-dddd-dddd-dddd-ddddddddddd1', '44444444-4444-4444-4444-444444444444', 'Khác', 'Circle', '#64748b', null);
 update public.app_feature_flags set enabled = true where key = 'category_suggestions_v3';
 
-select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', true);
-select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', true);
 set local role authenticated;
 
 select is((public.get_category_suggestion_status_v3()->>'status'), 'uninitialized', 'V3 state is distinct from the global flag');
@@ -153,7 +147,7 @@ select ok(
   'retention removes old proposals and preserves the most recent ones'
 );
 
-select set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', true);
+select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', true);
 set local role authenticated;
 select throws_ok($$select count(*) from public.category_suggestion_proposals$$, '42501', null, 'browser role cannot read server-only proposals');
 

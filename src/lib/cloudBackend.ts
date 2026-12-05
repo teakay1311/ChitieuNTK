@@ -1,8 +1,7 @@
 type DesktopRequest = (request: { path: string; method: string; headers: [string, string][]; body?: string }) =>
   Promise<{ status: number; headers: [string, string][]; body: string | null }>;
 const desktop = () => (globalThis as typeof globalThis & { chitieuDesktopRequest?: DesktopRequest }).chitieuDesktopRequest;
-export const usesCloudBackend = import.meta.env.VITE_BACKEND === 'cloudflare';
-const appUrl = import.meta.env.VITE_APP_URL || globalThis.location?.origin;
+const appUrl = (!import.meta.env.DEV && import.meta.env.VITE_APP_URL) || globalThis.location?.origin;
 
 export async function cloudRequest(path: string, init: RequestInit = {}): Promise<Response> {
   const bridge = desktop();
@@ -34,7 +33,7 @@ export const cloudDataFetch: typeof fetch = async (input, init) => {
   return response;
 };
 
-type CloudUser = { id: string; email: string; is_anonymous: false };
+export type CloudUser = { id: string; email: string; is_anonymous: false };
 type CloudSession = { user: CloudUser } | null;
 const callbacks = new Set<(event: string, session: CloudSession) => void>();
 let sessionVersion = 0;
@@ -96,9 +95,6 @@ export const cloudAuth = {
     const reply = await authRequest('sign-in/email', payload);
     if (!reply.error) publish('SIGNED_IN', loggedIn(reply.data));
     return reply;
-  },
-  async signInAnonymously() {
-    return { error: Object.assign(new Error('Anonymous login is disabled'), { code: 'anonymous_provider_disabled' }) };
   },
   async signUp(payload: { email: string; password: string }) {
     const name = payload.email.split('@')[0] || 'Chi Tiêu NTK';

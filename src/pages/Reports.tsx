@@ -7,13 +7,13 @@ import {
   type ExpenseRecord,
   fetchExpenseById,
   isCategorySelectable,
-  logSupabaseError,
+  logBackendError,
   OperationType,
   restoreExpense,
   subscribeToCategories,
   subscribeToExpenseChanges,
   updateExpense,
-} from '../lib/supabase';
+} from '../lib/backend';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { cn, dateToTimestamp, parseAmount, getSingleLineCurrencyTextClass } from '../lib/utils';
 import { getIcon } from '../lib/icons';
@@ -31,8 +31,8 @@ import { isValidDateRange } from '../lib/analytics';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useOfflineSync } from '../contexts/OfflineSyncContext';
 import { readTabState, writeTabState } from '../lib/tabState';
-import { filterReportDrafts, addDraftsToReport, getReportDrafts } from '../lib/reportDrafts';
-import { usePendingReportIds, useReportInputs, useReportReady } from '../hooks/useReportInputs';
+import { filterReportDrafts, addDraftsToReport, getReportDrafts, reportContainsUnreconciledDiscards } from '../lib/reportDrafts';
+import { usePendingReportIds, useReportDiscards, useReportDismissals, useReportInputs, useReportReady } from '../hooks/useReportInputs';
 
 type FilterType = 'month' | 'last_month' | 'year' | 'custom';
 type ChartType = 'area' | 'pie' | 'bar' | 'table';
@@ -117,6 +117,8 @@ export function Reports() {
     key: string;
     page: Awaited<ReturnType<typeof fetchExpenseReportPage>>;
     drafts: typeof drafts;
+    acknowledgedDiscards: string[];
+    requestedIds: string[];
   }>();
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
@@ -160,14 +162,25 @@ export function Reports() {
   const dateRangeIsValid = useMemo(() => isValidDateRange({ startDate, endDate }), [endDate, startDate]);
   const { applied, waiting, valid: amountRangeIsValid } = useReportInputs(searchTerm, minAmount, maxAmount);
   const pendingIds = usePendingReportIds(drafts, user?.id);
+  const discards = useReportDiscards(user?.id);
+  const dismissals = useReportDismissals(user?.id);
   const bucket = activeFilter === 'year' ? 'month' : 'day';
   const reportFilter = useMemo(() => ({
-    startDate, endDate, ...applied, pendingIds,
+    startDate, endDate, ...applied, pendingIds: [...new Set([...pendingIds, ...discards.pending])],
     categoryId: categoryFilter === 'all' ? undefined : categoryFilter,
-  }), [startDate, endDate, applied, pendingIds, categoryFilter]);
+  }), [startDate, endDate, applied, pendingIds, discards.pending, categoryFilter]);
 
   const expenseQueryKey = JSON.stringify([user?.id, startDate, endDate, applied, categoryFilter, sortMode, bucket, currentPage]);
   const currentSnapshot = snapshot?.key === expenseQueryKey ? snapshot : undefined;
+  const savedRows = currentSnapshot?.page.rows ?? [];
+  const reportSummary = currentSnapshot?.page.summary;
+  const pageIds = savedRows.map(expense => expense.id);
+  const savedPendingIds = reportSummary?.savedPendingIds ?? [];
+  const savedIds = [...savedPendingIds, ...pageIds];
+  const staleAfterDiscard = Boolean(currentSnapshot && reportContainsUnreconciledDiscards(
+    [reportSummary], discards.markers, currentSnapshot.acknowledgedDiscards, currentSnapshot.requestedIds, pageIds,
+  ));
+  useEffect(() => { setSnapshot(undefined); }, [user?.id]);
   const expenseLoadError = expenseLoadErrorKey === expenseQueryKey;
   const expensesLoading = Boolean(user) && dateRangeIsValid && amountRangeIsValid && !currentSnapshot && !expenseLoadError;
   useReportReady(!expensesLoading || !dateRangeIsValid || !amountRangeIsValid);
@@ -222,7 +235,7 @@ export function Reports() {
     if (!user) return;
     const unsubCats = subscribeToCategories(user.id, (items) => {
       setCategoryData({ userId: user.id, items });
-    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
+    }, (error) => logBackendError(error, OperationType.GET, `users/${user.id}/categories`));
     return () => unsubCats();
   }, [user]);
 
@@ -230,6 +243,7 @@ export function Reports() {
     if (!user || !dateRangeIsValid || !amountRangeIsValid || waiting) return;
     let active = true;
     const requestedDrafts = draftsRef.current.filter(draft => draft.userId === user.id && pendingIds.includes(draft.id));
+    const acknowledgedDiscards = discards.ids.filter(id => !discards.pending.includes(id));
     void fetchExpenseReportPage(reportFilter, sortMode, currentPage, REPORT_PAGE_SIZE, bucket).then(page => {
       if (!active) return;
       const lastPage = Math.max(1, Math.ceil(page.totalCount / REPORT_PAGE_SIZE));
@@ -237,15 +251,15 @@ export function Reports() {
         setCurrentPage(lastPage);
         return;
       }
-      setSnapshot({ key: expenseQueryKey, page, drafts: requestedDrafts });
+      setSnapshot({ key: expenseQueryKey, page, drafts: requestedDrafts, acknowledgedDiscards, requestedIds: reportFilter.pendingIds });
       setExpenseLoadErrorKey(null);
     }).catch(error => {
       if (!active) return;
       setExpenseLoadErrorKey(expenseQueryKey);
-      logSupabaseError(error, OperationType.GET, `users/${user.id}/expense-report`);
+      logBackendError(error, OperationType.GET, `users/${user.id}/expense-report`);
     });
     return () => { active = false; };
-  }, [amountRangeIsValid, bucket, currentPage, dateRangeIsValid, expenseQueryKey, pendingIds, reportFilter, reportRefreshVersion, sortMode, user, waiting]);
+  }, [amountRangeIsValid, bucket, currentPage, dateRangeIsValid, discards, expenseQueryKey, pendingIds, reportFilter, reportRefreshVersion, sortMode, user, waiting]);
 
   useEffect(() => {
     if (!user) return;
@@ -269,14 +283,12 @@ export function Reports() {
     return () => mediaQuery.removeEventListener('change', update);
   }, []);
 
-  const reportSummary = currentSnapshot?.page.summary;
-  const savedRows = currentSnapshot?.page.rows ?? [];
   const pendingDrafts = filterReportDrafts(
-    getReportDrafts(currentSnapshot?.drafts, drafts, knownOffline || expenseLoadError),
+    getReportDrafts(currentSnapshot?.drafts, drafts, knownOffline || expenseLoadError, dismissals),
     user?.id,
     reportFilter,
     categories,
-    [...(reportSummary?.savedPendingIds ?? []), ...savedRows.map(expense => expense.id)],
+    [...discards.ids, ...savedIds],
   );
   const pendingExpenseCount = pendingDrafts.length;
   const pageExpenses: (ExpenseRecord & { pending?: boolean })[] = currentPage === 1
@@ -377,7 +389,7 @@ export function Reports() {
       startEditingExpense(expense);
     }).catch(error => {
       if (!active) return;
-      logSupabaseError(error, OperationType.GET, `users/${user.id}/expenses/${expenseId}`);
+      logBackendError(error, OperationType.GET, `users/${user.id}/expenses/${expenseId}`);
       notify(t('globalTools.expenseNotFound'), 'error');
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete('expense');
@@ -437,7 +449,7 @@ export function Reports() {
       setEditCategory('');
       setEditNote('');
     } catch (error) {
-      logSupabaseError(error, OperationType.UPDATE, `users/${user.id}/expenses/${editingExpense.id}`);
+      logBackendError(error, OperationType.UPDATE, `users/${user.id}/expenses/${editingExpense.id}`);
       notify(t('common.error'), 'error');
     } finally {
       setSavingEdit(false);
@@ -460,7 +472,7 @@ export function Reports() {
       });
       return true;
     } catch (error) {
-      logSupabaseError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
+      logBackendError(error, OperationType.DELETE, `users/${user.id}/expenses/${expense.id}`);
       notify(t('common.error'), 'error');
       return false;
     } finally {
@@ -748,7 +760,7 @@ export function Reports() {
             {t('reports.filters')}
           </span>
           <span className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-300">
-            {reportPageTotalCount + pendingExpenseCount}
+            {staleAfterDiscard ? '' : reportPageTotalCount + pendingExpenseCount}
           </span>
         </button>
       </div>
@@ -805,7 +817,9 @@ export function Reports() {
         <div id={!amountRangeIsValid ? 'report-amount-range-error' : undefined} role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300">
           {t(dateRangeIsValid ? 'reports.invalidAmountRange' : 'reports.invalidDateRange')}
         </div>
-      ) : expensesLoading ? (
+      ) : staleAfterDiscard && expenseLoadError ? (
+        <p role="alert" className="rounded-2xl border border-amber-200 p-4">{t('reports.discardedRefreshError')}</p>
+      ) : expensesLoading || staleAfterDiscard ? (
         <div role="status" className="rounded-2xl border border-[#E6E2DC] bg-white px-4 py-8 text-center text-sm font-bold text-[#6F6B64] dark:border-[#34312D] dark:bg-[#1C1B19] dark:text-[#B8B2A9]">
           {t('common.loading')}
         </div>

@@ -1,14 +1,16 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { format, startOfMonth, subMonths } from 'date-fns';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dashboard } from './Dashboard';
-import { createCategory, createExpenses, getCategorySuggestionV3, saveExpenseV3 } from '../lib/supabase';
+import { createCategory, createExpense, createExpenses, fetchExpensesByIds, getCategorySuggestionV3, saveExpenseV3, subscribeToExpenses } from '../lib/backend';
+import { enqueueOfflineDrafts, getOfflineDrafts, offlineDraftRevision, updateOfflineDraft } from '../lib/offlineQueue';
 
 const expense = {
   id: 'expense-1',
   amount: 50_000,
   categoryId: 'category-1',
-  date: new Date().toISOString().slice(0, 10),
+  date: format(new Date(), 'yyyy-MM-dd'),
   timestamp: Date.now(),
   note: 'Bữa trưa',
   createdAt: new Date().toISOString(),
@@ -46,7 +48,7 @@ const contexts = vi.hoisted(() => ({
   undo: { registerUndo: vi.fn() },
   feedback: { notify: vi.fn() },
   offline: {
-    status: 'synced', drafts: [] as any[], isSyncing: false,
+    status: 'synced', drafts: [] as any[], isSyncing: false, knownOffline: false,
     queueDrafts: vi.fn(), syncNow: vi.fn(), retryDraft: vi.fn(),
     discardDraft: vi.fn(), updateDraft: vi.fn(),
   },
@@ -60,9 +62,11 @@ vi.mock('../contexts/FeedbackContext', () => ({ useFeedback: () => contexts.feed
 vi.mock('../contexts/OfflineSyncContext', () => ({
   useOfflineSync: () => contexts.offline,
 }));
-vi.mock('../lib/supabase', () => ({
+vi.mock('../lib/backend', () => ({
+  ExpenseConfirmationError: class extends Error {},
   OperationType: { CREATE: 'create', UPDATE: 'update', DELETE: 'delete', GET: 'get' },
   createCategory: vi.fn(), createExpense: vi.fn(), createExpenses: vi.fn(),
+  fetchExpensesByIds: vi.fn(),
   saveExpenseV2: vi.fn(), saveExpensesV2: vi.fn(), initializeCategorySuggestionsV2: vi.fn(),
   getCategorySuggestionStatusV3: vi.fn().mockResolvedValue({ enabled: true, status: 'ready', modelVersion: 3 }),
   initializeCategorySuggestionsV3: vi.fn().mockResolvedValue({ status: 'ready', modelVersion: 3 }),
@@ -75,7 +79,7 @@ vi.mock('../lib/supabase', () => ({
   saveExpensesV3: vi.fn().mockResolvedValue([]),
   fetchCategorySuggestionEvidence: vi.fn().mockResolvedValue([]),
   deleteExpense: vi.fn(), restoreExpense: vi.fn(), updateExpense: vi.fn(),
-  logSupabaseError: vi.fn(),
+  logBackendError: vi.fn(),
   isCategorySelectable: () => true,
   subscribeToCategories: (_userId: string, onData: (items: unknown[]) => void) => {
     onData([category, frequentCategory]);
@@ -90,10 +94,10 @@ vi.mock('../lib/supabase', () => ({
     return vi.fn();
   },
   subscribeToCategorySuggestionStats: () => vi.fn(),
-  subscribeToExpenses: (_userId: string, options: { limit?: number }, onData: (items: unknown[]) => void) => {
+  subscribeToExpenses: vi.fn((_userId: string, options: { limit?: number }, onData: (items: unknown[]) => void) => {
     onData(options.limit ? [expense] : historicalExpenses);
     return vi.fn();
-  },
+  }),
 }));
 
 describe('Dashboard expense editor', () => {
@@ -102,6 +106,8 @@ describe('Dashboard expense editor', () => {
     localStorage.clear();
     sessionStorage.clear();
     contexts.offline.drafts = [];
+    contexts.offline.knownOffline = false;
+    contexts.offline.queueDrafts.mockReset();
     contexts.profile = { monthlyBudget: 0 };
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
     vi.mocked(saveExpenseV3).mockImplementation(async (data) => ({
@@ -114,10 +120,79 @@ describe('Dashboard expense editor', () => {
       pending: false,
     }));
     vi.mocked(createExpenses).mockResolvedValue([]);
+    vi.mocked(createExpense).mockReset();
     vi.spyOn(window, 'confirm').mockReturnValue(false);
   });
 
   afterEach(cleanup);
+
+  it.each(['save', 'server-confirmed', 'server-moved', 'rejected'] as const)(
+    'reconciles a previous-month expense while a save is in flight (%s)',
+    async outcome => {
+      let finish!: (error?: Error) => void;
+      const hold = (input: Parameters<typeof createExpense>[1], id: string) =>
+        new Promise<Awaited<ReturnType<typeof createExpense>>>((resolve, reject) => {
+          finish = error => error ? reject(error) : resolve({
+            ...expense, ...input, id, updatedAt: expense.createdAt, userId: 'user-1', deletedAt: null,
+          });
+        });
+      vi.mocked(createExpense).mockImplementation((_userId, input, id) => hold(input, id!));
+      vi.mocked(saveExpenseV3).mockImplementation(input => hold(input, input.id));
+      render(<MemoryRouter><Dashboard /></MemoryRouter>);
+      const comparison = screen.getByText('dashboard.monthComparisonTitle').parentElement!;
+      const date = format(startOfMonth(subMonths(new Date(), 1)), 'yyyy-MM-dd');
+      fireEvent.change(screen.getByLabelText('dashboard.amountLabel'), { target: { value: '42000' } });
+      fireEvent.change(screen.getByLabelText('dashboard.categoryLabel'), { target: { value: category.id } });
+      fireEvent.change(document.querySelector('#quick-entry-date')!, { target: { value: date } });
+      fireEvent.click(screen.getByRole('button', { name: 'dashboard.saveTransaction' }));
+      await waitFor(() => expect(finish).toBeTypeOf('function'));
+      expect(comparison).toHaveTextContent('dashboard.monthComparisonUp');
+
+      const refreshHistory = vi.mocked(subscribeToExpenses).mock.calls.find(([, options]) => !options.limit)![2];
+      const standard = vi.mocked(createExpense).mock.calls[0];
+      const input = standard ? { ...standard[1], id: standard[2]! } : vi.mocked(saveExpenseV3).mock.calls[0][0];
+      const confirmed = { ...expense, ...input, updatedAt: expense.createdAt, userId: 'user-1', deletedAt: null };
+      const confirmInHistory = outcome === 'server-confirmed' || outcome === 'server-moved';
+      await act(async () => {
+        refreshHistory([{
+          ...expense, updatedAt: expense.createdAt, userId: 'user-1', deletedAt: null,
+        }, ...(confirmInHistory ? [{ ...confirmed, date: outcome === 'server-moved' ? expense.date : date }] : [])]);
+      });
+      expect(comparison).toHaveTextContent(outcome === 'server-moved'
+        ? 'dashboard.monthComparisonPreviousEmpty' : 'dashboard.monthComparisonUp');
+      if (outcome !== 'server-moved') expect(comparison).toHaveTextContent('8000');
+      await act(async () => { finish(outcome === 'rejected' ? new Error('Rejected') : undefined); });
+      if (outcome === 'rejected') expect(comparison).toHaveTextContent('dashboard.monthComparisonPreviousEmpty');
+    },
+  );
+
+  it('refreshes expenses once for a local dismissal and keeps confirmed rows and newer drafts', async () => {
+    const subscription = vi.mocked(subscribeToExpenses);
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    const recent = screen.getByRole('heading', { name: 'dashboard.recentTransactions' }).parentElement!.parentElement!;
+    expect(within(recent).getByText(expense.note)).toBeInTheDocument();
+    expect(subscription).toHaveBeenCalledTimes(2);
+    const marker = { id: expense.id, userId: 'user-1', revision: 'dismissed-revision', createdAt: expense.createdAt, updatedAt: expense.createdAt };
+    const emit = (value: typeof marker) => window.dispatchEvent(new StorageEvent('storage', {
+      key: 'chi-tieu-ntk-offline-expense-dismissals-v1',
+      newValue: JSON.stringify([value]),
+    }));
+    const [draft] = enqueueOfflineDrafts('user-1', [{ ...expense, id: 'edited-draft' }]);
+    const [newer] = updateOfflineDraft('user-1', draft.id, { amount: 85_000 });
+    await act(async () => {
+      emit({ ...marker, userId: 'user-2' });
+      emit({ ...marker, id: draft.id, revision: offlineDraftRevision(draft) });
+    });
+    expect(subscription).toHaveBeenCalledTimes(2);
+    expect(getOfflineDrafts('user-1')).toEqual([newer]);
+
+    await subscription.withImplementation(() => vi.fn(), async () => {
+      await act(async () => { emit(marker); });
+      await act(async () => { emit(marker); });
+      expect(subscription).toHaveBeenCalledTimes(4);
+      expect(within(recent).getByText(expense.note)).toBeInTheDocument();
+    });
+  });
 
   it('keeps the editor open when deletion is cancelled', async () => {
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
@@ -147,6 +222,104 @@ describe('Dashboard expense editor', () => {
 
     await waitFor(() => expect(saveExpenseV3).toHaveBeenCalledTimes(1));
     expect(select).toHaveValue('category-1');
+  });
+
+  it('keeps an offline entry editable when the queue is full and reuses its ID on retry', async () => {
+    contexts.offline.knownOffline = true;
+    contexts.offline.queueDrafts.mockImplementationOnce(() => { throw new DOMException('Full', 'QuotaExceededError'); });
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+
+    const amount = screen.getByLabelText('dashboard.amountLabel');
+    const note = screen.getByLabelText('dashboard.noteLabel');
+    const category = await screen.findByLabelText('dashboard.categoryLabel');
+    const date = document.querySelector<HTMLInputElement>('#quick-entry-date')!;
+    const save = screen.getByRole('button', { name: 'dashboard.saveTransaction' });
+    const originalDate = date.value;
+    fireEvent.change(amount, { target: { value: '76k' } });
+    fireEvent.change(note, { target: { value: 'Keep this note' } });
+    fireEvent.change(category, { target: { value: 'category-2' } });
+    fireEvent.click(save);
+
+    expect(contexts.feedback.notify).toHaveBeenCalledWith('common.error', 'error');
+    expect(contexts.undo.registerUndo).not.toHaveBeenCalled();
+    expect(amount).not.toHaveValue('');
+    expect(note).toHaveValue('Keep this note');
+    expect(category).toHaveValue('category-2');
+    expect(date).toHaveValue(originalDate);
+    fireEvent.click(save);
+
+    const [first, second] = contexts.offline.queueDrafts.mock.calls;
+    expect(second).toEqual(first);
+    expect(first[0][0]).toMatchObject({ amount: 76000, note: 'Keep this note', categoryId: 'category-2', date: originalDate });
+    expect(contexts.undo.registerUndo).toHaveBeenCalledTimes(1);
+    expect(amount).toHaveValue('');
+    expect(note).toHaveValue('');
+  });
+
+  it('reconciles a lost response by the original ID and preserves a new entry on a delayed success', async () => {
+    contexts.profile = { monthlyBudget: 0, defaultExpenseCategoryId: 'category-1' };
+    vi.mocked(saveExpenseV3).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    vi.mocked(fetchExpensesByIds).mockResolvedValueOnce([]);
+    contexts.offline.queueDrafts.mockImplementationOnce(() => { throw new DOMException('Full', 'QuotaExceededError'); });
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    const note = screen.getByLabelText('dashboard.noteLabel');
+    const amount = screen.getByLabelText('dashboard.amountLabel');
+    const save = screen.getByRole('button', { name: 'dashboard.saveTransaction' });
+    await waitFor(() => expect(screen.getByLabelText('dashboard.categoryLabel')).toHaveValue('category-1'));
+    fireEvent.change(amount, { target: { value: '76k' } });
+    fireEvent.change(note, { target: { value: 'First expense' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(contexts.feedback.notify).toHaveBeenCalledWith('common.error', 'error'));
+
+    const first = vi.mocked(saveExpenseV3).mock.calls[0][0];
+    expect(fetchExpensesByIds).toHaveBeenCalledWith('user-1', [first.id]);
+    expect(note).toHaveValue('First expense');
+    let finishSave!: () => void;
+    vi.mocked(fetchExpensesByIds).mockResolvedValueOnce([]);
+    vi.mocked(saveExpenseV3).mockImplementationOnce(data => new Promise(resolve => {
+      finishSave = () => resolve({ ...expense, ...data, userId: 'user-1', updatedAt: expense.createdAt, deletedAt: null });
+    }));
+    fireEvent.click(save);
+    await waitFor(() => expect(saveExpenseV3).toHaveBeenCalledTimes(2));
+    expect(saveExpenseV3).toHaveBeenLastCalledWith(expect.objectContaining({ id: first.id }), null);
+    expect(screen.getByRole('button', { name: 'dashboard.addToBatch' })).toBeDisabled();
+    fireEvent.change(amount, { target: { value: '92k' } });
+    fireEvent.change(note, { target: { value: 'Next expense' } });
+    await act(async () => { finishSave(); });
+    expect(note).toHaveValue('Next expense');
+    expect(amount).not.toHaveValue('');
+    expect(contexts.undo.registerUndo).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks the original UUID before retrying an edited quick entry after a server error', async () => {
+    contexts.profile = { monthlyBudget: 0, defaultExpenseCategoryId: 'category-1' };
+    vi.mocked(saveExpenseV3).mockRejectedValueOnce({ status: 500, code: 'INTERNAL_ERROR', message: 'INTERNAL_ERROR' });
+    vi.mocked(fetchExpensesByIds).mockRejectedValueOnce(new Error('Unavailable'));
+    contexts.offline.queueDrafts.mockImplementationOnce(() => { throw new DOMException('Full', 'QuotaExceededError'); });
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    const amount = screen.getByLabelText('dashboard.amountLabel');
+    const save = screen.getByRole('button', { name: 'dashboard.saveTransaction' });
+    await waitFor(() => expect(screen.getByLabelText('dashboard.categoryLabel')).toHaveValue('category-1'));
+    fireEvent.change(amount, { target: { value: '92k' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(contexts.feedback.notify).toHaveBeenCalledWith('common.error', 'error'));
+
+    const first = vi.mocked(saveExpenseV3).mock.calls[0][0];
+    fireEvent.change(amount, { target: { value: '95k' } });
+    vi.mocked(fetchExpensesByIds).mockRejectedValueOnce(new Error('Still unavailable'));
+    fireEvent.click(save);
+    await waitFor(() => expect(contexts.feedback.notify).toHaveBeenCalledWith('dashboard.quickRetryOnline', 'error'));
+    expect(contexts.offline.queueDrafts).toHaveBeenCalledTimes(1);
+    expect(amount).toHaveValue('95k');
+
+    vi.mocked(fetchExpensesByIds).mockResolvedValueOnce([{ ...expense, ...first, userId: 'user-1', updatedAt: expense.createdAt, deletedAt: null }]);
+    fireEvent.click(save);
+    await waitFor(() => expect(contexts.feedback.notify).toHaveBeenCalledWith('dashboard.quickSaveConflict', 'error'));
+
+    expect(fetchExpensesByIds).toHaveBeenLastCalledWith('user-1', [first.id]);
+    expect(saveExpenseV3).toHaveBeenCalledTimes(1);
+    expect(amount).toHaveValue('95k');
+    expect(contexts.undo.registerUndo).not.toHaveBeenCalled();
   });
 
   it('changes category only after the user clicks a V2 suggestion chip', async () => {

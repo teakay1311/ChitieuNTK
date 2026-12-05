@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Settings } from './Settings';
 import Papa from 'papaparse';
-import { commitExpenseImport, deleteCategory, fetchCategoryUsage, fetchExpenses, permanentlyDeleteExpenses, updateDefaultExpenseCategory } from '../lib/supabase';
+import { commitExpenseImport, deleteCategory, fetchCategoryUsage, fetchExpenses, permanentlyDeleteExpenses, updateDefaultExpenseCategory } from '../lib/backend';
 
 const contextState = vi.hoisted(() => ({
   auth: { user: { id: 'user-1', email: 'user@example.com' as string | undefined }, logout: vi.fn() },
@@ -48,7 +48,7 @@ vi.mock('papaparse', () => ({
     unparse: vi.fn(),
   },
 }));
-vi.mock('../lib/supabase', () => ({
+vi.mock('../lib/backend', () => ({
   OperationType: { CREATE: 'create', UPDATE: 'update', DELETE: 'delete', GET: 'get' },
   commitExpenseImport: vi.fn(),
   previewExpenseImport: vi.fn().mockResolvedValue(null),
@@ -58,7 +58,7 @@ vi.mock('../lib/supabase', () => ({
   subscribeToCategories: (_userId: string, onData: (items: unknown[]) => void) => { onData(contextState.categories); return vi.fn(); },
   subscribeToDeletedExpenses: (_userId: string, onData: (items: unknown[]) => void) => { onData(contextState.deletedExpenses); return vi.fn(); },
   createCategory: vi.fn(), deleteExpense: vi.fn(), deleteCategory: vi.fn(), fetchExpenses: vi.fn(),
-  isCategoryInUseError: vi.fn(), logSupabaseError: vi.fn(), mergeCategory: vi.fn(), permanentlyDeleteExpense: vi.fn(),
+  isCategoryInUseError: vi.fn(), logBackendError: vi.fn(), mergeCategory: vi.fn(), permanentlyDeleteExpense: vi.fn(),
   permanentlyDeleteExpenses: vi.fn(), restoreExpense: vi.fn(), restoreStarterCategories: vi.fn(), runSystemChecks: vi.fn(),
   updateCategoryState: vi.fn(), updateDefaultExpenseCategory: vi.fn(), updateMonthlyBudget: vi.fn(),
   getCategorySuggestionStatusV3: vi.fn().mockResolvedValue({ enabled: false, status: 'disabled', modelVersion: 3 }),

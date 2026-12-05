@@ -5,7 +5,7 @@ on:
       - 'scripts/neon/**'
       - 'worker/**'
       - 'src/lib/cloudBackend.ts'
-      - 'supabase/migrations/**'
+      - 'db/**'
       - 'package-lock.json'
       - '.github/workflows/neon-verify.yml'
       - '.github/workflows/neon-backup.yml'

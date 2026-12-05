@@ -14,17 +14,6 @@ function httpsUrl(value, name) {
   return url;
 }
 
-function isPublicKey(key, projectUrl) {
-  if (/^sb_publishable_[\w-]+$/.test(key)) return true;
-  if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(key)) return false;
-  try {
-    const claims = JSON.parse(Buffer.from(key.split('.')[1], 'base64url'));
-    return claims.role === 'anon' && projectUrl.hostname === `${claims.ref}.supabase.co`;
-  } catch {
-    return false;
-  }
-}
-
 function writeDependencyNotices() {
   const directories = execFileSync(process.execPath, [process.env.npm_execpath, 'ls', '--all', '--omit=dev', '--parseable'], {
     encoding: 'utf8',
@@ -44,13 +33,7 @@ function writeDependencyNotices() {
 
 if (process.platform !== 'darwin') throw new Error('The desktop installer must be built on macOS.');
 const env = loadEnv('production', process.cwd());
-const cloudBuild = env.VITE_BACKEND === 'cloudflare';
 const webUrl = httpsUrl(env.VITE_APP_URL, 'VITE_APP_URL');
-const projectUrl = cloudBuild ? null : httpsUrl(env.VITE_SUPABASE_URL, 'VITE_SUPABASE_URL');
-if (projectUrl && !isPublicKey(env.VITE_SUPABASE_ANON_KEY, projectUrl)) {
-  throw new Error('VITE_SUPABASE_ANON_KEY must be a public anon or publishable key.');
-}
-
 await buildWeb();
 
 const html = readFileSync('dist/index.html', 'utf8');
@@ -58,14 +41,13 @@ const scriptHashes = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
   .map(([, source]) => source)
   .filter((source) => source.trim())
   .map((source) => `'sha256-${createHash('sha256').update(source).digest('base64')}'`);
-if (cloudBuild) writeFileSync('dist/desktop-api-origin.txt', webUrl.origin);
-const connectSources = projectUrl ? ' ' + projectUrl.origin + ' wss://' + projectUrl.host : '';
+writeFileSync('dist/desktop-api-origin.txt', webUrl.origin);
 writeFileSync('dist/desktop-csp.txt', [
   "default-src 'self'", "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'", "form-action 'self'",
   ["script-src 'self'", ...scriptHashes].join(' '),
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:", "font-src 'self' data: https:",
-  `connect-src 'self'${connectSources}`, "worker-src 'self' blob:",
+  "connect-src 'self'", "worker-src 'self' blob:",
 ].join('; '));
 writeDependencyNotices();
 

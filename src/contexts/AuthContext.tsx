@@ -3,11 +3,10 @@ import {
   type AppUser,
   PASSWORD_RECOVERY_STORAGE_KEY,
   bootstrapUserData,
-  signOut as supabaseSignOut,
+  signOut as cloudSignOut,
   backendAuth,
-} from '../lib/supabase';
+} from '../lib/backend';
 import { clearUserTabStates } from '../lib/tabState';
-import { usesCloudBackend } from '../lib/cloudBackend';
 
 export type AuthState = 'checking_session' | 'bootstrapping' | 'ready' | 'initialization_error' | 'session_error';
 
@@ -106,7 +105,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } else if (event === 'SIGNED_OUT') {
         sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
       }
-      if (usesCloudBackend && event === 'SIGNED_OUT') {
+      if (event === 'SIGNED_OUT') {
         void loadUser(null);
       } else {
         setTimeout(() => loadUser(session?.user ?? null), 0);
@@ -137,7 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     const userId = userRef.current?.id;
-    await supabaseSignOut();
+    await cloudSignOut();
     if (userId) clearUserTabStates(userId);
   }, []);
 

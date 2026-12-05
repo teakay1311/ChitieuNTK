@@ -1,5 +1,5 @@
 import { parseSmartAmount } from './amountParser';
-import { isCategorySelectable, type CategoryRecord } from './supabase';
+import { isCategorySelectable, type CategoryRecord } from './backend';
 
 export function resolveQueuedExpenseCategoryId(categories: CategoryRecord[], categoryId: string) {
   const category = categories.find(item => item.id === categoryId);

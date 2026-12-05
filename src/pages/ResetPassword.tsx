@@ -1,14 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { cloudAuth, usesCloudBackend } from '../lib/cloudBackend';
+import { cloudAuth } from '../lib/cloudBackend';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { useLanguage } from '../contexts/LanguageContext';
-import { PASSWORD_RECOVERY_STORAGE_KEY, backendAuth, updatePassword } from '../lib/supabase';
-
-function getHashParams(hash: string) {
-  return new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
-}
+import { PASSWORD_RECOVERY_STORAGE_KEY, updatePassword } from '../lib/backend';
 
 export function ResetPassword() {
   const { t } = useLanguage();
@@ -17,8 +13,7 @@ export function ResetPassword() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
-  const [checkingSession, setCheckingSession] = useState(true);
-  const [canReset, setCanReset] = useState(false);
+  const canReset = Boolean(new URLSearchParams(location.search).get('token'));
   const [loading, setLoading] = useState(false);
   const [resetSession, setResetSession] = useState<'signed_in' | 'unknown' | null>(null);
 
@@ -33,59 +28,6 @@ export function ResetPassword() {
       setResetSession('unknown');
     }
   };
-
-  const hashParams = useMemo(() => getHashParams(location.hash), [location.hash]);
-
-  useEffect(() => {
-    let mounted = true;
-
-    const checkRecoverySession = async () => {
-      if (usesCloudBackend) {
-        const token = new URLSearchParams(location.search).get('token');
-        setCanReset(Boolean(token));
-        if (!token) setError(t('resetPassword.sessionMissing'));
-        setCheckingSession(false);
-        return;
-      }
-      const errorCode = hashParams.get('error_code') || hashParams.get('error');
-      if (errorCode) {
-        sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
-        if (!mounted) return;
-        setError(errorCode === 'otp_expired' ? t('auth.linkExpired') : t('auth.authLinkInvalid'));
-        setCanReset(false);
-        setCheckingSession(false);
-        return;
-      }
-
-      const isRecoveryLink = hashParams.get('type') === 'recovery';
-      if (isRecoveryLink) {
-        sessionStorage.setItem(PASSWORD_RECOVERY_STORAGE_KEY, 'true');
-      }
-      const hasRecoverySession = isRecoveryLink || sessionStorage.getItem(PASSWORD_RECOVERY_STORAGE_KEY) === 'true';
-      const { data } = await backendAuth.getSession();
-      if (!mounted) return;
-
-      if (hasRecoverySession && data.session) {
-        setCanReset(true);
-      } else {
-        setError(t('resetPassword.sessionMissing'));
-      }
-      setCheckingSession(false);
-    };
-
-    void checkRecoverySession().catch((cause) => {
-      sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
-      if (!mounted) return;
-      console.error('Failed to check password recovery session:', cause);
-      setCanReset(false);
-      setError(t('resetPassword.sessionMissing'));
-      setCheckingSession(false);
-    });
-
-    return () => {
-      mounted = false;
-    };
-  }, [hashParams, location.search, t]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,15 +47,10 @@ export function ResetPassword() {
     try {
       await updatePassword(password);
       sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
-      if (usesCloudBackend) {
-        setPassword('');
-        setConfirmPassword('');
-        setResetSession('unknown');
-        await finishCloudReset();
-      } else {
-        await backendAuth.signOut();
-        navigate('/login?passwordReset=1', { replace: true });
-      }
+      setPassword('');
+      setConfirmPassword('');
+      setResetSession('unknown');
+      await finishCloudReset();
     } catch (err: any) {
       const message = String(err?.message || '').toLowerCase();
       if (message.includes('session') || message.includes('jwt')) {
@@ -139,21 +76,16 @@ export function ResetPassword() {
             }}>{t('resetPassword.retrySessionCheck')}</button>
           )}
         </div>
-      ) : checkingSession ? (
-        <div className="flex flex-col items-center justify-center gap-4 py-8 text-center">
-          <div className="w-8 h-8 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
-          <p className="text-sm font-bold text-gray-500 dark:text-gray-400">{t('resetPassword.checking')}</p>
-        </div>
       ) : (
         <form className="space-y-5" onSubmit={handleSubmit}>
-          {error && (
+          {(error || !canReset) && (
             <motion.div
               role="alert"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               className="bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-400 p-4 rounded-2xl text-sm text-center font-bold border border-rose-100 dark:border-rose-900/30"
             >
-              {error}
+              {error || t('resetPassword.sessionMissing')}
             </motion.div>
           )}
 

@@ -25,7 +25,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { usePrivacy } from '../../contexts/PrivacyContext';
 import { useUndo } from '../../contexts/UndoContext';
 import { useOfflineSync } from '../../contexts/OfflineSyncContext';
-import { searchExpenses, subscribeToCategories, subscribeToExpenses, type CategoryRecord, type ExpenseRecord } from '../../lib/supabase';
+import { searchExpenses, subscribeToCategories, subscribeToExpenses, type CategoryRecord, type ExpenseRecord } from '../../lib/backend';
 import { normalizeSearchText, searchOfflineDrafts, type GlobalSearchItem } from '../../lib/globalSearch';
 import { mergeExpensesWithPendingDrafts } from '../../lib/analytics';
 import {

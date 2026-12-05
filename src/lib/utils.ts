@@ -1,6 +1,10 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { parseSmartAmount } from './amountParser';
+import type { ExpenseInput } from './backend';
+
+export const expenseSaveKey = (userId: string, expense: ExpenseInput) =>
+  JSON.stringify([userId, expense.amount, expense.note, expense.categoryId, expense.date]);
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

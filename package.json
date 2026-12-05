@@ -1,21 +1,22 @@
 {
   "name": "chitieu-ntk",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Ứng dụng quản lý chi tiêu cá nhân",
   "author": "teakay1311",
   "license": "Apache-2.0",
   "main": "macos/main.cjs",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
+    "dev": "vite --port=3000 --host=127.0.0.1 --strictPort",
+    "dev:worker": "wrangler dev --ip 127.0.0.1 --port 8787",
     "build": "vite build",
     "build:mac": "node macos/build.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "test:db": "npm exec --yes supabase -- test db",
+    "test:db": "node --import tsx scripts/neon/test-db.ts",
     "test:watch": "vitest"
   },
   "dependencies": {

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { checkDeploymentSchema } from './schema-preflight.mjs';
 
 const target = process.argv[2];
 if (!['staging', 'production'].includes(target)) throw new Error('Specify staging or production.');
@@ -15,6 +16,16 @@ const hyperdrive = ids.map(([binding, key]) => {
 });
 if (new Set(hyperdrive.map(item => item.id)).size !== hyperdrive.length) throw new Error('Use separate database roles.');
 const maintenance = process.env.NTK_MAINTENANCE_MODE === 'off' ? 'off' : 'on';
+const dryRun = process.argv.includes('--dry-run');
+if (!dryRun) {
+  try {
+    await checkDeploymentSchema(hyperdrive.find(item => item.binding === 'APP_DB').id);
+    console.log(`[${target}] APP_DB target and schema verified.`);
+  } catch (error) {
+    console.error(`[${target}] APP_DB schema verification failed. ${error.message}`);
+    process.exit(1);
+  }
+}
 
 const configuration = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
 delete configuration.$schema;
@@ -30,9 +41,12 @@ mkdirSync('.wrangler', { recursive: true });
 const config = '.wrangler/ntk-' + target + '.json';
 writeFileSync(config, JSON.stringify(configuration, null, 2));
 
+const deployEnv = { ...process.env };
+delete deployEnv.NTK_NEON_API_KEY;
+delete deployEnv.NTK_SCHEMA_CHECK_DATABASE_URL;
 execFileSync('npm', ['run', 'build'], {
-  stdio: 'inherit', env: { ...process.env, VITE_BACKEND: 'cloudflare', VITE_APP_URL: origin.origin },
+  stdio: 'inherit', env: { ...deployEnv, VITE_APP_URL: origin.origin },
 });
 execFileSync(path.resolve('node_modules/.bin/wrangler'), [
-  'deploy', '--minify', '--config', config, ...(process.argv.includes('--dry-run') ? ['--dry-run'] : []),
-], { stdio: 'inherit' });
+  'deploy', '--minify', '--config', config, ...(dryRun ? ['--dry-run'] : []),
+], { stdio: 'inherit', env: deployEnv });

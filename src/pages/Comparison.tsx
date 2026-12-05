@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { fetchExpenseComparisonSummary, type CategoryRecord, logSupabaseError, OperationType, subscribeToCategories, subscribeToExpenseChanges } from '../lib/supabase';
+import { fetchExpenseComparisonSummary, type CategoryRecord, logBackendError, OperationType, subscribeToCategories, subscribeToExpenseChanges } from '../lib/backend';
 import { cn, getSingleLineCurrencyTextClass, parseAmount } from '../lib/utils';
 import { getIcon } from '../lib/icons';
 import { endOfMonth, endOfYear, format, isValid, parseISO, startOfMonth, startOfYear, subMonths } from 'date-fns';
@@ -14,14 +14,15 @@ import { useTheme } from '../contexts/ThemeContext';
 import {
   calculateDeltaPercent,
   getComparisonRange,
+  getInclusiveDays,
   isValidDateRange,
   type ComparisonMode,
 } from '../lib/analytics';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useOfflineSync } from '../contexts/OfflineSyncContext';
 import { readTabState, writeTabState } from '../lib/tabState';
-import { addDraftsToReport, filterReportDrafts, getReportDrafts } from '../lib/reportDrafts';
-import { usePendingReportIds, useReportInputs, useReportReady } from '../hooks/useReportInputs';
+import { addDraftsToReport, filterReportDrafts, getReportDrafts, reportContainsUnreconciledDiscards } from '../lib/reportDrafts';
+import { usePendingReportIds, useReportDiscards, useReportDismissals, useReportInputs, useReportReady } from '../hooks/useReportInputs';
 
 type FilterType = 'month' | 'last_month' | 'year' | 'custom';
 
@@ -71,6 +72,8 @@ export function Comparison() {
     key: string;
     data: Awaited<ReturnType<typeof fetchExpenseComparisonSummary>>;
     drafts: typeof drafts;
+    acknowledgedDiscards: string[];
+    requestedIds: string[];
   }>();
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
@@ -89,16 +92,19 @@ export function Comparison() {
   const [loadErrorKey, setLoadErrorKey] = useState<string | null>(null);
   const { applied, waiting, valid: amountRangeIsValid } = useReportInputs(searchTerm, minAmount, maxAmount);
   const pendingIds = usePendingReportIds(drafts, user?.id);
+  const discards = useReportDiscards(user?.id);
+  const dismissals = useReportDismissals(user?.id);
   const dateRangeIsValid = useMemo(() => isValidDateRange({ startDate, endDate }), [endDate, startDate]);
   const comparisonRange = useMemo(() => getComparisonRange({ startDate, endDate }, comparisonMode), [comparisonMode, endDate, startDate]);
   const baseFilter = useMemo(() => ({
-    ...applied, pendingIds,
+    ...applied, pendingIds: [...new Set([...pendingIds, ...discards.pending])],
     categoryId: categoryFilter === 'all' ? undefined : categoryFilter,
-  }), [applied, pendingIds, categoryFilter]);
+  }), [applied, pendingIds, discards.pending, categoryFilter]);
   const currentFilter = useMemo(() => ({ ...baseFilter, startDate, endDate }), [baseFilter, endDate, startDate]);
   const comparisonFilter = useMemo(() => comparisonRange ? { ...baseFilter, ...comparisonRange } : null, [baseFilter, comparisonRange]);
   const queryKey = JSON.stringify([user?.id, startDate, endDate, comparisonMode, applied, categoryFilter]);
   const currentSnapshot = snapshot?.key === queryKey ? snapshot : undefined;
+  useEffect(() => { setSnapshot(undefined); }, [user?.id]);
   const expensesLoadError = loadErrorKey === queryKey;
   const expensesLoading = Boolean(user && comparisonFilter) && dateRangeIsValid && amountRangeIsValid && !currentSnapshot && !expensesLoadError;
   useReportReady(!expensesLoading || !dateRangeIsValid || !amountRangeIsValid);
@@ -130,7 +136,7 @@ export function Comparison() {
     if (!user) return;
     const unsubscribe = subscribeToCategories(user.id, (items) => {
       setCategoryData({ userId: user.id, items });
-    }, (error) => logSupabaseError(error, OperationType.GET, `users/${user.id}/categories`));
+    }, (error) => logBackendError(error, OperationType.GET, `users/${user.id}/categories`));
     return () => unsubscribe();
   }, [user]);
 
@@ -138,17 +144,18 @@ export function Comparison() {
     if (!user || !dateRangeIsValid || !amountRangeIsValid || !comparisonFilter || waiting) return;
     let active = true;
     const requestedDrafts = draftsRef.current.filter(draft => draft.userId === user.id && pendingIds.includes(draft.id));
+    const acknowledgedDiscards = discards.ids.filter(id => !discards.pending.includes(id));
     void fetchExpenseComparisonSummary(currentFilter, comparisonFilter).then(data => {
       if (!active) return;
-      setSnapshot({ key: queryKey, data, drafts: requestedDrafts });
+      setSnapshot({ key: queryKey, data, drafts: requestedDrafts, acknowledgedDiscards, requestedIds: currentFilter.pendingIds });
       setLoadErrorKey(null);
     }).catch(error => {
       if (!active) return;
       setLoadErrorKey(queryKey);
-      logSupabaseError(error, OperationType.GET, `users/${user.id}/expense-comparison`);
+      logBackendError(error, OperationType.GET, `users/${user.id}/expense-comparison`);
     });
     return () => { active = false; };
-  }, [amountRangeIsValid, comparisonFilter, currentFilter, dateRangeIsValid, pendingIds, queryKey, refreshVersion, user, waiting]);
+  }, [amountRangeIsValid, comparisonFilter, currentFilter, dateRangeIsValid, discards, pendingIds, queryKey, refreshVersion, user, waiting]);
 
   useEffect(() => {
     if (!user) return;
@@ -165,11 +172,15 @@ export function Comparison() {
 
   const currentSummary = currentSnapshot?.data.current;
   const comparisonSummary = currentSnapshot?.data.comparison;
-  const displayedDrafts = getReportDrafts(currentSnapshot?.drafts, drafts, knownOffline || expensesLoadError);
+  const displayedDrafts = getReportDrafts(currentSnapshot?.drafts, drafts, knownOffline || expensesLoadError, dismissals);
   const savedIds = [...(currentSummary?.savedPendingIds ?? []), ...(comparisonSummary?.savedPendingIds ?? [])];
-  const currentDrafts = filterReportDrafts(displayedDrafts, user?.id, currentFilter, categories, savedIds);
+  const staleAfterDiscard = Boolean(currentSnapshot && reportContainsUnreconciledDiscards(
+    [currentSummary, comparisonSummary], discards.markers, currentSnapshot.acknowledgedDiscards, currentSnapshot.requestedIds,
+  ));
+  const excludedIds = [...discards.ids, ...savedIds];
+  const currentDrafts = filterReportDrafts(displayedDrafts, user?.id, currentFilter, categories, excludedIds);
   const comparisonDrafts = comparisonFilter
-    ? filterReportDrafts(displayedDrafts, user?.id, comparisonFilter, categories, savedIds)
+    ? filterReportDrafts(displayedDrafts, user?.id, comparisonFilter, categories, excludedIds)
     : [];
   const pendingExpenseCount = new Set([...currentDrafts, ...comparisonDrafts].map(draft => draft.id)).size;
   const currentSummaryWithDrafts = addDraftsToReport(currentSummary, currentDrafts, 'day');
@@ -195,8 +206,10 @@ export function Comparison() {
   const comparisonTotalExpense = comparisonSummaryWithDrafts?.totalAmount || 0;
   const largestTransactionAmount = currentSummaryWithDrafts?.largestAmount || 0;
   const comparisonLargestTransactionAmount = comparisonSummaryWithDrafts?.largestAmount || 0;
-  const currentDailyAverage = currentSummaryWithDrafts && currentSummaryWithDrafts.inclusivePeriodDays > 0 ? totalExpense / currentSummaryWithDrafts.inclusivePeriodDays : 0;
-  const comparisonDailyAverage = comparisonSummaryWithDrafts && comparisonSummaryWithDrafts.inclusivePeriodDays > 0 ? comparisonTotalExpense / comparisonSummaryWithDrafts.inclusivePeriodDays : 0;
+  const currentDays = currentSummary?.inclusivePeriodDays || getInclusiveDays(currentFilter);
+  const comparisonDays = comparisonSummary?.inclusivePeriodDays || (comparisonFilter ? getInclusiveDays(comparisonFilter) : 0);
+  const currentDailyAverage = currentDays > 0 ? totalExpense / currentDays : 0;
+  const comparisonDailyAverage = comparisonDays > 0 ? comparisonTotalExpense / comparisonDays : 0;
   const comparisonDelta = totalExpense - comparisonTotalExpense;
   const comparisonDeltaPercent = calculateDeltaPercent(totalExpense, comparisonTotalExpense);
   const comparisonChartData = useMemo(
@@ -506,7 +519,9 @@ export function Comparison() {
         <div id={!amountRangeIsValid ? 'report-amount-range-error' : undefined} role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300">
           {t(dateRangeIsValid ? 'reports.invalidAmountRange' : 'reports.invalidDateRange')}
         </div>
-      ) : expensesLoading ? (
+      ) : staleAfterDiscard && expensesLoadError ? (
+        <p role="alert" className="rounded-2xl border border-amber-200 p-4">{t('reports.discardedRefreshError')}</p>
+      ) : expensesLoading || staleAfterDiscard ? (
         <div role="status" className="rounded-2xl border border-[#E6E2DC] bg-white px-4 py-8 text-center text-sm font-bold text-[#6F6B64] dark:border-[#34312D] dark:bg-[#1C1B19] dark:text-[#B8B2A9]">
           {t('common.loading')}
         </div>

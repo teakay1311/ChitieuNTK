@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,12 +9,11 @@ import { Register } from './Register';
 
 const authMocks = vi.hoisted(() => ({
   signInWithEmail: vi.fn(),
-  signInDemo: vi.fn(),
   signUpWithEmail: vi.fn(),
   sendPasswordReset: vi.fn(),
 }));
 
-vi.mock('../lib/supabase', () => authMocks);
+vi.mock('../lib/backend', () => authMocks);
 
 const renderAuthPage = (page: ReactNode) => render(
   <MemoryRouter>
@@ -46,16 +45,9 @@ describe('auth form accessibility', () => {
     expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'email');
   });
 
-  it('starts an isolated anonymous demo instead of creating an email account', async () => {
-    authMocks.signInDemo.mockRejectedValueOnce({ code: 'anonymous_provider_disabled', message: 'Anonymous sign-ins are disabled' });
+  it('only shows email sign-in in the Cloudflare build', () => {
     renderAuthPage(<Login />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Dùng thử tài khoản Demo' }));
-
-    await waitFor(() => expect(authMocks.signInDemo).toHaveBeenCalledTimes(1));
-    expect(authMocks.signInWithEmail).not.toHaveBeenCalled();
-    expect(authMocks.signUpWithEmail).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('Chế độ demo chưa được bật trong Supabase.');
+    expect(screen.queryByRole('button', { name: 'Dùng thử tài khoản Demo' })).not.toBeInTheDocument();
   });
 
   it('does not reveal an existing email through the obfuscated signup response', async () => {
