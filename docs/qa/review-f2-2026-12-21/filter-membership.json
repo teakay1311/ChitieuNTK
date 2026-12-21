@@ -1,0 +1,107 @@
+[
+  {
+    "label": "amount",
+    "filter": {
+      "startDate": "2026-12-21",
+      "endDate": "2026-12-21",
+      "pendingIds": [
+        "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b",
+        "6a938fc9-e1ac-48d5-b919-907533b37df3",
+        "1815dc30-04e6-4ad7-baf5-233c6d39f982"
+      ],
+      "minAmount": 41000,
+      "maxAmount": 41000
+    },
+    "expectedIds": [
+      "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b"
+    ],
+    "pageIds": [
+      "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b"
+    ],
+    "total": 41000,
+    "count": 1,
+    "includedPendingIds": [
+      "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b"
+    ],
+    "savedPendingIds": [
+      "1815dc30-04e6-4ad7-baf5-233c6d39f982",
+      "6a938fc9-e1ac-48d5-b919-907533b37df3",
+      "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b"
+    ]
+  },
+  {
+    "label": "search",
+    "filter": {
+      "startDate": "2026-12-21",
+      "endDate": "2026-12-21",
+      "pendingIds": [
+        "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b",
+        "6a938fc9-e1ac-48d5-b919-907533b37df3",
+        "1815dc30-04e6-4ad7-baf5-233c6d39f982"
+      ],
+      "search": "coffee"
+    },
+    "expectedIds": [
+      "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b"
+    ],
+    "pageIds": [
+      "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b"
+    ],
+    "total": 41000,
+    "count": 1,
+    "includedPendingIds": [
+      "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b"
+    ],
+    "savedPendingIds": [
+      "1815dc30-04e6-4ad7-baf5-233c6d39f982",
+      "6a938fc9-e1ac-48d5-b919-907533b37df3",
+      "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b"
+    ]
+  },
+  {
+    "label": "empty-search",
+    "filter": {
+      "startDate": "2026-12-21",
+      "endDate": "2026-12-21",
+      "pendingIds": [
+        "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b",
+        "6a938fc9-e1ac-48d5-b919-907533b37df3",
+        "1815dc30-04e6-4ad7-baf5-233c6d39f982"
+      ],
+      "search": "F2-no-matching-note"
+    },
+    "expectedIds": [],
+    "pageIds": [],
+    "total": 0,
+    "count": 0,
+    "includedPendingIds": [],
+    "savedPendingIds": [
+      "1815dc30-04e6-4ad7-baf5-233c6d39f982",
+      "6a938fc9-e1ac-48d5-b919-907533b37df3",
+      "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b"
+    ]
+  },
+  {
+    "label": "empty-category",
+    "filter": {
+      "startDate": "2026-12-21",
+      "endDate": "2026-12-21",
+      "pendingIds": [
+        "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b",
+        "6a938fc9-e1ac-48d5-b919-907533b37df3",
+        "1815dc30-04e6-4ad7-baf5-233c6d39f982"
+      ],
+      "categoryId": "f89bfe63-1618-42a6-88f2-57943e4dc805"
+    },
+    "expectedIds": [],
+    "pageIds": [],
+    "total": 0,
+    "count": 0,
+    "includedPendingIds": [],
+    "savedPendingIds": [
+      "1815dc30-04e6-4ad7-baf5-233c6d39f982",
+      "6a938fc9-e1ac-48d5-b919-907533b37df3",
+      "9d9bb1ab-f9a3-4b99-98cd-6ca79249b57b"
+    ]
+  }
+]

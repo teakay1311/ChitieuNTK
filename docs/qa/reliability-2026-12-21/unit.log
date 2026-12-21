@@ -1,0 +1,12 @@
+
+> chitieu-ntk@0.2.0 test
+> vitest run
+
+
+ RUN  v4.1.12 /private/tmp/chitieu-19-fixes-sx51uzlz/source
+
+
+ Test Files  30 passed (30)
+      Tests  161 passed (161)
+   Start at  11:12:44
+   Duration  7.61s (transform 2.28s, setup 2.00s, import 17.40s, tests 8.54s, environment 16.11s)

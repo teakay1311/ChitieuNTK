@@ -1,0 +1,6 @@
+{"sync":"sync_offline_expense_draft","victim":"sync","statuses":[200,200],"created":2,"realDeadlocks":1}
+{"sync":"sync_offline_expense_draft","victim":"batch","statuses":[200,200],"created":1,"realDeadlocks":1}
+{"sync":"sync_offline_expense_draft_v2","victim":"sync","statuses":[200,200],"created":2,"realDeadlocks":1}
+{"sync":"sync_offline_expense_draft_v2","victim":"batch","statuses":[200,200],"created":1,"realDeadlocks":1}
+{"sync":"sync_offline_expense_draft_v3","victim":"sync","statuses":[200,200],"created":2,"realDeadlocks":1}
+{"sync":"sync_offline_expense_draft_v3","victim":"batch","statuses":[200,200],"created":1,"realDeadlocks":1}

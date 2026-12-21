@@ -1,0 +1,19 @@
+import assert from 'node:assert/strict';import {request} from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import {readFile,writeFile} from 'node:fs/promises';import {randomUUID} from 'node:crypto';import {Client} from 'pg';
+const f=JSON.parse(await readFile(new URL('fixture.json',import.meta.url),'utf8'));const api=await request.newContext({baseURL:f.url,extraHTTPHeaders:{Origin:f.url}});const blocker=new Client({connectionString:f.database});await blocker.connect();const evidence={};
+try{
+ assert.equal((await api.post('/api/auth/sign-in/email',{data:{email:'qa-0@example.test',password:f.password}})).status(),200);
+ for(const rpc of ['bootstrap_user_data','initialize_category_suggestions_v3'])assert.equal((await api.post('/api/v1/rpc/'+rpc,{data:{}})).status(),200);
+ const cat=(await(await api.get('/api/v1/categories')).json()).find(x=>!x.hidden_at&&!x.archived_at);const date=new Date().toISOString().slice(0,10),id=randomUUID();
+ const bad={p_expense_id:id,p_amount:null,p_category_id:cat.id,p_date:date,p_timestamp:1,p_note:'invalid amount lock probe',p_suggestion_proposal_id:null};
+ await blocker.query('begin');await blocker.query("select pg_advisory_xact_lock(hashtextextended($1::uuid::text||':'||$2::uuid::text,0))",[f.users[0],id]);
+ const send=async receipt=>{const started=Date.now(),r=await api.post('/api/v1/rpc/save_expense_v3',{data:bad,headers:receipt?{Prefer:'ntk-save-receipt=v1'}:{}});return{status:r.status(),body:await r.json(),elapsedMs:Date.now()-started,receipt:r.headers()['x-chitieu-save-receipt']||null};};
+ const legacy=await send(false);const optIn=await send(true);await blocker.query('rollback');const released=await send(true);
+ assert.equal(legacy.status,400);assert.equal(legacy.body.message,'EXPENSE_INVALID');assert.equal(optIn.status,400);assert.equal(optIn.body.message,'EXPENSE_INVALID');assert.equal(released.status,400);
+ evidence.invalidBeforeLock={samePayload:true,advisoryLockHeld:true,legacy,optIn,afterRelease:released};
+ const items=[0,1].map(i=>({id:randomUUID(),amount:31000+i,categoryId:cat.id,date,timestamp:1,note:'406 receipt probe '+i}));
+ const r=await api.post('/api/v1/rpc/save_expenses_v3',{data:{p_expenses:items},headers:{Prefer:'ntk-save-receipt=v1',Accept:'application/vnd.pgrst.object+json'}});const header=r.headers()['x-chitieu-save-receipt'];const rows=await(await api.get('/api/v1/expenses?id=in.('+items.map(x=>x.id).join(',')+')')).json();
+ assert.equal(r.status(),406);assert.equal(rows.length,0);assert.ok(header);assert.equal(JSON.parse(header).createdIds.length,2);
+ evidence.rolledBackReceipt={status:r.status(),body:await r.json(),receipt:JSON.parse(header),committedRows:rows.length};
+ await writeFile(new URL('prototype-errors.json',import.meta.url),JSON.stringify(evidence,null,2));console.log('PROTOTYPE_VALIDATION',JSON.stringify(evidence));
+}finally{await blocker.query('rollback');await blocker.end();await api.dispose();}

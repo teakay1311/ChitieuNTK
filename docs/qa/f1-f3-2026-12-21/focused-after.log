@@ -1,0 +1,13 @@
+
+> chitieu-ntk@0.2.0 test
+> vitest run src/pages/Dashboard.test.tsx worker/index.test.ts
+
+
+ RUN  v4.1.12 /Users/teakay/Downloads/ỨNG DỤNG + EXTENSIONS/ChitieuNTK
+
+
+ Test Files  2 passed (2)
+      Tests  46 passed (46)
+   Start at  12:42:27
+   Duration  6.34s (transform 257ms, setup 78ms, import 1.85s, tests 4.03s, environment 373ms)
+

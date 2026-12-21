@@ -1,0 +1,2462 @@
+[
+  {
+    "path": ".github/workflows/ci.yml",
+    "status": "modified",
+    "insertions": 16,
+    "deletions": 8,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": ".github/workflows/cloudflare-deploy.yml",
+    "status": "modified",
+    "insertions": 4,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": ".github/workflows/neon-verify.yml",
+    "status": "modified",
+    "insertions": 1,
+    "deletions": 1,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": ".gitignore",
+    "status": "modified",
+    "insertions": 0,
+    "deletions": 2,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "macos/build.mjs",
+    "status": "modified",
+    "insertions": 2,
+    "deletions": 20,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "macos/cloud.cjs",
+    "status": "modified",
+    "insertions": 1,
+    "deletions": 1,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "package.json",
+    "status": "modified",
+    "insertions": 3,
+    "deletions": 2,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "public/cutover.html",
+    "status": "modified",
+    "insertions": 1,
+    "deletions": 1,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "scripts/neon/deploy.mjs",
+    "status": "modified",
+    "insertions": 17,
+    "deletions": 3,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "scripts/neon/rehearse.ts",
+    "status": "modified",
+    "insertions": 1,
+    "deletions": 1,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "scripts/neon/schema.ts",
+    "status": "modified",
+    "insertions": 1,
+    "deletions": 1,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/App.tsx",
+    "status": "modified",
+    "insertions": 5,
+    "deletions": 3,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/components/layout/AppLayout.tsx",
+    "status": "modified",
+    "insertions": 4,
+    "deletions": 2,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/contexts/AuthContext.tsx",
+    "status": "modified",
+    "insertions": 4,
+    "deletions": 5,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/contexts/FeedbackContext.tsx",
+    "status": "modified",
+    "insertions": 1,
+    "deletions": 1,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/contexts/LanguageContext.tsx",
+    "status": "modified",
+    "insertions": 18,
+    "deletions": 10,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/contexts/OfflineSyncContext.tsx",
+    "status": "modified",
+    "insertions": 7,
+    "deletions": 4,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/contexts/UndoContext.tsx",
+    "status": "modified",
+    "insertions": 27,
+    "deletions": 7,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/hooks/useReportInputs.ts",
+    "status": "modified",
+    "insertions": 54,
+    "deletions": 1,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/lib/batchQueue.ts",
+    "status": "modified",
+    "insertions": 1,
+    "deletions": 1,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/lib/categoryMemory.ts",
+    "status": "modified",
+    "insertions": 1,
+    "deletions": 1,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/lib/categorySuggestionCache.ts",
+    "status": "modified",
+    "insertions": 19,
+    "deletions": 9,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/lib/cloudBackend.ts",
+    "status": "modified",
+    "insertions": 44,
+    "deletions": 9,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/lib/globalSearch.ts",
+    "status": "modified",
+    "insertions": 1,
+    "deletions": 1,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/lib/offlineQueue.ts",
+    "status": "modified",
+    "insertions": 227,
+    "deletions": 47,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/lib/reportDrafts.ts",
+    "status": "modified",
+    "insertions": 28,
+    "deletions": 8,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/lib/utils.ts",
+    "status": "modified",
+    "insertions": 4,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/pages/AuthCallback.tsx",
+    "status": "modified",
+    "insertions": 1,
+    "deletions": 1,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/pages/Comparison.tsx",
+    "status": "modified",
+    "insertions": 33,
+    "deletions": 16,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/pages/Dashboard.tsx",
+    "status": "modified",
+    "insertions": 300,
+    "deletions": 110,
+    "disposition": "reviewed",
+    "reason": "Full workspace diff and relevant callers/contracts reviewed; latest patch identified against implementation baseline."
+  },
+  {
+    "path": "src/pages/ForgotPassword.tsx",
+    "status": "modified",
+    "insertions": 1,
+    "deletions": 1,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/pages/Login.tsx",
+    "status": "modified",
+    "insertions": 2,
+    "deletions": 32,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/pages/RecoverDrafts.tsx",
+    "status": "modified",
+    "insertions": 13,
+    "deletions": 30,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/pages/Register.tsx",
+    "status": "modified",
+    "insertions": 2,
+    "deletions": 2,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/pages/Reports.tsx",
+    "status": "modified",
+    "insertions": 34,
+    "deletions": 20,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/pages/ResetPassword.tsx",
+    "status": "modified",
+    "insertions": 10,
+    "deletions": 78,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/pages/Settings.tsx",
+    "status": "modified",
+    "insertions": 25,
+    "deletions": 25,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "vite.config.ts",
+    "status": "modified",
+    "insertions": 21,
+    "deletions": 2,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "worker/data.ts",
+    "status": "modified",
+    "insertions": 34,
+    "deletions": 3,
+    "disposition": "reviewed",
+    "reason": "Full workspace diff and relevant callers/contracts reviewed; latest patch identified against implementation baseline."
+  },
+  {
+    "path": "worker/index.ts",
+    "status": "modified",
+    "insertions": 4,
+    "deletions": 3,
+    "disposition": "reviewed",
+    "reason": "Full workspace diff and relevant callers/contracts reviewed; latest patch identified against implementation baseline."
+  },
+  {
+    "path": "db/maintenance/repair_suggestion_stats.sql",
+    "status": "added",
+    "insertions": 156,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/migrations/20260820000000_initial_schema_suggestion_v3.sql",
+    "status": "added",
+    "insertions": 1989,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/migrations/20260822000000_default_expense_category_preference.sql",
+    "status": "added",
+    "insertions": 99,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/migrations/20260822000001_revoke_internal_suggestion_function_access.sql",
+    "status": "added",
+    "insertions": 20,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/migrations/20261205000000_reconcile_expense_reports_and_suggestions.sql",
+    "status": "added",
+    "insertions": 240,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/migrations/20261205010000_preserve_offline_draft_conflicts.sql",
+    "status": "added",
+    "insertions": 128,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/migrations/20261205020000_report_pending_filter_membership.sql",
+    "status": "added",
+    "insertions": 41,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/migrations/20261221000000_report_contract_validation.sql",
+    "status": "added",
+    "insertions": 73,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/migrations/20261221010000_read_only_suggestion_status.sql",
+    "status": "added",
+    "insertions": 18,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/migrations/20261221020000_suggestion_and_save_integrity.sql",
+    "status": "added",
+    "insertions": 573,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/tests/category_suggestions_v2_v3.test.sql",
+    "status": "added",
+    "insertions": 156,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/tests/default_expense_category_preference.test.sql",
+    "status": "added",
+    "insertions": 107,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/tests/offline_draft_conflict.test.sql",
+    "status": "added",
+    "insertions": 51,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/tests/reliability_20261221.test.sql",
+    "status": "added",
+    "insertions": 98,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/tests/report_pending_reconciliation.test.sql",
+    "status": "added",
+    "insertions": 71,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "db/tests/security_definer_function_access.test.sql",
+    "status": "added",
+    "insertions": 38,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/api-related-flows.json",
+    "status": "added",
+    "insertions": 67,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/application-manifest.json",
+    "status": "added",
+    "insertions": 13,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/baseline-manifest.json",
+    "status": "added",
+    "insertions": 13,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/changed-paths.json",
+    "status": "added",
+    "insertions": 6,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/clear-entry-fixed.json",
+    "status": "added",
+    "insertions": 14,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/concurrency-baseline.json",
+    "status": "added",
+    "insertions": 435,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/concurrency-candidate.json",
+    "status": "added",
+    "insertions": 1035,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/evidence-manifest.json",
+    "status": "added",
+    "insertions": 50,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/final-errors.json",
+    "status": "added",
+    "insertions": 50,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/linked-sql.json",
+    "status": "added",
+    "insertions": 7,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/post-undo-link.json",
+    "status": "added",
+    "insertions": 28,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/prototype-errors.json",
+    "status": "added",
+    "insertions": 56,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/receipt-api.json",
+    "status": "added",
+    "insertions": 34,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/results.json",
+    "status": "added",
+    "insertions": 19,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/application-manifest.json",
+    "status": "added",
+    "insertions": 15,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/browser-evidence.json",
+    "status": "added",
+    "insertions": 29,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/changed-paths.json",
+    "status": "added",
+    "insertions": 15,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/linked-api.json",
+    "status": "added",
+    "insertions": 67,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/linked-sql.json",
+    "status": "added",
+    "insertions": 7,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/post-undo-link.json",
+    "status": "added",
+    "insertions": 28,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/receipt-api.json",
+    "status": "added",
+    "insertions": 34,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/source-integrity.json",
+    "status": "added",
+    "insertions": 9,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/application-manifest.json",
+    "status": "added",
+    "insertions": 245,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/browser-evidence.json",
+    "status": "added",
+    "insertions": 36,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/api-related-flows.json",
+    "status": "added",
+    "insertions": 67,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/coverage.json",
+    "status": "added",
+    "insertions": 910,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/deleted-natural.json",
+    "status": "added",
+    "insertions": 12,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/discovery-accounting.json",
+    "status": "added",
+    "insertions": 916,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/findings.json",
+    "status": "added",
+    "insertions": 58,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/linked-sql.json",
+    "status": "added",
+    "insertions": 7,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/linked-ui.json",
+    "status": "added",
+    "insertions": 18,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/logout-related.json",
+    "status": "added",
+    "insertions": 26,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/ocr-preview.json",
+    "status": "added",
+    "insertions": 834,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/ocr-rules.json",
+    "status": "added",
+    "insertions": 56,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/preflight-gap.json",
+    "status": "added",
+    "insertions": 6,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/runtime-repros.json",
+    "status": "added",
+    "insertions": 259,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/source-integrity.json",
+    "status": "added",
+    "insertions": 7,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/api-related-flows.json",
+    "status": "added",
+    "insertions": 67,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/coverage.json",
+    "status": "added",
+    "insertions": 64,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/discovery-accounting.json",
+    "status": "added",
+    "insertions": 1716,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/findings.json",
+    "status": "added",
+    "insertions": 52,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/linked-sql.json",
+    "status": "added",
+    "insertions": 7,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/post-undo-link.json",
+    "status": "added",
+    "insertions": 28,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/preview-all.json",
+    "status": "added",
+    "insertions": 1328,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/preview-scoped.json",
+    "status": "added",
+    "insertions": 1405,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/probe-clear.json",
+    "status": "added",
+    "insertions": 18,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/probe-errors.json",
+    "status": "added",
+    "insertions": 56,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/receipt-api.json",
+    "status": "added",
+    "insertions": 34,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/rules.json",
+    "status": "added",
+    "insertions": 22,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/scope-exclusions.json",
+    "status": "added",
+    "insertions": 79,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/source-integrity.json",
+    "status": "added",
+    "insertions": 21,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "scripts/neon/concurrency-rehearsal.ts",
+    "status": "added",
+    "insertions": 108,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "scripts/neon/preflight-rehearsal.ts",
+    "status": "added",
+    "insertions": 87,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "scripts/neon/repair-rehearsal.ts",
+    "status": "added",
+    "insertions": 98,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "scripts/neon/schema-preflight.mjs",
+    "status": "added",
+    "insertions": 213,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "scripts/neon/schema-preflight.test.mjs",
+    "status": "added",
+    "insertions": 101,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "scripts/neon/test-db.ts",
+    "status": "added",
+    "insertions": 73,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": "src/lib/backend.ts",
+    "status": "added",
+    "insertions": 1203,
+    "deletions": 0,
+    "disposition": "skipped",
+    "reason": "Outside latest changes and F2 completeness check"
+  },
+  {
+    "path": ".env.example",
+    "status": "modified",
+    "insertions": 2,
+    "deletions": 3,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/cloudflare-neon-runbook.md",
+    "status": "modified",
+    "insertions": 43,
+    "deletions": 8,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/production-readiness.md",
+    "status": "modified",
+    "insertions": 3,
+    "deletions": 1,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "src/components/layout/AppLayout.test.tsx",
+    "status": "modified",
+    "insertions": 13,
+    "deletions": 2,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/lib/deploymentConfig.test.ts",
+    "status": "modified",
+    "insertions": 12,
+    "deletions": 20,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/lib/offlineQueue.test.ts",
+    "status": "modified",
+    "insertions": 139,
+    "deletions": 2,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/lib/sqlEditorArtifacts.test.ts",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 67,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/lib/supabase.ts",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 1345,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "src/lib/supabaseSchema.test.ts",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 38,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/lib/supabaseSubscriptions.test.ts",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 80,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/pages/AuthForms.test.tsx",
+    "status": "modified",
+    "insertions": 4,
+    "deletions": 12,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/pages/Comparison.test.tsx",
+    "status": "modified",
+    "insertions": 51,
+    "deletions": 3,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/pages/Dashboard.test.tsx",
+    "status": "modified",
+    "insertions": 389,
+    "deletions": 9,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/pages/Reports.test.tsx",
+    "status": "modified",
+    "insertions": 109,
+    "deletions": 4,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/pages/Settings.test.tsx",
+    "status": "modified",
+    "insertions": 3,
+    "deletions": 3,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "supabase-schema.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 1489,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/config.toml",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 22,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/migrations/20260820000000_initial_schema_suggestion_v3.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 1989,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/migrations/20260822000000_default_expense_category_preference.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 99,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/migrations/20260822000001_revoke_internal_suggestion_function_access.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 20,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/migrations/20261205000000_reconcile_expense_reports_and_suggestions.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 240,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/sql-editor/00_preflight_existing_schema.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 36,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/sql-editor/01_category_suggestions_v2_existing_schema.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 641,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/sql-editor/02_reliability_reports_suggestion_v3_existing_schema.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 545,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/sql-editor/03_schedule_retention_cron.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 34,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/sql-editor/04_postflight_existing_schema.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 92,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/sql-editor/05_revoke_derived_table_direct_privileges.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 11,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/sql-editor/06_enable_pg_cron.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 7,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/sql-editor/07_default_expense_category_preference_existing_schema.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 111,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/sql-editor/08_default_expense_category_preference_postflight.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 63,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/sql-editor/09_revoke_internal_suggestion_function_access_existing_schema.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 23,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/sql-editor/10_revoke_internal_suggestion_function_access_postflight.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 25,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/tests/database/category_suggestions_v2_v3.test.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 162,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/tests/database/default_expense_category_preference.test.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 111,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/tests/database/report_pending_reconciliation.test.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 46,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "supabase/tests/database/security_definer_function_access.test.sql",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 38,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "vercel.json",
+    "status": "deleted",
+    "insertions": 0,
+    "deletions": 33,
+    "exclude_reason": "deleted",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: deleted"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/REPORT.md",
+    "status": "added",
+    "insertions": 79,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/baseline-focused.log",
+    "status": "added",
+    "insertions": 13,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/baseline-receipt-api.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/before-regressions.log",
+    "status": "added",
+    "insertions": 62,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/build.log",
+    "status": "added",
+    "insertions": 28,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/changes.patch",
+    "status": "added",
+    "insertions": 130,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/cleanup.log",
+    "status": "added",
+    "insertions": 4,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/clear-entry-fixed.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/clear-entry-fixed.mjs.txt",
+    "status": "added",
+    "insertions": 28,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/clear-entry-fixed.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/concurrency-baseline.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/concurrency-candidate.log",
+    "status": "added",
+    "insertions": 19,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/concurrency-gate.mjs.txt",
+    "status": "added",
+    "insertions": 42,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/database.log",
+    "status": "added",
+    "insertions": 123,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/diff-check.log",
+    "status": "added",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/final-errors.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/final-errors.mjs.txt",
+    "status": "added",
+    "insertions": 19,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/focused-after.log",
+    "status": "added",
+    "insertions": 13,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/linked-api.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/linked-api.mjs.txt",
+    "status": "added",
+    "insertions": 45,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/linked-sql.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/linked-sql.ts.txt",
+    "status": "added",
+    "insertions": 4,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/post-undo-link.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/post-undo-link.mjs.txt",
+    "status": "added",
+    "insertions": 31,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/post-undo-reports.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/prototype-deadlock.log",
+    "status": "added",
+    "insertions": 10,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/prototype-errors.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/prototype-errors.mjs.txt",
+    "status": "added",
+    "insertions": 19,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/prototype-typecheck.log",
+    "status": "added",
+    "insertions": 4,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/receipt-api.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/receipt-api.mjs.txt",
+    "status": "added",
+    "insertions": 57,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/rejected-f2-prototype.patch",
+    "status": "added",
+    "insertions": 136,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/reset-linked-qa.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/typecheck.log",
+    "status": "added",
+    "insertions": 4,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/f1-f3-2026-12-21/unit.log",
+    "status": "added",
+    "insertions": 13,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/REPORT.md",
+    "status": "added",
+    "insertions": 76,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/before-regressions.log",
+    "status": "added",
+    "insertions": 62,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/browser-targeted.mjs.txt",
+    "status": "added",
+    "insertions": 49,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/browser.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/build.log",
+    "status": "added",
+    "insertions": 28,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/changes.patch",
+    "status": "added",
+    "insertions": 960,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/cleanup.log",
+    "status": "added",
+    "insertions": 2,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/database.log",
+    "status": "added",
+    "insertions": 123,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/diff-check.log",
+    "status": "added",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/linked-api.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/linked-api.mjs.txt",
+    "status": "added",
+    "insertions": 45,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/linked-reports.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/linked-sql.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/linked-sql.ts.txt",
+    "status": "added",
+    "insertions": 4,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/post-undo-link.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/post-undo-link.mjs.txt",
+    "status": "added",
+    "insertions": 31,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/post-undo-reports.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/r1-kept-uuid.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/r2-undo-preserved-old.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/receipt-api.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/receipt-api.mjs.txt",
+    "status": "added",
+    "insertions": 57,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/typecheck.log",
+    "status": "added",
+    "insertions": 4,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/r1-r3-2026-12-21/unit.log",
+    "status": "added",
+    "insertions": 13,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/REPORT.md",
+    "status": "added",
+    "insertions": 64,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/browser.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/build.log",
+    "status": "added",
+    "insertions": 28,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/comparison-year.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/database.log",
+    "status": "added",
+    "insertions": 122,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/diff-check.log",
+    "status": "added",
+    "insertions": 3,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/export-qa.csv",
+    "status": "added",
+    "insertions": 4,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/preflight-upgrade.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/recovery-links.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/reports-desktop.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/typecheck.log",
+    "status": "added",
+    "insertions": 3,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/undo-feedback-mobile.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/reliability-2026-12-21/unit.log",
+    "status": "added",
+    "insertions": 12,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/REPORT.md",
+    "status": "added",
+    "insertions": 110,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/api-related-flows.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/api-related-flows.mjs.txt",
+    "status": "added",
+    "insertions": 45,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/build.log",
+    "status": "added",
+    "insertions": 28,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/database.log",
+    "status": "added",
+    "insertions": 122,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/deleted-natural.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/deleted-natural.mjs.txt",
+    "status": "added",
+    "insertions": 27,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/deleted-natural.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/diff-check.log",
+    "status": "added",
+    "insertions": 3,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/focused-async-cache.log",
+    "status": "added",
+    "insertions": 20,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/linked-dashboard.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/linked-reports.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/linked-sql.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/linked-sql.ts.txt",
+    "status": "added",
+    "insertions": 4,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/linked-ui.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/linked-ui.mjs.txt",
+    "status": "added",
+    "insertions": 14,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/logout-related.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/logout-related.mjs.txt",
+    "status": "added",
+    "insertions": 24,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/logout-success-draft-kept.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/preflight-gap.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/preflight-probe.ts.txt",
+    "status": "added",
+    "insertions": 22,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/qa-v3-setup.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/repro-batch-after-undo.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/repro-batch-retry.log",
+    "status": "added",
+    "insertions": 44,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/repro-deleted-form-new-uuid.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/repro-deleted-form.log",
+    "status": "added",
+    "insertions": 33,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/repro-unit.patch",
+    "status": "added",
+    "insertions": 40,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/runtime-repros.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/runtime-repros.mjs.txt",
+    "status": "added",
+    "insertions": 58,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/typecheck.log",
+    "status": "added",
+    "insertions": 3,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-19-fixes-2026-12-21/unit.log",
+    "status": "added",
+    "insertions": 12,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/REPORT.md",
+    "status": "added",
+    "insertions": 114,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/acceptance-evidence.log",
+    "status": "added",
+    "insertions": 27,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/acceptance-evidence.mjs.txt",
+    "status": "added",
+    "insertions": 15,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/build.log",
+    "status": "added",
+    "insertions": 28,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/cleanup.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/clear-old-attempt-restored.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/database.log",
+    "status": "added",
+    "insertions": 123,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/diff-check.log",
+    "status": "added",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/linked-api.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/linked-api.mjs.txt",
+    "status": "added",
+    "insertions": 45,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/linked-sql.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/linked-sql.ts.txt",
+    "status": "added",
+    "insertions": 4,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/post-undo-link.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/post-undo-link.mjs.txt",
+    "status": "added",
+    "insertions": 31,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/post-undo-reports.png",
+    "status": "binary",
+    "insertions": 0,
+    "deletions": 0,
+    "exclude_reason": "binary",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: binary"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/probe-clear.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/probe-clear.mjs.txt",
+    "status": "added",
+    "insertions": 28,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/probe-errors.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/probe-errors.mjs.txt",
+    "status": "added",
+    "insertions": 19,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/receipt-api.log",
+    "status": "added",
+    "insertions": 1,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/receipt-api.mjs.txt",
+    "status": "added",
+    "insertions": 57,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/typecheck.log",
+    "status": "added",
+    "insertions": 4,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/qa/review-r1-r3-2026-12-21/unit.log",
+    "status": "added",
+    "insertions": 13,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/quy-trinh-chuyen-doi-ha-tang.md",
+    "status": "added",
+    "insertions": 101,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "docs/reliability-repair-runbook.md",
+    "status": "added",
+    "insertions": 43,
+    "deletions": 0,
+    "exclude_reason": "unsupported_ext",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: unsupported_ext"
+  },
+  {
+    "path": "macos/cloud.test.ts",
+    "status": "added",
+    "insertions": 34,
+    "deletions": 0,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/contexts/UndoContext.test.tsx",
+    "status": "added",
+    "insertions": 34,
+    "deletions": 0,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/lib/backendSubscriptions.test.ts",
+    "status": "added",
+    "insertions": 62,
+    "deletions": 0,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/lib/categorySuggestionCache.test.ts",
+    "status": "added",
+    "insertions": 35,
+    "deletions": 0,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/lib/neonSchema.test.ts",
+    "status": "added",
+    "insertions": 45,
+    "deletions": 0,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "src/lib/saveReceipt.test.ts",
+    "status": "added",
+    "insertions": 64,
+    "deletions": 0,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "worker/data.test.ts",
+    "status": "added",
+    "insertions": 14,
+    "deletions": 0,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  },
+  {
+    "path": "worker/index.test.ts",
+    "status": "added",
+    "insertions": 72,
+    "deletions": 0,
+    "exclude_reason": "default_path",
+    "disposition": "skipped",
+    "reason": "OCR default exclusion: default_path"
+  }
+]

@@ -1,0 +1,32 @@
+{
+  "mode": "delegation",
+  "scope": "New F2 implementation and direct callers",
+  "comments": [],
+  "severity_counts": {
+    "critical": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 0
+  },
+  "total_files": 20,
+  "reviewed_files": 20,
+  "skipped_files": 0,
+  "coverage_rate": 100,
+  "source_changed_during_review": false,
+  "new_runtime_evidence": {
+    "unit_tests": 228,
+    "sql_assertions": 118,
+    "preflight_probes": 46,
+    "real_deadlock_schedules": 12,
+    "validation_cases": 56,
+    "fault_cases": 8,
+    "browser_journeys": 2,
+    "filtered_membership_cases": 4,
+    "observation_count_mismatches": 0
+  },
+  "limits": [
+    "Local PostgreSQL 17 and Chromium; not a production or Safari/device test",
+    "Two TypeScript unit test sources excluded by OCR default_path; test suite executed",
+    "147 unrelated raw preview entries explicitly skipped in raw-checklist.json"
+  ]
+}

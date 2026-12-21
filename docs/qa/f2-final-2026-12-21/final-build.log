@@ -1,0 +1,28 @@
+
+> chitieu-ntk@0.2.0 build
+> vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 3652 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                             2.50 kB │ gzip:   1.08 kB
+dist/assets/index-cnogmdYT.css                             72.03 kB │ gzip:  12.44 kB
+dist/assets/icons-BQ_hpOab.js                               0.92 kB │ gzip:   0.58 kB
+dist/assets/useReportInputs-_9A1Q6BI.js                     3.79 kB │ gzip:   1.54 kB
+dist/assets/defaultExpenseCategoryPreference-C1A_hH9x.js    9.83 kB │ gzip:   3.74 kB
+dist/assets/vendor-csv-WnE-YWAI.js                         19.48 kB │ gzip:   7.21 kB
+dist/assets/Comparison-DnWPBT1C.js                         22.88 kB │ gzip:   6.41 kB
+dist/assets/vendor-icons-B1rHl94x.js                       26.24 kB │ gzip:   5.99 kB
+dist/assets/vendor-utils-Ce1ZTWB2.js                       26.65 kB │ gzip:   8.37 kB
+dist/assets/vendor-date-CTi9LNU0.js                        31.85 kB │ gzip:   8.95 kB
+dist/assets/Settings-Cn-j6wFg.js                           46.00 kB │ gzip:  10.68 kB
+dist/assets/Reports-DTFO79jG.js                            46.68 kB │ gzip:  11.36 kB
+dist/assets/Dashboard-BJ5ZNP2Y.js                          70.24 kB │ gzip:  17.84 kB
+dist/assets/vendor-motion-D96Auyrg.js                     128.22 kB │ gzip:  42.05 kB
+dist/assets/index-C3N_qyQC.js                             144.22 kB │ gzip:  40.86 kB
+dist/assets/vendor-supabase-CaRhJy_T.js                   214.08 kB │ gzip:  55.21 kB
+dist/assets/vendor-react-BlfD7vSV.js                      234.89 kB │ gzip:  75.14 kB
+dist/assets/vendor-charts-DWr1haeu.js                     399.40 kB │ gzip: 116.49 kB
+✓ built in 3.30s

@@ -1,0 +1,98 @@
+[
+  {
+    "pid": 310,
+    "begins": 2,
+    "rollbacksBeforeRetry": 1,
+    "commits": 1,
+    "sameBindingsAndClaims": true,
+    "resetLedgerEveryBegin": true
+  },
+  {
+    "pid": 316,
+    "begins": 2,
+    "rollbacksBeforeRetry": 1,
+    "commits": 1,
+    "sameBindingsAndClaims": true,
+    "resetLedgerEveryBegin": true
+  },
+  {
+    "pid": 318,
+    "begins": 2,
+    "rollbacksBeforeRetry": 1,
+    "commits": 1,
+    "sameBindingsAndClaims": true,
+    "resetLedgerEveryBegin": true
+  },
+  {
+    "pid": 324,
+    "begins": 2,
+    "rollbacksBeforeRetry": 1,
+    "commits": 1,
+    "sameBindingsAndClaims": true,
+    "resetLedgerEveryBegin": true
+  },
+  {
+    "pid": 326,
+    "begins": 2,
+    "rollbacksBeforeRetry": 1,
+    "commits": 1,
+    "sameBindingsAndClaims": true,
+    "resetLedgerEveryBegin": true
+  },
+  {
+    "pid": 332,
+    "begins": 2,
+    "rollbacksBeforeRetry": 1,
+    "commits": 1,
+    "sameBindingsAndClaims": true,
+    "resetLedgerEveryBegin": true
+  },
+  {
+    "pid": 375,
+    "begins": 2,
+    "rollbacksBeforeRetry": 1,
+    "commits": 1,
+    "sameBindingsAndClaims": true,
+    "resetLedgerEveryBegin": true
+  },
+  {
+    "pid": 379,
+    "begins": 2,
+    "rollbacksBeforeRetry": 1,
+    "commits": 1,
+    "sameBindingsAndClaims": true,
+    "resetLedgerEveryBegin": true
+  },
+  {
+    "pid": 384,
+    "begins": 2,
+    "rollbacksBeforeRetry": 1,
+    "commits": 1,
+    "sameBindingsAndClaims": true,
+    "resetLedgerEveryBegin": true
+  },
+  {
+    "pid": 389,
+    "begins": 2,
+    "rollbacksBeforeRetry": 1,
+    "commits": 1,
+    "sameBindingsAndClaims": true,
+    "resetLedgerEveryBegin": true
+  },
+  {
+    "pid": 1069,
+    "begins": 2,
+    "rollbacksBeforeRetry": 1,
+    "commits": 1,
+    "sameBindingsAndClaims": true,
+    "resetLedgerEveryBegin": true
+  },
+  {
+    "pid": 1074,
+    "begins": 2,
+    "rollbacksBeforeRetry": 1,
+    "commits": 1,
+    "sameBindingsAndClaims": true,
+    "resetLedgerEveryBegin": true
+  }
+]

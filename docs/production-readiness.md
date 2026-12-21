@@ -1,4 +1,6 @@
-# Production readiness — Reliability, Reports and Suggestion V3
+# Historical production readiness — Reliability, Reports and Suggestion V3
+
+This record documents the retired deployment. Use [the Cloudflare and Neon runbook](cloudflare-neon-runbook.md) for current operations. SQL Editor paths below identify historical artifacts from the recorded release.
 
 Production is blocked until every unchecked field below has an attached, redacted evidence link. This document must not contain tokens, cookies, user IDs, notes, transactions, or raw production exports.
 

@@ -1,0 +1,245 @@
+{
+  "date": "2026-12-21",
+  "scope": "Approved 19 issue groups; local implementation and isolated QA only",
+  "productionChanged": false,
+  "unrelatedBaselineFilesPreserved": 107,
+  "backup": "/private/tmp/chitieu-19-fixes-sx51uzlz/before-apply",
+  "files": [
+    {
+      "path": "db/maintenance/repair_suggestion_stats.sql",
+      "before": null,
+      "after": "50505d0621fe1e702eb4361fd30d43c55ec7764cca3d702b9bd6a1b3913c2320"
+    },
+    {
+      "path": "db/migrations/20261221000000_report_contract_validation.sql",
+      "before": null,
+      "after": "757060c93963d4f981cc5eb90434337b748ddad53c5da09dec38f5e9ff542b6b"
+    },
+    {
+      "path": "db/migrations/20261221010000_read_only_suggestion_status.sql",
+      "before": null,
+      "after": "db66dde507e809644b6ad45618c27b714688a250877b392d56695b9965dac878"
+    },
+    {
+      "path": "db/migrations/20261221020000_suggestion_and_save_integrity.sql",
+      "before": null,
+      "after": "73e9503e4728021e694fbe9668510c5d3cb6a192755c2d698bb8ef0d6d7c7443"
+    },
+    {
+      "path": "db/tests/reliability_20261221.test.sql",
+      "before": null,
+      "after": "1e383aab734310b3ad2f80c978a5d279824598302c8747128aa5bcf19524569d"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/REPORT.md",
+      "before": null,
+      "after": "9ae7ab37835163159d4eb261484058085cce90e12aad93a9491749619276f1ec"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/browser-evidence.json",
+      "before": null,
+      "after": "19a3e49dfebebbaff5b3ea26068d11c7e00afe9efb845ddf154a4238c94c5c48"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/browser.log",
+      "before": null,
+      "after": "074bd4b65925b9facc3aa0575b41dc6210565d14ffec64f534f88746de3d9410"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/build.log",
+      "before": null,
+      "after": "3e6c4c4a5b91defdfff189c054304275528da54ae7b1539ff6ea0de1eadea013"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/comparison-year.png",
+      "before": null,
+      "after": "b77e843c4a32321665bc79e4d99bb69d569ada9220191644dc2560cf6d804483"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/database.log",
+      "before": null,
+      "after": "488dc680b734408fcf27450b465697b7e0656eb154d0d082ab86d13236d00fe8"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/export-qa.csv",
+      "before": null,
+      "after": "e69828acd0ed1918d805c0856debd34a5b6065281b072cfa2bc3c02104c7bc99"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/preflight-upgrade.log",
+      "before": null,
+      "after": "51249fcc88a379b798a430e54f4c5bfd2034cb7e0984d227d94c4f9e8c4bf8d9"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/recovery-links.png",
+      "before": null,
+      "after": "33142c3e013c54831881905897d9255266a63bd18b3f760eb87069fb6a925f55"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/reports-desktop.png",
+      "before": null,
+      "after": "b86839fb3f10b10a4b584f121cc2850624acb0130dd667088771438ceca4aafc"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/typecheck.log",
+      "before": null,
+      "after": "52f005312dffd7418f4c763a463bf35fa74e61b3735f5079c623ff5fec93041a"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/undo-feedback-mobile.png",
+      "before": null,
+      "after": "1b72b0a93fa6d0805b431e975832c9a737171c54ee553b87980565262cf97e59"
+    },
+    {
+      "path": "docs/qa/reliability-2026-12-21/unit.log",
+      "before": null,
+      "after": "98f48387019aa7d586a1c2795c8e026e4bf1c1c3384f6054628afb44dd4d6c3c"
+    },
+    {
+      "path": "docs/reliability-repair-runbook.md",
+      "before": null,
+      "after": "9050b0a54cc846eced3b42d1c1d65f287fea72b93238c5bd3c4ab679216d8338"
+    },
+    {
+      "path": "scripts/neon/concurrency-rehearsal.ts",
+      "before": null,
+      "after": "199c3f483b18b7d28f267cce81c169959071cfb790d671e648ae016638d5ad1b"
+    },
+    {
+      "path": "scripts/neon/repair-rehearsal.ts",
+      "before": null,
+      "after": "52d16ae3adb53edcfc13ebe65c0f74b2cd7b2e985b67f1cba7effdcebd932f03"
+    },
+    {
+      "path": "scripts/neon/schema-preflight.mjs",
+      "before": "52bc969ac4032a5b1bfb16a02b72ea66969dd2028b1b18da71edee3d8c9b301a",
+      "after": "9709eb5dc7b2e109722c710a7db7f81fda8a519dc8fd14cf3128530f3ee9241d"
+    },
+    {
+      "path": "scripts/neon/test-db.ts",
+      "before": "1d3f2bcabf9915c4c2b8430e79776d909fb274d8064699aaf2545e95e8dfc3f7",
+      "after": "e832212ec5165a49496f846d063af2caec48543ca5c8dae0dc08fcd42e74e793"
+    },
+    {
+      "path": "src/App.tsx",
+      "before": "7fea61a2c7c4449c0ac1003b0b617efa5f7b142c907c41729dee42e0e36d9d97",
+      "after": "2aec8b999560bd096cc979e22a8f20685511fd067348011b502bb9270fdd3b89"
+    },
+    {
+      "path": "src/components/layout/AppLayout.test.tsx",
+      "before": "d77da05fb5132b051d659d75368c1e0e63f3f77ff75d40442e61aafcefcc5baf",
+      "after": "b58047cf40b9ad6c23cd5d43ccb8b22f0e8f700e00c4b4b49870046455422e9c"
+    },
+    {
+      "path": "src/components/layout/AppLayout.tsx",
+      "before": "58d9f0ae276141bf0486603945015fe64eddb5a2a71f84b29a96b63d6d14a0fb",
+      "after": "870426b089194e833158ffb58d727fca04ec5774b9bbef11106d7b6996662531"
+    },
+    {
+      "path": "src/contexts/FeedbackContext.tsx",
+      "before": "1d51cc4220521aefe1c8cb6bee3ba7fa5a7d8efd2910e5f132b906a14aacd3ec",
+      "after": "2c22374c93ee2b31a7b1ac624202ac4948e302843f0285689244767e00cf5723"
+    },
+    {
+      "path": "src/contexts/LanguageContext.tsx",
+      "before": "d7037c728430d59fd5c2196a17c60c6d8f4895cc80ad0c975f468709c8be2cd4",
+      "after": "806ebde15423f4d68c3a81c049bde1638c928d1bf0cae9f2b396a5074e8f49f9"
+    },
+    {
+      "path": "src/contexts/UndoContext.test.tsx",
+      "before": null,
+      "after": "5a9503e3ad37ace7a5e6bcceb02f06dcb1a77d58f00f8fccdeccc6050ea34810"
+    },
+    {
+      "path": "src/contexts/UndoContext.tsx",
+      "before": "3bc6991686c68d03fa14e0b61851df38df8f9eb8c781804c4c53d3f11e6df524",
+      "after": "396eedc1c4b3a0b346e9f8c87edcf61643bf5f65a0d4defbd077d9584e996081"
+    },
+    {
+      "path": "src/lib/backend.ts",
+      "before": "972e66a541095cebbb527455ac71ca004c177f8e610233e0f51f4493863c471c",
+      "after": "7f0a2f405b965fe249b209023fa41b0bcaaa7279d54506d8ab6e1532b6d05715"
+    },
+    {
+      "path": "src/lib/backendSubscriptions.test.ts",
+      "before": "79558c7aa366361fea0a157f6be452d775fe312493a4e3152557f5422bbfac8d",
+      "after": "eeb4384e5d99c4a2b4d8302c58c9c4a19b76b20c306d917845053fb1602e37e2"
+    },
+    {
+      "path": "src/lib/categoryMemory.ts",
+      "before": "b36e2671c3809db10c31cefdf7421ae8ca1334179d0f45532cce69b2d0767f34",
+      "after": "ec4952ecbf83a0aa76a3aea7b0621390a99c196cff86f6e371c37ba319a07e52"
+    },
+    {
+      "path": "src/lib/categorySuggestionCache.test.ts",
+      "before": null,
+      "after": "ff276a1c7fe77fa05d7cac2fb4094f78c432b870547407d33a990a75ce0f7d6f"
+    },
+    {
+      "path": "src/lib/categorySuggestionCache.ts",
+      "before": "7f8594ed9ec452bea7fc1f4c0fa6b989d8f2d3cdd495ba4f8ff6305deed17c99",
+      "after": "5a19de437ad23517fb712a64d33a6bb10d0ea4077389a4aaec3d0817546350e1"
+    },
+    {
+      "path": "src/lib/offlineQueue.test.ts",
+      "before": "515357b44b5982536957b789dd33bb2ca75a6f362860f68669e7ce338daa0d3e",
+      "after": "9ccc50444e59b5ce81ad92ed354f8c6e1ba6a75ee78b9d84428d875554974e21"
+    },
+    {
+      "path": "src/lib/offlineQueue.ts",
+      "before": "9bc9a6d527fd359f0a7351c987b4b95c9ffb92e8d352601b704d39652f29ed5b",
+      "after": "329c37e693b8c9aae8ff6a362c460de698afd707a4f665996e683b407d53b6d0"
+    },
+    {
+      "path": "src/pages/Comparison.tsx",
+      "before": "08356fbe048139c7e8a004dad1903da1d3cb911de6b8e745ac372bf24e8a1ec1",
+      "after": "ebe82b8d37e2ce1f4e5f75b5348aab4774cd652c57205b77c093833d1dd6099e"
+    },
+    {
+      "path": "src/pages/Dashboard.test.tsx",
+      "before": "fc0e0bcffa8099ead9e25b510f6be5bc8684e8811e94cb568be7d25e000ebe39",
+      "after": "7acc39b3609755f5bc5f3243adfd57bf298b6d95514ab2b5ffbcc41d992f581d"
+    },
+    {
+      "path": "src/pages/Dashboard.tsx",
+      "before": "f99d598049346487503c28dd96dbae0ec135f76b012accaed14c431dcbf9ea93",
+      "after": "7acd280b6a5439eaa170a89fe67a7b9c5a0f3837451b12620868fa23e9e0e0e5"
+    },
+    {
+      "path": "src/pages/RecoverDrafts.tsx",
+      "before": "95db9054586d8db594785d12ca0833eddc7e45417c08851c8a9554b26c4384ee",
+      "after": "c5a1d9f579b4b5db7e57629984a46a725107fa7dffd727e67ca96d86f94568bf"
+    },
+    {
+      "path": "src/pages/Reports.tsx",
+      "before": "06c81e9beee0a8a1d8edd317fc20a3fd7b42d439f3278494956ee102bfc0563d",
+      "after": "9e67e8f13d235c50f409a57415c7fbfbb7a84721b1b02badfdf49a716e099be5"
+    },
+    {
+      "path": "src/pages/Settings.tsx",
+      "before": "d9a855fbf82a893a18febdfc2175e79ebaf1637047416303f106fd0b46d857fa",
+      "after": "3a2a1e00093a43a132df20008c5c18b20a5896ef59b3783d75acd18ae437876e"
+    },
+    {
+      "path": "worker/data.test.ts",
+      "before": null,
+      "after": "bee02428b0d751d44741e0cb2982a05e6ea85ab5cd42ee1d22c6c6de6244d58c"
+    },
+    {
+      "path": "worker/data.ts",
+      "before": "8714867d81da4101d0254f5f59b914ba41df93cb4a564fa8b3f89c7a4435b87d",
+      "after": "6d5b808836bc7ef457867702ae3c3573855726791e250cd4dab45e61844f48ae"
+    },
+    {
+      "path": "worker/index.test.ts",
+      "before": null,
+      "after": "7c45c6f23ffbbdbc4c691f5a36595cb526f2d542f3613ca40213575c23b26ea3"
+    },
+    {
+      "path": "worker/index.ts",
+      "before": "888090fba46f7311339bc609e06319453758c442ab3e3479fb75dee75b4792b3",
+      "after": "3a1fbe1d3f160cc7fc3f21441fc1258a7752a1b5b1ef47a1f76bc9500c7a2156"
+    }
+  ],
+  "diffCheckPassed": true
+}

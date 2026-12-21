@@ -1,0 +1,184 @@
+{
+  "mode": "delegation",
+  "git_mode": "workspace",
+  "total_files": 20,
+  "reviewed_files": 20,
+  "skipped_files": 0,
+  "coverage_rate": 100,
+  "reviewed_entries": [
+    {
+      "path": "scripts/neon/schema.ts",
+      "status": "modified",
+      "insertions": 1,
+      "deletions": 1,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "src/contexts/OfflineSyncContext.tsx",
+      "status": "modified",
+      "insertions": 7,
+      "deletions": 4,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "src/contexts/UndoContext.tsx",
+      "status": "modified",
+      "insertions": 27,
+      "deletions": 7,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "src/lib/batchQueue.ts",
+      "status": "modified",
+      "insertions": 1,
+      "deletions": 1,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "src/lib/cloudBackend.ts",
+      "status": "modified",
+      "insertions": 44,
+      "deletions": 9,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "src/lib/offlineQueue.ts",
+      "status": "modified",
+      "insertions": 227,
+      "deletions": 47,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "src/lib/reportDrafts.ts",
+      "status": "modified",
+      "insertions": 28,
+      "deletions": 8,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "src/pages/Comparison.tsx",
+      "status": "modified",
+      "insertions": 33,
+      "deletions": 16,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "src/pages/Dashboard.tsx",
+      "status": "modified",
+      "insertions": 300,
+      "deletions": 110,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "src/pages/Reports.tsx",
+      "status": "modified",
+      "insertions": 34,
+      "deletions": 20,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "worker/data.ts",
+      "status": "modified",
+      "insertions": 59,
+      "deletions": 5,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "worker/index.ts",
+      "status": "modified",
+      "insertions": 69,
+      "deletions": 19,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "db/migrations/20261221020000_suggestion_and_save_integrity.sql",
+      "status": "added",
+      "insertions": 573,
+      "deletions": 0,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "db/migrations/20261221030000_save_receipt_metadata.sql",
+      "status": "added",
+      "insertions": 86,
+      "deletions": 0,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "db/tests/save_receipt_metadata.test.sql",
+      "status": "added",
+      "insertions": 43,
+      "deletions": 0,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "scripts/neon/concurrency-rehearsal.ts",
+      "status": "added",
+      "insertions": 108,
+      "deletions": 0,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "scripts/neon/preflight-rehearsal.ts",
+      "status": "added",
+      "insertions": 112,
+      "deletions": 0,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "scripts/neon/schema-preflight.mjs",
+      "status": "added",
+      "insertions": 214,
+      "deletions": 0,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "scripts/neon/test-db.ts",
+      "status": "added",
+      "insertions": 73,
+      "deletions": 0,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    },
+    {
+      "path": "src/lib/backend.ts",
+      "status": "added",
+      "insertions": 1203,
+      "deletions": 0,
+      "review_status": "reviewed",
+      "reason": "Full workspace diff or entire new file reviewed under OCR rule group; unchanged pre-F2 context separated by baseline hash."
+    }
+  ],
+  "scoped_preview_excluded_files": 374,
+  "initial_inventory": {
+    "total_reviewable_files": 167,
+    "reviewed_files": 20,
+    "skipped_files": 147,
+    "coverage_rate": 11.98,
+    "skip_details_file": "raw-checklist.json"
+  },
+  "new_f2_files": 8,
+  "new_f2_reviewable": 6,
+  "new_f2_unit_tests_excluded_by_OCR": [
+    "worker/data.test.ts",
+    "worker/index.test.ts"
+  ]
+}

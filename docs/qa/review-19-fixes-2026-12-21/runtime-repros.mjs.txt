@@ -1,0 +1,58 @@
+import { chromium } from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { expect } from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/test.mjs';
+import assert from 'node:assert/strict';
+import { readFile,writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+const root=new URL('./',import.meta.url), fixture=JSON.parse(await readFile(new URL('runtime-fixture.json',root),'utf8'));
+const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1280,height:950}});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+const requests=[];page.on('response',r=>{if(r.url().includes('/api/'))requests.push({path:new URL(r.url()).pathname,status:r.status()});});
+const output={requests,runtime:'Actual Worker.fetch + Better Auth + PostgreSQL 17, restricted runtime logins, Chromium; isolated localhost',findings:{},errors};
+try {
+ await page.goto(fixture.url);await page.getByLabel('Địa chỉ Email').fill('qa-0@example.test');await page.getByLabel('Mật khẩu',{exact:true}).fill(fixture.password);await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Tổng quan chi tiêu',exact:true})).toBeVisible();
+ const categories=await(await context.request.get(fixture.url+'/api/v1/categories')).json();const cat=categories.find(c=>!c.hidden_at&&!c.archived_at&&!c.merged_into_category_id);
+ const date=new Date().toISOString().slice(0,10);
+ const rpc=async (input)=>{const response=await context.request.post(fixture.url+'/api/v1/rpc/save_expense_v3',{data:input});assert.equal(response.status(),200,await response.text());const raw=await response.json();return Array.isArray(raw)?raw[0]:raw;};
+ const id=randomUUID();const payload={p_expense_id:id,p_amount:31000,p_category_id:cat.id,p_date:date,p_timestamp:Date.now(),p_note:'review batch coffee',p_suggestion_proposal_id:null};
+ const saved=await rpc(payload);
+ await page.evaluate(({uid,saved})=>{
+  localStorage.removeItem('chi-tieu-ntk-category-memory-v1');
+  const row={id:saved.id,amount:Number(saved.amount),categoryId:saved.category_id,date:saved.date,timestamp:Number(saved.timestamp),note:saved.note,createdAt:saved.created_at};
+  const submittedKey=JSON.stringify([uid,row.amount,row.note,row.categoryId,row.date]);
+  sessionStorage.setItem('chi-tieu-ntk-tab-state-v1:'+uid+':dashboard',JSON.stringify({queuedExpenses:[{...row,submittedKey}]}));
+ },{uid:fixture.users[0],saved});
+ await page.reload();await page.waitForLoadState('networkidle');await expect(page.getByRole('button',{name:'Lưu 1 giao dịch',exact:true})).toBeEnabled();await page.getByRole('button',{name:'Lưu 1 giao dịch',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Hoàn tác',exact:true})).toBeVisible({timeout:15000});
+ const memory=await page.evaluate(()=>JSON.parse(localStorage.getItem('chi-tieu-ntk-category-memory-v1')||'{}'));
+ await page.getByRole('button',{name:'Hoàn tác',exact:true}).click();await expect(page.getByText('Đã hoàn tác',{exact:true})).toBeVisible();
+ const deleted=await(await context.request.get(fixture.url+'/api/v1/expenses?id=eq.'+id)).json();
+ assert.ok(deleted[0].deleted_at);
+ output.findings.batchRetry={existingExpenseId:id,alreadySubmitted:true,newUndoRegistered:true,memoryLearnedAgain:Boolean(Object.keys(memory[fixture.users[0]]||{}).length),undoSoftDeletedExistingRecord:true};
+ await page.screenshot({path:new URL('repro-batch-after-undo.png',root).pathname,fullPage:true});
+
+ let pending;
+ await page.route('**/api/v1/rpc/save_expense_v3',async route=>{
+  if(pending) {await route.continue();return;}
+  const input=route.request().postDataJSON();
+  const first=await route.fetch();assert.equal(first.status(),200);
+  const patch=await context.request.patch(fixture.url+'/api/v1/expenses?id=eq.'+input.p_expense_id,{data:{deleted_at:new Date().toISOString()}});assert.ok(patch.ok());
+  const confirmedDeleted=await rpc(input);assert.ok(confirmedDeleted.deleted_at);
+  pending={route,input,confirmedDeleted};
+ });
+ await page.getByLabel('Số tiền chi tiêu',{exact:true}).fill('42000');await page.getByLabel('Chọn danh mục',{exact:true}).selectOption(cat.id);await page.getByLabel('Ghi chú (Tùy chọn)',{exact:true}).fill('review delayed deletion');
+ await page.getByRole('button',{name:'Lưu giao dịch',exact:true}).click();await expect.poll(()=>Boolean(pending)).toBe(true);
+ await page.getByLabel('Số tiền chi tiêu',{exact:true}).fill('85000');
+ await pending.route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(pending.confirmedDeleted)});
+ await expect(page.getByRole('button',{name:'Lưu giao dịch',exact:true})).toBeEnabled();
+ const stored=await page.evaluate(uid=>JSON.parse(sessionStorage.getItem('chi-tieu-ntk-tab-state-v1:'+uid+':dashboard')),fixture.users[0]);
+ assert.equal(stored.amountStr,'85000');assert.equal(stored.quickSaveAttempt,null);
+ const nextRequest=page.waitForRequest(r=>r.url().endsWith('/rpc/save_expense_v3')&&r.method()==='POST');
+ await page.getByRole('button',{name:'Lưu giao dịch',exact:true}).click();const nextInput=(await nextRequest).postDataJSON();
+ await expect(page.getByLabel('Số tiền chi tiêu',{exact:true})).toHaveValue('');
+ const recreated=await(await context.request.get(fixture.url+'/api/v1/expenses?id=eq.'+nextInput.p_expense_id)).json();
+ assert.notEqual(nextInput.p_expense_id,pending.input.p_expense_id);assert.equal(recreated[0].deleted_at,null);assert.equal(Number(recreated[0].amount),85000);
+ output.findings.deletedForm={originalId:pending.input.p_expense_id,newId:nextInput.p_expense_id,newerFormPreserved:true,attemptCleared:true,newUuidGeneratedOnRetry:true,newActiveExpenseAmount:85000};
+ await page.screenshot({path:new URL('repro-deleted-form-new-uuid.png',root).pathname,fullPage:true});
+ console.log('REPRODUCED_BATCH_UNDO_AND_NEW_UUID',JSON.stringify(output.findings));
+ await context.storageState({path:new URL('runtime-state.json',root).pathname});
+} finally {await writeFile(new URL('runtime-repros.json',root),JSON.stringify(output,null,2));await browser.close();}

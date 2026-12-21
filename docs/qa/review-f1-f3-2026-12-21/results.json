@@ -1,0 +1,15 @@
+{
+  "mode": "delegation",
+  "F1": "verified fixed",
+  "F2": "open; same previously disclosed issue, two runtime variants verified",
+  "F3": "verified fixed including real COMMIT failure",
+  "newDefectsInLatestFixes": 0,
+  "remainingKnownDefects": 1,
+  "completePlan": false,
+  "productionReady": false,
+  "unitPassed": 193,
+  "pgTAPPassed": 102,
+  "preflightProbes": 42,
+  "browserScenarios": 2,
+  "applicationSourceChangedDuringReview": false
+}

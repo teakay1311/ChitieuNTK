@@ -1,0 +1,889 @@
+[
+  {
+    "note": "F2FAULT:once",
+    "status": 200,
+    "elapsed": 39,
+    "body": [
+      {
+        "id": "cb55fcc2-61ac-4d57-af14-1f2e86dcc726",
+        "date": "2026-12-21",
+        "note": "F2FAULT:once",
+        "amount": 42000,
+        "user_id": "19483030-0e7e-425e-93f9-7bbd95f88ee7",
+        "import_id": null,
+        "timestamp": 1,
+        "created_at": "2026-12-21T07:38:04.370649+00:00",
+        "deleted_at": null,
+        "updated_at": "2026-12-21T07:38:04.370649+00:00",
+        "category_id": "badc946a-0fb1-45db-b102-87ba7727458a",
+        "import_row_index": null
+      }
+    ],
+    "receipt": "{\"v\":1,\"createdIds\":[\"cb55fcc2-61ac-4d57-af14-1f2e86dcc726\"]}",
+    "actual": 1,
+    "traces": [
+      {
+        "pid": 341,
+        "sql": "begin isolation level read committed",
+        "started": 1797838684366,
+        "command": "BEGIN",
+        "finished": 1797838684367
+      },
+      {
+        "pid": 341,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684367,
+        "timeout": "10000ms",
+        "command": "SELECT",
+        "finished": 1797838684368
+      },
+      {
+        "pid": 341,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797838684368,
+        "context": {
+          "user": "19483030-0e7e-425e-93f9-7bbd95f88ee7",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797838684369
+      },
+      {
+        "pid": 341,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684369,
+        "timeout": "9998ms",
+        "command": "SELECT",
+        "finished": 1797838684369
+      },
+      {
+        "pid": 341,
+        "sql": "select to_jsonb(item) as data from public.save_expense_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid) as item",
+        "started": 1797838684370,
+        "input": [
+          "cb55fcc2-61ac-4d57-af14-1f2e86dcc726",
+          42000,
+          "badc946a-0fb1-45db-b102-87ba7727458a",
+          "2026-12-21",
+          1,
+          "F2FAULT:once",
+          null
+        ],
+        "error": "40P01",
+        "finished": 1797838684371
+      },
+      {
+        "pid": 341,
+        "sql": "rollback",
+        "started": 1797838684371,
+        "command": "ROLLBACK",
+        "finished": 1797838684371
+      },
+      {
+        "pid": 341,
+        "sql": "begin isolation level read committed",
+        "started": 1797838684371,
+        "command": "BEGIN",
+        "finished": 1797838684372
+      },
+      {
+        "pid": 341,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684372,
+        "timeout": "9995ms",
+        "command": "SELECT",
+        "finished": 1797838684372
+      },
+      {
+        "pid": 341,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797838684373,
+        "context": {
+          "user": "19483030-0e7e-425e-93f9-7bbd95f88ee7",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797838684374
+      },
+      {
+        "pid": 341,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684374,
+        "timeout": "9993ms",
+        "command": "SELECT",
+        "finished": 1797838684374
+      },
+      {
+        "pid": 341,
+        "sql": "select to_jsonb(item) as data from public.save_expense_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid) as item",
+        "started": 1797838684374,
+        "input": [
+          "cb55fcc2-61ac-4d57-af14-1f2e86dcc726",
+          42000,
+          "badc946a-0fb1-45db-b102-87ba7727458a",
+          "2026-12-21",
+          1,
+          "F2FAULT:once",
+          null
+        ],
+        "command": "SELECT",
+        "finished": 1797838684382
+      },
+      {
+        "pid": 341,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684382,
+        "timeout": "9985ms",
+        "command": "SELECT",
+        "finished": 1797838684383
+      },
+      {
+        "pid": 341,
+        "sql": "select current_setting('ntk.save_receipt_version', true) as version,\n        current_setting('ntk.save_receipt_created_ids', true) as ids",
+        "started": 1797838684383,
+        "command": "SELECT",
+        "finished": 1797838684383
+      },
+      {
+        "pid": 341,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684384,
+        "timeout": "9983ms",
+        "command": "SELECT",
+        "finished": 1797838684384
+      },
+      {
+        "pid": 341,
+        "sql": "commit",
+        "started": 1797838684384,
+        "command": "COMMIT",
+        "finished": 1797838684385
+      }
+    ]
+  },
+  {
+    "note": "F2FAULT:twice",
+    "status": 500,
+    "elapsed": 30,
+    "body": {
+      "code": "INTERNAL_ERROR",
+      "message": "INTERNAL_ERROR",
+      "details": null,
+      "hint": null
+    },
+    "receipt": null,
+    "actual": 0,
+    "traces": [
+      {
+        "pid": 343,
+        "sql": "begin isolation level read committed",
+        "started": 1797838684411,
+        "command": "BEGIN",
+        "finished": 1797838684412
+      },
+      {
+        "pid": 343,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684412,
+        "timeout": "10000ms",
+        "command": "SELECT",
+        "finished": 1797838684413
+      },
+      {
+        "pid": 343,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797838684414,
+        "context": {
+          "user": "19483030-0e7e-425e-93f9-7bbd95f88ee7",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797838684414
+      },
+      {
+        "pid": 343,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684414,
+        "timeout": "9997ms",
+        "command": "SELECT",
+        "finished": 1797838684415
+      },
+      {
+        "pid": 343,
+        "sql": "select to_jsonb(item) as data from public.save_expense_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid) as item",
+        "started": 1797838684415,
+        "input": [
+          "a1d6d429-8ad3-4216-83ce-869053a76b44",
+          42000,
+          "badc946a-0fb1-45db-b102-87ba7727458a",
+          "2026-12-21",
+          1,
+          "F2FAULT:twice",
+          null
+        ],
+        "error": "40P01",
+        "finished": 1797838684416
+      },
+      {
+        "pid": 343,
+        "sql": "rollback",
+        "started": 1797838684416,
+        "command": "ROLLBACK",
+        "finished": 1797838684417
+      },
+      {
+        "pid": 343,
+        "sql": "begin isolation level read committed",
+        "started": 1797838684417,
+        "command": "BEGIN",
+        "finished": 1797838684417
+      },
+      {
+        "pid": 343,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684417,
+        "timeout": "9994ms",
+        "command": "SELECT",
+        "finished": 1797838684418
+      },
+      {
+        "pid": 343,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797838684418,
+        "context": {
+          "user": "19483030-0e7e-425e-93f9-7bbd95f88ee7",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797838684419
+      },
+      {
+        "pid": 343,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684419,
+        "timeout": "9993ms",
+        "command": "SELECT",
+        "finished": 1797838684419
+      },
+      {
+        "pid": 343,
+        "sql": "select to_jsonb(item) as data from public.save_expense_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid) as item",
+        "started": 1797838684419,
+        "input": [
+          "a1d6d429-8ad3-4216-83ce-869053a76b44",
+          42000,
+          "badc946a-0fb1-45db-b102-87ba7727458a",
+          "2026-12-21",
+          1,
+          "F2FAULT:twice",
+          null
+        ],
+        "error": "40P01",
+        "finished": 1797838684420
+      },
+      {
+        "pid": 343,
+        "sql": "rollback",
+        "started": 1797838684420,
+        "command": "ROLLBACK",
+        "finished": 1797838684420
+      }
+    ]
+  },
+  {
+    "note": "F2FAULT:metadata-error",
+    "status": 500,
+    "elapsed": 36,
+    "body": {
+      "code": "INTERNAL_ERROR",
+      "message": "INTERNAL_ERROR",
+      "details": null,
+      "hint": null
+    },
+    "receipt": null,
+    "actual": 0,
+    "traces": [
+      {
+        "pid": 345,
+        "sql": "begin isolation level read committed",
+        "started": 1797838684444,
+        "command": "BEGIN",
+        "finished": 1797838684444
+      },
+      {
+        "pid": 345,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684445,
+        "timeout": "10000ms",
+        "command": "SELECT",
+        "finished": 1797838684446
+      },
+      {
+        "pid": 345,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797838684446,
+        "context": {
+          "user": "19483030-0e7e-425e-93f9-7bbd95f88ee7",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797838684447
+      },
+      {
+        "pid": 345,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684447,
+        "timeout": "9998ms",
+        "command": "SELECT",
+        "finished": 1797838684447
+      },
+      {
+        "pid": 345,
+        "sql": "select to_jsonb(item) as data from public.save_expense_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid) as item",
+        "started": 1797838684447,
+        "input": [
+          "badb637f-72c6-4ca1-a3fb-9fa213ee953c",
+          42000,
+          "badc946a-0fb1-45db-b102-87ba7727458a",
+          "2026-12-21",
+          1,
+          "F2FAULT:metadata-error",
+          null
+        ],
+        "command": "SELECT",
+        "finished": 1797838684456
+      },
+      {
+        "pid": 345,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684456,
+        "timeout": "9988ms",
+        "command": "SELECT",
+        "finished": 1797838684457
+      },
+      {
+        "pid": 345,
+        "sql": "select current_setting('ntk.save_receipt_version', true) as version,\n        current_setting('ntk.save_receipt_created_ids', true) as ids",
+        "started": 1797838684457,
+        "error": "40P01",
+        "finished": 1797838684457
+      },
+      {
+        "pid": 345,
+        "sql": "rollback",
+        "started": 1797838684458,
+        "command": "ROLLBACK",
+        "finished": 1797838684458
+      }
+    ]
+  },
+  {
+    "note": "F2FAULT:rollback-failure",
+    "status": 500,
+    "elapsed": 27,
+    "body": {
+      "code": "INTERNAL_ERROR",
+      "message": "INTERNAL_ERROR",
+      "details": null,
+      "hint": null
+    },
+    "receipt": null,
+    "actual": 0,
+    "traces": [
+      {
+        "pid": 347,
+        "sql": "begin isolation level read committed",
+        "started": 1797838684483,
+        "command": "BEGIN",
+        "finished": 1797838684483
+      },
+      {
+        "pid": 347,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684484,
+        "timeout": "10000ms",
+        "command": "SELECT",
+        "finished": 1797838684484
+      },
+      {
+        "pid": 347,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797838684485,
+        "context": {
+          "user": "19483030-0e7e-425e-93f9-7bbd95f88ee7",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797838684486
+      },
+      {
+        "pid": 347,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684486,
+        "timeout": "9997ms",
+        "command": "SELECT",
+        "finished": 1797838684487
+      },
+      {
+        "pid": 347,
+        "sql": "select to_jsonb(item) as data from public.save_expense_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid) as item",
+        "started": 1797838684487,
+        "input": [
+          "0936ceac-eb5a-4974-aa03-0f67b3a94c5e",
+          42000,
+          "badc946a-0fb1-45db-b102-87ba7727458a",
+          "2026-12-21",
+          1,
+          "F2FAULT:rollback-failure",
+          null
+        ],
+        "error": "P0001",
+        "finished": 1797838684488
+      },
+      {
+        "pid": 347,
+        "sql": "rollback",
+        "started": 1797838684488,
+        "command": "ROLLBACK",
+        "finished": 1797838684488,
+        "injectedAckLoss": true
+      }
+    ]
+  },
+  {
+    "note": "F2FAULT:lost-commit-ack",
+    "status": 500,
+    "elapsed": 35,
+    "body": {
+      "code": "INTERNAL_ERROR",
+      "message": "INTERNAL_ERROR",
+      "details": null,
+      "hint": null
+    },
+    "receipt": null,
+    "actual": 1,
+    "traces": [
+      {
+        "pid": 349,
+        "sql": "begin isolation level read committed",
+        "started": 1797838684511,
+        "command": "BEGIN",
+        "finished": 1797838684512
+      },
+      {
+        "pid": 349,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684512,
+        "timeout": "10000ms",
+        "command": "SELECT",
+        "finished": 1797838684513
+      },
+      {
+        "pid": 349,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797838684513,
+        "context": {
+          "user": "19483030-0e7e-425e-93f9-7bbd95f88ee7",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797838684514
+      },
+      {
+        "pid": 349,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684514,
+        "timeout": "9998ms",
+        "command": "SELECT",
+        "finished": 1797838684514
+      },
+      {
+        "pid": 349,
+        "sql": "select to_jsonb(item) as data from public.save_expense_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid) as item",
+        "started": 1797838684514,
+        "input": [
+          "abdb8960-4585-441d-94f5-ef8a4c154b1e",
+          42000,
+          "badc946a-0fb1-45db-b102-87ba7727458a",
+          "2026-12-21",
+          1,
+          "F2FAULT:lost-commit-ack",
+          null
+        ],
+        "command": "SELECT",
+        "finished": 1797838684522
+      },
+      {
+        "pid": 349,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684522,
+        "timeout": "9989ms",
+        "command": "SELECT",
+        "finished": 1797838684523
+      },
+      {
+        "pid": 349,
+        "sql": "select current_setting('ntk.save_receipt_version', true) as version,\n        current_setting('ntk.save_receipt_created_ids', true) as ids",
+        "started": 1797838684523,
+        "command": "SELECT",
+        "finished": 1797838684523
+      },
+      {
+        "pid": 349,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684524,
+        "timeout": "9988ms",
+        "command": "SELECT",
+        "finished": 1797838684524
+      },
+      {
+        "pid": 349,
+        "sql": "commit",
+        "started": 1797838684524,
+        "command": "COMMIT",
+        "finished": 1797838684525,
+        "injectedAckLoss": true
+      },
+      {
+        "pid": 349,
+        "sql": "rollback",
+        "started": 1797838684525,
+        "command": "ROLLBACK",
+        "finished": 1797838684526
+      }
+    ]
+  },
+  {
+    "note": "F2COMMIT:XX000",
+    "status": 500,
+    "elapsed": 29,
+    "body": {
+      "code": "INTERNAL_ERROR",
+      "message": "INTERNAL_ERROR",
+      "details": null,
+      "hint": null
+    },
+    "receipt": null,
+    "actual": 0,
+    "traces": [
+      {
+        "pid": 351,
+        "sql": "begin isolation level read committed",
+        "started": 1797838684546,
+        "command": "BEGIN",
+        "finished": 1797838684547
+      },
+      {
+        "pid": 351,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684547,
+        "timeout": "10000ms",
+        "command": "SELECT",
+        "finished": 1797838684548
+      },
+      {
+        "pid": 351,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797838684548,
+        "context": {
+          "user": "19483030-0e7e-425e-93f9-7bbd95f88ee7",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797838684548
+      },
+      {
+        "pid": 351,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684548,
+        "timeout": "9998ms",
+        "command": "SELECT",
+        "finished": 1797838684549
+      },
+      {
+        "pid": 351,
+        "sql": "select to_jsonb(item) as data from public.save_expense_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid) as item",
+        "started": 1797838684549,
+        "input": [
+          "61125734-f4ec-41a6-9f66-b6762f134a82",
+          42000,
+          "badc946a-0fb1-45db-b102-87ba7727458a",
+          "2026-12-21",
+          1,
+          "F2COMMIT:XX000",
+          null
+        ],
+        "command": "SELECT",
+        "finished": 1797838684555
+      },
+      {
+        "pid": 351,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684555,
+        "timeout": "9992ms",
+        "command": "SELECT",
+        "finished": 1797838684555
+      },
+      {
+        "pid": 351,
+        "sql": "select current_setting('ntk.save_receipt_version', true) as version,\n        current_setting('ntk.save_receipt_created_ids', true) as ids",
+        "started": 1797838684555,
+        "command": "SELECT",
+        "finished": 1797838684556
+      },
+      {
+        "pid": 351,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684556,
+        "timeout": "9991ms",
+        "command": "SELECT",
+        "finished": 1797838684556
+      },
+      {
+        "pid": 351,
+        "sql": "commit",
+        "started": 1797838684556,
+        "error": "XX000",
+        "finished": 1797838684557
+      },
+      {
+        "pid": 351,
+        "sql": "rollback",
+        "started": 1797838684557,
+        "command": "ROLLBACK",
+        "finished": 1797838684557
+      }
+    ]
+  },
+  {
+    "note": "F2COMMIT:40P01",
+    "status": 500,
+    "elapsed": 31,
+    "body": {
+      "code": "INTERNAL_ERROR",
+      "message": "INTERNAL_ERROR",
+      "details": null,
+      "hint": null
+    },
+    "receipt": null,
+    "actual": 0,
+    "traces": [
+      {
+        "pid": 353,
+        "sql": "begin isolation level read committed",
+        "started": 1797838684579,
+        "command": "BEGIN",
+        "finished": 1797838684579
+      },
+      {
+        "pid": 353,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684580,
+        "timeout": "10000ms",
+        "command": "SELECT",
+        "finished": 1797838684580
+      },
+      {
+        "pid": 353,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797838684581,
+        "context": {
+          "user": "19483030-0e7e-425e-93f9-7bbd95f88ee7",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797838684581
+      },
+      {
+        "pid": 353,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684581,
+        "timeout": "9998ms",
+        "command": "SELECT",
+        "finished": 1797838684582
+      },
+      {
+        "pid": 353,
+        "sql": "select to_jsonb(item) as data from public.save_expense_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid) as item",
+        "started": 1797838684582,
+        "input": [
+          "104c3b96-2434-4501-81e1-13705c485802",
+          42000,
+          "badc946a-0fb1-45db-b102-87ba7727458a",
+          "2026-12-21",
+          1,
+          "F2COMMIT:40P01",
+          null
+        ],
+        "command": "SELECT",
+        "finished": 1797838684588
+      },
+      {
+        "pid": 353,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684588,
+        "timeout": "9992ms",
+        "command": "SELECT",
+        "finished": 1797838684588
+      },
+      {
+        "pid": 353,
+        "sql": "select current_setting('ntk.save_receipt_version', true) as version,\n        current_setting('ntk.save_receipt_created_ids', true) as ids",
+        "started": 1797838684588,
+        "command": "SELECT",
+        "finished": 1797838684588
+      },
+      {
+        "pid": 353,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684589,
+        "timeout": "9991ms",
+        "command": "SELECT",
+        "finished": 1797838684589
+      },
+      {
+        "pid": 353,
+        "sql": "commit",
+        "started": 1797838684589,
+        "error": "40P01",
+        "finished": 1797838684589
+      },
+      {
+        "pid": 353,
+        "sql": "rollback",
+        "started": 1797838684589,
+        "command": "ROLLBACK",
+        "finished": 1797838684590
+      }
+    ]
+  },
+  {
+    "note": "F2BUDGET",
+    "status": 500,
+    "elapsed": 10031,
+    "body": {
+      "code": "INTERNAL_ERROR",
+      "message": "INTERNAL_ERROR",
+      "details": null,
+      "hint": null
+    },
+    "receipt": null,
+    "actual": 0,
+    "traces": [
+      {
+        "pid": 355,
+        "sql": "begin isolation level read committed",
+        "started": 1797838684612,
+        "command": "BEGIN",
+        "finished": 1797838684612
+      },
+      {
+        "pid": 355,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684613,
+        "timeout": "10000ms",
+        "command": "SELECT",
+        "finished": 1797838684613
+      },
+      {
+        "pid": 355,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797838684614,
+        "context": {
+          "user": "19483030-0e7e-425e-93f9-7bbd95f88ee7",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797838684614
+      },
+      {
+        "pid": 355,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838684614,
+        "timeout": "9998ms",
+        "command": "SELECT",
+        "finished": 1797838684615
+      },
+      {
+        "pid": 355,
+        "sql": "select to_jsonb(item) as data from public.save_expense_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid) as item",
+        "started": 1797838684615,
+        "input": [
+          "b7455fa9-f1ac-47c9-8698-63b757e92025",
+          42000,
+          "badc946a-0fb1-45db-b102-87ba7727458a",
+          "2026-12-21",
+          1,
+          "F2BUDGET",
+          null
+        ],
+        "error": "40P01",
+        "finished": 1797838694130
+      },
+      {
+        "pid": 355,
+        "sql": "rollback",
+        "started": 1797838694131,
+        "command": "ROLLBACK",
+        "finished": 1797838694132
+      },
+      {
+        "pid": 355,
+        "sql": "begin isolation level read committed",
+        "started": 1797838694133,
+        "command": "BEGIN",
+        "finished": 1797838694134
+      },
+      {
+        "pid": 355,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838694134,
+        "timeout": "478ms",
+        "command": "SELECT",
+        "finished": 1797838694137
+      },
+      {
+        "pid": 355,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797838694139,
+        "context": {
+          "user": "19483030-0e7e-425e-93f9-7bbd95f88ee7",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797838694140
+      },
+      {
+        "pid": 355,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797838694140,
+        "timeout": "472ms",
+        "command": "SELECT",
+        "finished": 1797838694141
+      },
+      {
+        "pid": 355,
+        "sql": "select to_jsonb(item) as data from public.save_expense_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid) as item",
+        "started": 1797838694142,
+        "input": [
+          "b7455fa9-f1ac-47c9-8698-63b757e92025",
+          42000,
+          "badc946a-0fb1-45db-b102-87ba7727458a",
+          "2026-12-21",
+          1,
+          "F2BUDGET",
+          null
+        ],
+        "error": "57014",
+        "finished": 1797838694616
+      },
+      {
+        "pid": 355,
+        "sql": "rollback",
+        "started": 1797838694617,
+        "command": "ROLLBACK",
+        "finished": 1797838694618
+      }
+    ]
+  }
+]

@@ -1,0 +1,13 @@
+
+> chitieu-ntk@0.2.0 test
+> vitest run
+
+
+ RUN  v4.1.12 /Users/teakay/Downloads/ỨNG DỤNG + EXTENSIONS/ChitieuNTK
+
+
+ Test Files  32 passed (32)
+      Tests  193 passed (193)
+   Start at  12:49:03
+   Duration  9.98s (transform 2.38s, setup 3.11s, import 18.21s, tests 12.07s, environment 26.06s)
+

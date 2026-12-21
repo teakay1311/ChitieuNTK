@@ -1,0 +1,44 @@
+
+> chitieu-ntk@0.2.0 test
+> vitest run src/pages/Dashboard.test.tsx -t REVIEW
+
+
+ RUN  v4.1.12 /private/tmp/chitieu-review-20261221/source
+
+ ❯ src/pages/Dashboard.test.tsx (26 tests | 1 failed | 25 skipped) 188ms
+     × REVIEW confirms an already submitted batch retry without creating another undo 187ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/pages/Dashboard.test.tsx > Dashboard expense editor > REVIEW confirms an already submitted batch retry without creating another undo
+AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times
+
+Received:
+
+  1st vi.fn() call:
+
+    Array [
+      Object {
+        "label": "undo.addedBatch",
+        "undo": [Function undo],
+      },
+    ]
+
+
+Number of calls: 1
+
+ ❯ src/pages/Dashboard.test.tsx:401:44
+    399|     await waitFor(() => expect(saveExpensesV3).toHaveBeenCalledTimes(1…
+    400|     await waitFor(() => expect(screen.queryByRole('button',{name:'dash…
+    401|     expect(contexts.undo.registerUndo).not.toHaveBeenCalled();
+       |                                            ^
+    402|   });
+    403|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 25 skipped (26)
+   Start at  11:22:22
+   Duration  2.40s (transform 209ms, setup 43ms, import 1.76s, tests 188ms, environment 326ms)

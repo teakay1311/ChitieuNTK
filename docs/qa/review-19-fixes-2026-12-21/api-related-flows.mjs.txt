@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { request } from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { readFile,writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+const root=new URL('./',import.meta.url),f=JSON.parse(await readFile(new URL('runtime-fixture.json',root),'utf8'));
+const api=await request.newContext({baseURL:f.url,extraHTTPHeaders:{Origin:f.url,'CF-Connecting-IP':'192.0.2.22'}});const evidence=[];
+const call=async(name,data,expected=200)=>{const r=await api.post('/api/v1/rpc/'+name,{data});const body=await r.json();assert.equal(r.status(),expected,JSON.stringify(body));return Array.isArray(body)?body[0]:body;};
+try {
+ const login=await api.post('/api/auth/sign-in/email',{data:{email:'qa-1@example.test',password:f.password}});assert.equal(login.status(),200);
+ await call('bootstrap_user_data',{});await call('initialize_category_suggestions_v3',{});
+ const cats=await(await api.get('/api/v1/categories')).json();const cat=cats.find(c=>!c.hidden_at&&!c.archived_at);const date=new Date().toISOString().slice(0,10);
+ const make=(amount,note)=>({p_expense_id:randomUUID(),p_amount:amount,p_category_id:cat.id,p_date:date,p_timestamp:Date.now(),p_note:note,p_suggestion_proposal_id:null});
+ const a=make(31000,'reviewlink coffee'),b=make(57000,'reviewlink lunch');await call('save_expense_v3',a);await call('save_expense_v3',b);
+ const filter={startDate:date,endDate:date,timeBucket:'day',pendingIds:[a.p_expense_id,b.p_expense_id]};
+ const check=async(expected,count,label)=>{
+  const page=await call('get_expense_report_page_v2',{p_filter:filter,p_sort:'newest',p_page:1,p_page_size:50});
+  const summary=await call('get_expense_report_summary_v2',{p_filter:filter,p_time_bucket:'day'});
+  const comparison=await call('get_expense_comparison_summary_v2',{p_current_filter:filter,p_comparison_filter:filter});
+  const rows=await(await api.get('/api/v1/expenses?deleted_at=is.null')).json();const total=rows.reduce((n,x)=>n+Number(x.amount),0);
+  assert.equal(total,expected);assert.equal(rows.length,count);assert.equal(Number(summary.totalAmount),expected);assert.equal(Number(page.summary.totalAmount),expected);assert.equal(page.totalCount,count);assert.equal(Number(comparison.current.totalAmount),expected);assert.equal(Number(comparison.comparison.totalAmount),expected);
+  evidence.push({label,total,count,page:Number(page.summary.totalAmount),summary:Number(summary.totalAmount),comparison:Number(comparison.current.totalAmount)});
+ };
+ await check(88000,2,'create31k+57k');
+ const patch=async(id,data)=>{const r=await api.patch('/api/v1/expenses?id=eq.'+id,{data});assert.ok(r.ok(),await r.text());};
+ await patch(a.p_expense_id,{amount:41000});await check(98000,2,'edit amount');a.p_amount=41000;
+ await patch(a.p_expense_id,{deleted_at:new Date().toISOString()});await check(57000,1,'soft delete');
+ await patch(a.p_expense_id,{deleted_at:null});await check(98000,2,'explicit Trash restore');
+ const imported={rowNumber:1,amount:2000,date,timestamp:Date.now(),categoryName:cat.name,note:'reviewlink import',rowFingerprint:'qa-row'};
+ const op={p_operation_id:randomUUID(),p_content_hash:'a'.repeat(64),p_file_name:'review.csv',p_rows:[imported],p_resolution:'import_all'};
+ const importedResult=await call('commit_expense_import',op);assert.equal(importedResult.insertedCount,1);await check(100000,3,'CSV import');
+ const repeated=await call('commit_expense_import',op);assert.equal(repeated.alreadyCompleted,true);
+ const skipped=await call('commit_expense_import',{...op,p_operation_id:randomUUID(),p_resolution:'skip_duplicates'});assert.equal(skipped.insertedCount,0);assert.equal(skipped.skippedCount,1);await check(100000,3,'duplicate skip and operation retry');
+ await call('commit_expense_import',{...op,p_operation_id:randomUUID(),p_rows:[{...imported,amount:null}]},400);await check(100000,3,'invalid import atomicity');
+ const bad=await api.post('/api/v1/expenses',{data:{id:randomUUID(),user_id:f.users[1],category_id:cat.id,date,timestamp:1,note:'missing amount'}});assert.equal(bad.status(),400);assert.equal((await bad.json()).code,'23502');
+ const malformed=await api.get('/api/v1/expenses?date=eqX');assert.equal(malformed.status(),400);
+ const search=await api.post('/api/v1/rpc/search_expenses',{data:{p_query:'reviewlink',p_amount:null,p_limit:20,p_offset:0}});assert.equal(search.status(),200);assert.equal((await search.json()).length,3);
+ const hidden=await api.patch('/api/v1/categories?id=eq.'+cat.id,{data:{hidden_at:new Date().toISOString()}});assert.ok(hidden.ok());
+ const same=await call('save_expense_v3',a);assert.equal(same.id,a.p_expense_id);const conflict=await call('save_expense_v3',{...a,p_amount:99},400);assert.equal(conflict.message,'OFFLINE_DRAFT_CONFLICT');
+ const history=await call('get_expense_report_page_v2',{p_filter:{...filter,categoryId:cat.id},p_sort:'newest',p_page:1,p_page_size:50});assert.equal(Number(history.summary.totalAmount),100000);
+ const other=await api.get('/api/v1/expenses?user_id=eq.'+f.users[0]);assert.equal(other.status(),200);assert.equal((await other.json()).length,0);
+ await api.patch('/api/v1/categories?id=eq.'+cat.id,{data:{hidden_at:null}});
+ evidence.push({label:'guards/search/ownership',notNull400:true,malformed400:true,searchCount:3,hiddenHistoryAndRetry:true,conflictKept:true,otherUserRows:0});
+ console.log('RELATED_FLOWS_PASS',JSON.stringify(evidence));
+ await writeFile(new URL('api-related-flows.json',root),JSON.stringify(evidence,null,2));
+}finally{await api.dispose();}

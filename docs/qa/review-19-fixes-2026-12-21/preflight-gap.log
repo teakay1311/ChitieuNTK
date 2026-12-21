@@ -1,0 +1,1 @@
+PREFLIGHT_GAP_REPRODUCED {"scenario":"Simulated mixed schema in QA transaction; rollback after probe","preflightPassedWithOldSave":true,"staleRetryError":"CATEGORY_NEEDS_REVIEW","currentRetryPassed":true}

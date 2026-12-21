@@ -24,8 +24,9 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePrivacy } from '../../contexts/PrivacyContext';
 import { useUndo } from '../../contexts/UndoContext';
+import { useFeedback } from '../../contexts/FeedbackContext';
 import { useOfflineSync } from '../../contexts/OfflineSyncContext';
-import { searchExpenses, subscribeToCategories, subscribeToExpenses, type CategoryRecord, type ExpenseRecord } from '../../lib/supabase';
+import { searchExpenses, subscribeToCategories, subscribeToExpenses, type CategoryRecord, type ExpenseRecord } from '../../lib/backend';
 import { normalizeSearchText, searchOfflineDrafts, type GlobalSearchItem } from '../../lib/globalSearch';
 import { mergeExpensesWithPendingDrafts } from '../../lib/analytics';
 import {
@@ -44,6 +45,7 @@ export function AppLayout() {
   const { setTheme, actualTheme } = useTheme();
   const { language, setLanguage, t } = useLanguage();
   const { user, logout } = useAuth();
+  const { notify } = useFeedback();
   const { privacyMode, togglePrivacyMode, formatPrivateCurrency } = usePrivacy();
   const { undoLastAction, canUndo } = useUndo();
   const { drafts } = useOfflineSync();
@@ -447,7 +449,7 @@ export function AppLayout() {
             {actualTheme === 'dark' ? <Sun className="size-4 shrink-0" /> : <Moon className="size-4 shrink-0" />}
             {!isCollapsed && <span>{actualTheme === 'dark' ? t('settings.light') : t('settings.dark')}</span>}
           </button>
-          <button type="button" onClick={logout} aria-label={t('nav.logout')} className={cn(utilityButtonClass, 'text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/20')}>
+          <button type="button" onClick={() => { void logout().catch(() => notify(t('common.error'), 'error')); }} aria-label={t('nav.logout')} className={cn(utilityButtonClass, 'text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/20')}>
             <LogOut className="size-4 shrink-0" />
             {!isCollapsed && <span>{t('nav.logout')}</span>}
           </button>

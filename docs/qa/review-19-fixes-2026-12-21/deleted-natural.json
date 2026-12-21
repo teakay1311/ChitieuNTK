@@ -1,0 +1,12 @@
+{
+  "precondition": "Retry an existing UUID already soft-deleted in another tab; form edited while fetchExpensesByIds response is delayed",
+  "originalHttpResponseForwardedUnmodified": true,
+  "delayedEndpoint": "GET /api/v1/expenses?id=in.(UUID)",
+  "submittedAmount": 42000,
+  "newerFormAmount": 85000,
+  "attemptCleared": true,
+  "originalId": "e4cae5b2-ce01-459a-a5c8-85d5cdddce5a",
+  "nextId": "c352a747-90b0-46d8-8939-f41787baf67b",
+  "oldRecordStillDeleted": true,
+  "newRecordActiveAmount": 85000
+}

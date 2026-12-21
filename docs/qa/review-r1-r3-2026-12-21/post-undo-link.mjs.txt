@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {chromium} from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import {expect} from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/test.mjs';
+import {readFile,writeFile} from 'node:fs/promises';import {randomUUID} from 'node:crypto';import {Client} from 'pg';
+const f=JSON.parse(await readFile(new URL('fixture.json',import.meta.url),'utf8'));
+const c=new Client({connectionString:f.database});await c.connect();await c.query("update public.app_feature_flags set enabled=true where key='category_suggestions_v3'");
+const browser=await chromium.launch({headless:true});const ctx=await browser.newContext({viewport:{width:1280,height:900}});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
+try{
+ assert.equal((await ctx.request.post(f.url+'/api/auth/sign-in/email',{headers:{Origin:f.url},data:{email:'qa-0@example.test',password:f.password}})).status(),200);
+ const rpc=async(name,data)=>{const r=await ctx.request.post(f.url+'/api/v1/rpc/'+name,{data});assert.equal(r.status(),200,await r.text());return await r.json();};
+ await rpc('bootstrap_user_data',{});await rpc('initialize_category_suggestions_v3',{});
+ const cat=(await(await ctx.request.get(f.url+'/api/v1/categories')).json()).find(c=>!c.hidden_at&&!c.archived_at);
+ const date=new Date().toISOString().slice(0,10),oldId=randomUUID(),newId=randomUUID();
+ await rpc('save_expense_v3',{p_expense_id:oldId,p_amount:31000,p_category_id:cat.id,p_date:date,p_timestamp:Date.now(),p_note:'existing31',p_suggestion_proposal_id:null});
+ await p.goto(f.url);await expect(p.getByRole('heading',{name:'Tổng quan chi tiêu',exact:true})).toBeVisible();await p.waitForLoadState('networkidle');
+ const queued=[{id:oldId,amount:31000,note:'existing31'},{id:newId,amount:57000,note:'new57'}].map(x=>({...x,categoryId:cat.id,date,timestamp:Date.now(),createdAt:new Date().toISOString()}));
+ await p.evaluate(({uid,queued})=>sessionStorage.setItem('chi-tieu-ntk-tab-state-v1:'+uid+':dashboard',JSON.stringify({queuedExpenses:queued})),{uid:f.users[0],queued});
+ await p.reload();await p.waitForLoadState('networkidle');
+ const response=p.waitForResponse(r=>r.url().endsWith('/rpc/save_expenses_v3')&&r.request().method()==='POST');await p.getByRole('button',{name:'Lưu 2 giao dịch',exact:true}).click();
+ const receipt=JSON.parse((await response).headers()['x-chitieu-save-receipt']);assert.deepEqual(receipt.createdIds,[newId]);
+ await p.getByRole('link',{name:'Báo cáo',exact:true}).first().click();await expect(p.getByText('2 khoản chi - Tổng 88.000',{exact:false})).toBeVisible();
+ await p.getByRole('button',{name:'Hoàn tác',exact:true}).click();await expect(p.getByText('Đã hoàn tác',{exact:true})).toBeVisible();
+ await expect(p.getByText('1 khoản chi - Tổng 31.000',{exact:false})).toBeVisible();
+ await p.screenshot({path:new URL('post-undo-reports.png',import.meta.url).pathname,fullPage:true});
+ await p.getByRole('link',{name:'So sánh',exact:true}).first().click();await expect(p.getByRole('main').getByText(/31\.000/).first()).toBeVisible();
+ await p.getByRole('link',{name:'Tổng quan',exact:true}).first().click();await expect(p.getByRole('main').getByText(/31\.000/).first()).toBeVisible();
+ const {rows:[sql]}=await c.query('select sum(amount)::text as total,count(*)::int as count from public.expenses where user_id=$1 and deleted_at is null',[f.users[0]]);assert.equal(sql.total,'31000');assert.equal(sql.count,1);
+ const {rows}=await c.query('select id,deleted_at from public.expenses where id=any($1::uuid[])',[[oldId,newId]]);assert.equal(rows.find(x=>x.id===oldId).deleted_at,null);assert.ok(rows.find(x=>x.id===newId).deleted_at);
+ assert.deepEqual(errors,[]);const evidence={sameAccount:true,oldId,newId,receipt,beforeUndo:{reports:88000,count:2},afterUndo:{dashboard:31000,reports:31000,comparison:31000,sql,count:1},oldRecordPreserved:true,newRecordSoftDeleted:true,pageErrors:errors};
+ await writeFile(new URL('post-undo-link.json',import.meta.url),JSON.stringify(evidence,null,2));console.log('POST_UNDO_LINK_PASS',JSON.stringify(evidence));
+}finally{await browser.close();await c.end();}

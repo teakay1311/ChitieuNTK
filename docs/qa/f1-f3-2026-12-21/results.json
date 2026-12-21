@@ -1,0 +1,19 @@
+{
+  "F1": "PASS",
+  "F2": "BLOCKED; prototype withdrawn after concurrency regression",
+  "F3": "PASS",
+  "unit": {
+    "passed": 193,
+    "failed": 0,
+    "files": 32
+  },
+  "pgTAP": {
+    "passed": 102,
+    "files": 6
+  },
+  "preflightProbes": 42,
+  "browserScenarios": 2,
+  "sourceFilesChanged": 4,
+  "newMigrationActive": false,
+  "productionDeployed": false
+}

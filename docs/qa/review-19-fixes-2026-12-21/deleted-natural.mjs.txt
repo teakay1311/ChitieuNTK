@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {chromium} from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import {expect} from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/test.mjs';
+import {readFile,writeFile} from 'node:fs/promises';import {randomUUID} from 'node:crypto';
+const root=new URL('./',import.meta.url),f=JSON.parse(await readFile(new URL('runtime-fixture.json',root),'utf8'));
+const browser=await chromium.launch({headless:true});const ctx=await browser.newContext({viewport:{width:1280,height:900}});const page=await ctx.newPage();
+try{
+ await page.goto(f.url);await page.getByLabel('Địa chỉ Email').fill('qa-0@example.test');await page.getByLabel('Mật khẩu',{exact:true}).fill(f.password);await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();await expect(page.getByRole('heading',{name:'Tổng quan chi tiêu',exact:true})).toBeVisible();await page.waitForLoadState('networkidle');
+ const cats=await(await ctx.request.get(f.url+'/api/v1/categories')).json();const cat=cats.find(x=>!x.hidden_at&&!x.archived_at);const date=new Date().toISOString().slice(0,10),id=randomUUID(),note='review original deleted response';
+ const seeded=await ctx.request.post(f.url+'/api/v1/rpc/save_expense_v3',{data:{p_expense_id:id,p_amount:42000,p_category_id:cat.id,p_date:date,p_timestamp:Date.now(),p_note:note,p_suggestion_proposal_id:null}});assert.equal(seeded.status(),200);
+ assert.ok((await ctx.request.patch(f.url+'/api/v1/expenses?id=eq.'+id,{data:{deleted_at:new Date().toISOString()}})).ok());
+ await page.evaluate(({uid,id,date,note,categoryId})=>sessionStorage.setItem('chi-tieu-ntk-tab-state-v1:'+uid+':dashboard',JSON.stringify({amountStr:'42000',note,date,quickSaveAttempt:{id,key:JSON.stringify([uid,42000,note,categoryId,date]),submitted:true}})),{uid:f.users[0],id,date,note,categoryId:cat.id});
+ await page.reload();await page.waitForLoadState('networkidle');await page.getByLabel('Chọn danh mục',{exact:true}).selectOption(cat.id);
+ let held;
+ await page.route('**/api/v1/expenses?**',async route=>{
+  const u=new URL(route.request().url());if(u.searchParams.get('id')!==`in.(${id})`){await route.continue();return;}
+  const response=await route.fetch();const rows=await response.json();assert.equal(rows[0].id,id);assert.ok(rows[0].deleted_at);held={route,response};
+ });
+ await page.getByRole('button',{name:'Lưu giao dịch',exact:true}).click();await expect.poll(()=>Boolean(held)).toBe(true);await page.getByLabel('Số tiền chi tiêu',{exact:true}).fill('85000');
+ // Forward the original response, unmodified: delay only, no invented/replaced body.
+ await held.route.fulfill({response:held.response});await page.unroute('**/api/v1/expenses?**');await expect(page.getByRole('button',{name:'Lưu giao dịch',exact:true})).toBeEnabled();
+ const state=await page.evaluate(uid=>JSON.parse(sessionStorage.getItem('chi-tieu-ntk-tab-state-v1:'+uid+':dashboard')),f.users[0]);assert.equal(state.amountStr,'85000');assert.equal(state.quickSaveAttempt,null);
+ const sending=page.waitForRequest(r=>r.url().endsWith('/rpc/save_expense_v3')&&r.method()==='POST');await page.getByRole('button',{name:'Lưu giao dịch',exact:true}).click();const next=(await sending).postDataJSON();assert.notEqual(next.p_expense_id,id);await expect(page.getByLabel('Số tiền chi tiêu',{exact:true})).toHaveValue('');
+ const records=await(await ctx.request.get(f.url+'/api/v1/expenses?id=in.('+id+','+next.p_expense_id+')')).json();assert.equal(records.length,2);assert.ok(records.find(x=>x.id===id).deleted_at);const active=records.find(x=>x.id===next.p_expense_id);assert.equal(active.deleted_at,null);assert.equal(Number(active.amount),85000);
+ const evidence={precondition:'Retry an existing UUID already soft-deleted in another tab; form edited while fetchExpensesByIds response is delayed',originalHttpResponseForwardedUnmodified:true,delayedEndpoint:'GET /api/v1/expenses?id=in.(UUID)',submittedAmount:42000,newerFormAmount:85000,attemptCleared:true,originalId:id,nextId:next.p_expense_id,oldRecordStillDeleted:true,newRecordActiveAmount:85000};
+ await writeFile(new URL('deleted-natural.json',root),JSON.stringify(evidence,null,2));await page.screenshot({path:new URL('deleted-natural.png',root).pathname,fullPage:true});console.log('NATURAL_RESPONSE_REPRODUCED',JSON.stringify(evidence));
+}finally{await browser.close();}

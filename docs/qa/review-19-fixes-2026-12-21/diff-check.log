@@ -1,0 +1,3 @@
+PASS: git --no-pager diff --check
+PASS: 47/47 original application-bundle fingerprints unchanged
+PASS: 27/27 scoped OCR entries accounted for; initial 63 entries accounted for (27 reviewed, 36 skipped with reason)

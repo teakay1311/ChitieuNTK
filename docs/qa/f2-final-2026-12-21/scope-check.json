@@ -1,0 +1,17 @@
+{
+  "changedFromF2Baseline": [
+    "worker/data.ts",
+    "worker/index.test.ts",
+    "worker/data.test.ts",
+    "worker/index.ts",
+    "scripts/neon/schema-preflight.mjs",
+    "scripts/neon/preflight-rehearsal.ts"
+  ],
+  "addedFromF2Baseline": [
+    "db/migrations/20261221030000_save_receipt_metadata.sql",
+    "db/tests/save_receipt_metadata.test.sql"
+  ],
+  "baselineFiles": 120,
+  "finalFiles": 122,
+  "f1SourceAndTestsUnchanged": true
+}

@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const read = async name => JSON.parse(await readFile(new URL(name, import.meta.url), 'utf8'));
+const clear = await read('probe-clear.json'), errors = await read('probe-errors.json');
+let failures = 0;
+for (const [name, check] of [
+  ['F1: cleared entry must not regain the old attempt', () => assert.equal(clear.afterOldResponseAttempt, null)],
+  ['F2: opt-in must preserve invalid-input status under the same lock', () => assert.equal(errors.invalidBeforeLock.optIn.status, errors.invalidBeforeLock.legacy.status)],
+  ['F3: rolled-back response must not carry creation receipt', () => assert.equal(errors.rolledBackReceipt.receipt, null)],
+]) {
+  try { check(); console.log('PASS', name); }
+  catch (error) { failures++; console.log('FAIL', name, String(error)); }
+}
+console.log('Acceptance assertions on recorded live QA evidence:', failures, 'failed of 3');
+process.exitCode = failures ? 1 : 0;

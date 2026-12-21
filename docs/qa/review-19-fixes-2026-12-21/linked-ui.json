@@ -1,0 +1,18 @@
+{
+  "evidence": [
+    {
+      "page": "Dashboard",
+      "total": 100000
+    },
+    {
+      "page": "Reports",
+      "total": 100000,
+      "count": 3
+    },
+    {
+      "page": "Comparison",
+      "currentTotal": 100000
+    }
+  ],
+  "pageErrors": []
+}

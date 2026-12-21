@@ -1,0 +1,58 @@
+{
+  "summary": {
+    "review_mode": "delegation",
+    "mode": "workspace",
+    "total_files": 27,
+    "reviewed_files": 27,
+    "skipped_files": 0,
+    "coverage_rate": 100,
+    "workspace_discovery": {
+      "changed_entries": 121,
+      "reviewable_files": 63,
+      "default_excluded_files": 58,
+      "out_of_scope_from_reviewable": 36
+    },
+    "final_excluded_files": 94,
+    "source_changed_during_review": false,
+    "production_changed": false,
+    "findings": {
+      "high": 1,
+      "medium": 2
+    },
+    "checks": {
+      "existing_unit": "161/161 PASS",
+      "pgTAP": "102/102 PASS plus upgrade/concurrency/repair rehearsals",
+      "additional_regressions": "2/2 demonstrate current failures; run only in isolated copy",
+      "real_worker_postgres_chromium": "2 findings reproduced",
+      "related_api_flows": "PASS",
+      "logout_all_three_callers": "PASS",
+      "typecheck_build_diff": "PASS"
+    }
+  },
+  "comments": [
+    {
+      "path": "src/pages/Dashboard.tsx",
+      "start_line": 879,
+      "end_line": 885,
+      "category": "bug",
+      "severity": "high",
+      "content": "R1 — Nhận record đã xóa vẫn gọi completeEntry và xóa quickSaveAttempt dù người dùng đã sửa biểu mẫu trong lúc chờ. Payload trả về được so với lần gửi cũ, không kiểm tra revision biểu mẫu hiện tại. Đã tái hiện: gửi 42.000, đổi thành 85.000, nhận ExpenseRecord deleted khớp lần gửi cũ; form 85.000 còn nhưng attempt=null. Bấm lưu lại tạo UUID mới và expense active 85.000. Ma trận #7 yêu cầu giữ revision mới để xem xét. Cần giữ attempt/UUID và đưa nhánh deleted + revision mới về trạng thái xem xét trước completeEntry; không đổi hành vi lưu mới bình thường. Ca Chromium bổ sung đã chuyển nguyên response GET gốc sau trì hoãn (originalHttpResponseForwardedUnmodified=true), vẫn tái hiện việc đổi UUID."
+    },
+    {
+      "path": "src/pages/Dashboard.tsx",
+      "start_line": 1133,
+      "end_line": 1136,
+      "category": "bug",
+      "severity": "medium",
+      "content": "R2 — Nhánh saveExpensesV3 thành công luôn gọi applyConfirmed với confirmationOnly=false. Khi retry một item đã gửi, RPC idempotent trả record cũ khớp payload nhưng client vẫn đưa ID vào newlySavedIds và đăng ký Undo mới, bỏ qua submittedKey của item. Chromium + PostgreSQL QA đã xác nhận Undo này xóa mềm record cũ. Cần phân biệt xác nhận bản lưu cũ với tạo mới theo trạng thái đối soát từng UUID; không đưa record chỉ được xác nhận vào Undo mới. V3 bỏ qua local category memory nên ca này chưa chứng minh memory bị học lại."
+    },
+    {
+      "path": "scripts/neon/schema-preflight.mjs",
+      "start_line": 6,
+      "end_line": 16,
+      "category": "bug",
+      "severity": "medium",
+      "content": "R3 — Preflight kiểm tra body các wrapper sync nhưng chưa kiểm tra các shared save_expense_v2/v3 mà chúng gọi. Trong transaction QA, chỉ thay save_expense_v3 bằng định nghĩa cũ, giữ các contract/FK/trigger mới; verifyAppSchema với login role API hạn chế vẫn pass, nhưng retry UUID đã lưu khi category bị ẩn lại lỗi CATEGORY_NEEDS_REVIEW. Đây là schema drift giả lập đã rollback, không phải khẳng định production đang lệch như vậy. Cần bổ sung contract cho shared save và các định nghĩa M3 thiết yếu cùng regression mixed-schema trước phát hành."
+    }
+  ]
+}

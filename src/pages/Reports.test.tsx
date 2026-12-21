@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { format, startOfMonth } from 'date-fns';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { addMonths, format, startOfMonth } from 'date-fns';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Reports } from './Reports';
+import { fetchExpenseReportPage, type ExpenseReportPage } from '../lib/backend';
 
 const state = vi.hoisted(() => ({ user: { id: 'user-1' }, expenses: [] as any[], drafts: [] as any[] }));
 
@@ -36,11 +37,11 @@ vi.mock('../contexts/ThemeContext', () => ({ useTheme: () => ({ actualTheme: 'li
 vi.mock('../contexts/UndoContext', () => ({ useUndo: () => ({ registerUndo: vi.fn() }) }));
 vi.mock('../contexts/FeedbackContext', () => ({ useFeedback: () => ({ notify: vi.fn() }) }));
 vi.mock('../contexts/OfflineSyncContext', () => ({ useOfflineSync: () => ({ drafts: state.drafts }) }));
-vi.mock('../lib/supabase', () => ({
+vi.mock('../lib/backend', () => ({
   deleteExpense: vi.fn(),
   fetchExpenseById: vi.fn(),
   isCategorySelectable: () => true,
-  logSupabaseError: vi.fn(),
+  logBackendError: vi.fn(),
   OperationType: { GET: 'GET' },
   restoreExpense: vi.fn(),
   fetchExpenseReportPage: vi.fn(async (filter: { categoryId?: string; pendingIds?: string[] }, _sort: unknown, page: number, pageSize: number) => {
@@ -71,6 +72,8 @@ const renderReports = () => render(<MemoryRouter><Reports /><LocationProbe /></M
 describe('Reports data states', () => {
   beforeEach(() => {
     sessionStorage.clear();
+    localStorage.clear();
+    state.user = { id: 'user-1' };
     state.expenses = [];
     state.drafts = [];
     Object.defineProperty(window, 'matchMedia', {
@@ -139,6 +142,108 @@ describe('Reports data states', () => {
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
     fireEvent.click(openDraft);
     expect(screen.getByTestId('location')).toHaveTextContent('/?draft=draft-1#offline-drafts');
+  });
+
+  it('honors a discard from another tab even if the marker was cleared before a late report response', async () => {
+    const date = format(startOfMonth(new Date()), 'yyyy-MM-dd');
+    state.drafts = [{ id: 'draft-1', userId: 'user-1', amount: 31000, categoryId: 'food', date, timestamp: 1, note: 'Discarded expense' }];
+    const request = vi.mocked(fetchExpenseReportPage);
+    const result: ExpenseReportPage = { rows: [], totalCount: 0, page: 1, pageSize: 50 };
+    let finishRequest!: () => void;
+    request.mockImplementationOnce(() => new Promise(resolve => { finishRequest = () => resolve(result); }));
+    const view = renderReports();
+
+    const key = 'chi-tieu-ntk-offline-expense-discards-v1';
+    const marker = JSON.stringify([{ userId: 'user-1', id: 'draft-1', createdAt: new Date().toISOString() }]);
+    expect(localStorage.getItem(key)).toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: marker }));
+      window.dispatchEvent(new StorageEvent('storage', { key, oldValue: marker }));
+      finishRequest();
+    });
+    expect(await screen.findByRole('button', { name: 'reports.table' })).toBeInTheDocument();
+    expect(screen.queryByText('Discarded expense')).not.toBeInTheDocument();
+    expect(screen.queryByText('Including 1 pending transaction(s).')).not.toBeInTheDocument();
+
+    state.user = { id: 'user-2' };
+    state.drafts = [{ ...state.drafts[0], userId: 'user-2', note: 'Other account draft' }];
+    view.rerender(<MemoryRouter><Reports /><LocationProbe /></MemoryRouter>);
+    expect(await screen.findByText('Other account draft')).toBeInTheDocument();
+    expect(screen.queryByText('Discarded expense')).not.toBeInTheDocument();
+  });
+
+  it('withholds stale totals when a discarded draft was already counted on the server', async () => {
+    const date = format(startOfMonth(new Date()), 'yyyy-MM-dd');
+    const expense = { id: 'discarded', userId: 'user-1', amount: 31000, categoryId: 'food', date, timestamp: 1, note: 'Already on server' };
+    state.expenses = [expense];
+    state.drafts = [expense];
+    sessionStorage.setItem('chi-tieu-ntk-tab-state-v1:user-1:reports', JSON.stringify({ categoryFilter: 'food' }));
+    const view = renderReports();
+    expect(await screen.findByText('Already on server')).toBeInTheDocument();
+
+    const key = 'chi-tieu-ntk-offline-expense-discards-v1';
+    const marker = JSON.stringify([{ userId: 'user-1', id: expense.id, createdAt: new Date().toISOString(), date, categoryId: 'transport' }]);
+    vi.mocked(fetchExpenseReportPage).mockRejectedValueOnce(new Error('Unavailable'));
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: marker }));
+    });
+    expect(await screen.findByText('reports.discardedRefreshError')).toBeInTheDocument();
+    expect(screen.queryByText('Already on server')).not.toBeInTheDocument();
+    expect(screen.queryByText('31000 VND')).not.toBeInTheDocument();
+
+    state.expenses = [];
+    state.drafts = [];
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key, oldValue: marker }));
+      view.rerender(<MemoryRouter><Reports /><LocationProbe /></MemoryRouter>);
+    });
+    expect(await screen.findByRole('button', { name: 'reports.table' })).toBeInTheDocument();
+    expect(screen.queryByText('reports.discardedRefreshError')).not.toBeInTheDocument();
+  });
+
+  it.each(['date', 'category'] as const)('keeps the report visible when a discard outside its %s filter is proven unsent', async (filter) => {
+    const month = startOfMonth(new Date());
+    state.expenses = [{ id: 'saved', amount: 400000, categoryId: 'food', date: format(month, 'yyyy-MM-dd'), timestamp: 1, note: 'Unaffected expense' }];
+    sessionStorage.setItem('chi-tieu-ntk-tab-state-v1:user-1:reports', JSON.stringify({ categoryFilter: 'food' }));
+    renderReports();
+    expect(await screen.findByText('Unaffected expense')).toBeInTheDocument();
+    const marker = {
+      userId: 'user-1', id: 'outside-filter', createdAt: new Date().toISOString(), neverSubmitted: true,
+      date: format(filter === 'date' ? addMonths(month, 1) : month, 'yyyy-MM-dd'),
+      categoryId: filter === 'category' ? 'transport' : 'food',
+    };
+
+    vi.mocked(fetchExpenseReportPage).mockRejectedValueOnce(new Error('Unavailable'));
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'chi-tieu-ntk-offline-expense-discards-v1', newValue: JSON.stringify([marker]) }));
+    });
+    expect(await screen.findByText('reports.refreshError')).toBeInTheDocument();
+    expect(screen.getByText('Unaffected expense')).toBeInTheDocument();
+    expect(screen.queryByText('reports.discardedRefreshError')).not.toBeInTheDocument();
+  });
+
+  it('keeps filtered totals when a discarded draft exists on the server outside that filter', async () => {
+    const date = format(startOfMonth(new Date()), 'yyyy-MM-dd');
+    const saved = { id: 'saved', userId: 'user-1', amount: 480000, categoryId: 'food', date, timestamp: 1, note: 'Unaffected expense', createdAt: `${date}T00:00:00Z`, updatedAt: `${date}T00:00:00Z`, deletedAt: null };
+    const draft = { ...saved, id: 'discarded', amount: 33000, categoryId: 'transport' };
+    state.drafts = [draft];
+    sessionStorage.setItem('chi-tieu-ntk-tab-state-v1:user-1:reports', JSON.stringify({ categoryFilter: 'food' }));
+    vi.mocked(fetchExpenseReportPage).mockResolvedValueOnce({ rows: [saved], totalCount: 1, page: 1, pageSize: 50,
+      summary: { totalAmount: 480000, largestAmount: 480000, transactionCount: 1, categoryTotals: [], timeTotals: [],
+        populatedBucketCount: 1, inclusivePeriodDays: 31, savedPendingIds: [draft.id], includedPendingIds: [] },
+    });
+    renderReports();
+    expect(await screen.findByText('Unaffected expense')).toBeInTheDocument();
+
+    vi.mocked(fetchExpenseReportPage).mockRejectedValueOnce(new Error('Unavailable'));
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: 'chi-tieu-ntk-offline-expense-discards-v1', newValue: JSON.stringify([draft]),
+      }));
+    });
+    expect(await screen.findByText('reports.refreshError')).toBeInTheDocument();
+    expect(screen.getByText('Unaffected expense')).toBeInTheDocument();
+    expect(screen.queryByText('reports.discardedRefreshError')).not.toBeInTheDocument();
   });
 
   it('keeps keyboard focus inside the period dialog and restores the trigger', async () => {

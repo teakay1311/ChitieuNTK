@@ -50,7 +50,7 @@ function registerDesktopApi(origin, isAppUrl) {
     else if (response.ok && authToken && saved === requestToken) save(authToken);
 
     const exposedHeaders = Array.from(response.headers).filter(([name]) =>
-      ['content-type', 'content-range', 'x-chitieu-mutation'].includes(name));
+      ['content-type', 'content-range', 'x-chitieu-mutation', 'x-chitieu-save-receipt'].includes(name));
     return {
       status: response.status, headers: exposedHeaders,
       body,

@@ -4,7 +4,7 @@ type CachedEvidence = CategorySuggestionEvidence & { cachedAt: string };
 type SuggestionCache = {
   catalogVersion: typeof CATEGORY_SUGGESTION_CATALOG_VERSION;
   aliases: CategorySuggestionAlias[];
-  evidence: Record<string, CachedEvidence>;
+  evidence: Record<string, CachedEvidence[]>;
 };
 
 const CACHE_PREFIX = 'chi-tieu-ntk-category-suggestions-v2';
@@ -27,7 +27,15 @@ export function readCategorySuggestionCache(userId: string): SuggestionCache {
     return {
       catalogVersion: CATEGORY_SUGGESTION_CATALOG_VERSION,
       aliases: Array.isArray(parsed.aliases) ? parsed.aliases : [],
-      evidence: parsed.evidence && typeof parsed.evidence === 'object' ? parsed.evidence : {},
+      evidence: parsed.evidence && typeof parsed.evidence === 'object'
+        ? Object.fromEntries(Object.entries(parsed.evidence).map(([key, value]) => [key,
+          (Array.isArray(value) ? value : [value]).filter((item): item is CachedEvidence => Boolean(item)
+            && typeof item === 'object' && typeof item.categoryId === 'string'
+            && item.signalKey === key && ['whole', 'bigram', 'token'].includes(item.signalKind)
+            && Number.isInteger(item.observationCount) && item.observationCount > 0
+            && Number.isFinite(item.weightedCount) && item.weightedCount >= 0
+            && Number.isFinite(Date.parse(item.cachedAt)) && Number.isFinite(Date.parse(item.asOf))),
+        ])) : {},
     };
   } catch {
     return emptyCache();
@@ -51,19 +59,21 @@ export function cacheCategorySuggestionAliases(userId: string, aliases: Category
 export function cacheCategorySuggestionEvidence(userId: string, evidence: CategorySuggestionEvidence[]) {
   const cache = readCategorySuggestionCache(userId);
   const cachedAt = new Date().toISOString();
-  evidence.forEach((item) => {
-    cache.evidence[item.signalKey] = { ...item, cachedAt };
-  });
+  for (const key of new Set(evidence.map(item => item.signalKey))) {
+    const entries = new Map<string, CachedEvidence>();
+    evidence.filter(item => item.signalKey === key).forEach(item => {
+      entries.set(JSON.stringify([item.signalKind, item.categoryId]), { ...item, cachedAt });
+    });
+    cache.evidence[key] = [...entries.values()];
+  }
   writeCache(userId, cache);
 }
 
 export function readFreshCategorySuggestionEvidence(userId: string, signalKeys: string[]) {
   const now = Date.now();
   const cache = readCategorySuggestionCache(userId);
-  return signalKeys.flatMap((key) => {
-    const item = cache.evidence[key];
-    return item && now - new Date(item.cachedAt).getTime() <= EVIDENCE_TTL_MS ? [item] : [];
-  });
+  return [...new Set(signalKeys)].flatMap(key => (cache.evidence[key] || [])
+    .filter(item => now >= Date.parse(item.cachedAt) && now - Date.parse(item.cachedAt) <= EVIDENCE_TTL_MS));
 }
 
 export function clearCategorySuggestionCache(userId: string) {

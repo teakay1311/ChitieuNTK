@@ -1,0 +1,259 @@
+{
+  "requests": [
+    {
+      "path": "/api/auth/get-session",
+      "status": 200
+    },
+    {
+      "path": "/api/auth/sign-in/email",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/bootstrap_user_data",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/categories",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/categories",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/profiles",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/get_category_suggestion_status_v3",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/initialize_category_suggestions_v3",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/categories",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/category_suggestion_aliases",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/profiles",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/get_category_suggestion_status_v3",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/categories",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/auth/get-session",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/bootstrap_user_data",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/categories",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/profiles",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/categories",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/get_category_suggestion_status_v3",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/category_suggestion_aliases",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/get_category_suggestion_status_v3",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/get_category_suggestion_v3",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/save_expenses_v3",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/get_category_suggestion_status_v3",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/profiles",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/categories",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/category_suggestion_aliases",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/categories",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/profiles",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/category_suggestion_aliases",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/get_category_suggestion_status_v3",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/categories",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/categories",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/save_expense_v3",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/save_expense_v3",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/categories",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/profiles",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/categories",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/expenses",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/category_suggestion_aliases",
+      "status": 200
+    },
+    {
+      "path": "/api/v1/rpc/get_category_suggestion_status_v3",
+      "status": 200
+    }
+  ],
+  "runtime": "Actual Worker.fetch + Better Auth + PostgreSQL 17, restricted runtime logins, Chromium; isolated localhost",
+  "findings": {
+    "batchRetry": {
+      "existingExpenseId": "6f06959c-63f6-4e9a-a7e9-ca5a5fe8d034",
+      "alreadySubmitted": true,
+      "newUndoRegistered": true,
+      "memoryLearnedAgain": false,
+      "undoSoftDeletedExistingRecord": true
+    },
+    "deletedForm": {
+      "originalId": "e37aa471-7beb-45f2-a5a1-2aacc8f788a5",
+      "newId": "2676265d-a5bd-4fb0-8c62-96da438dc4d4",
+      "newerFormPreserved": true,
+      "attemptCleared": true,
+      "newUuidGeneratedOnRetry": true,
+      "newActiveExpenseAmount": 85000
+    }
+  },
+  "errors": []
+}

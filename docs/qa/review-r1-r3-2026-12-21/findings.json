@@ -1,0 +1,52 @@
+{
+  "review_mode": "delegation",
+  "mode": "workspace",
+  "summary": {
+    "total_files": 9,
+    "reviewed_files": 9,
+    "skipped_files": 0,
+    "coverage_rate": 100,
+    "discovery": {
+      "entries": 200,
+      "initial_reviewable": 86,
+      "initial_default_excluded": 114,
+      "out_of_scope_from_reviewable": 77,
+      "final_excluded": 191,
+      "bundle_files": 13,
+      "bundle_default_excluded_test_files": 4
+    },
+    "findings": {
+      "high": 1,
+      "medium": 1,
+      "low": 1
+    },
+    "application_source_changed": false,
+    "production_changed": false
+  },
+  "comments": [
+    {
+      "path": "src/pages/Dashboard.tsx",
+      "start_line": 951,
+      "end_line": 951,
+      "category": "bug",
+      "severity": "high",
+      "content": "F1 — R1 còn thiếu guard sau await fetchExpensesByIds: GET trả [] sau khi người dùng đã Clear và nhập entry mới vẫn chạy setQuickSaveAttempt bằng UUID cũ. completeEntry có ownsEntry() nên không dọn attempt vừa bị gắn sai này. Chromium + Worker/PG QA, chuyển nguyên response GET gốc: attempt=null sau Clear và sau nhập mới, nhưng callback gắn lại originalId; với entry mới cùng 42.000/note/category/date, lần Save tiếp theo chỉ xác nhận record cũ, xóa form và không POST tạo mới. Kết quả chỉ 1 giao dịch/42.000 thay vì hai lần nhập/lưu độc lập. Bằng chứng probe-clear.json/.log và clear-old-attempt-restored.png. Cần kiểm quyền sở hữu entry trước mọi lần ghi attempt sau await; giữ kết quả request cũ tách khỏi entry mới, bổ sung regression GET-rỗng + Clear."
+    },
+    {
+      "path": "worker/data.ts",
+      "start_line": 95,
+      "end_line": 99,
+      "category": "bug",
+      "severity": "medium",
+      "content": "F2 — Receipt path lấy advisory lock trước validation nghiệp vụ của RPC, mới chỉ kiểm UUID. Đối chứng cùng payload save_expense_v3 với p_amount=null và UUID đang bị transaction QA khác khóa: không opt-in trả 400/P0001/EXPENSE_INVALID trong 24ms; opt-in đợi 10.025ms rồi trả 500/INTERNAL_ERROR; thả khóa thì opt-in lại trả400. Đây là thay đổi error contract/fail-fast được kế hoạch yêu cầu giữ. Chưa tái hiện từ form UI vì form chặn amount không hợp lệ. Cần bỏ receipt-prelock cho đầu vào không đủ điều kiện để RPC gốc tự kiểm tra và giữ nguyên lỗi, không lặp validation thành nghiệp vụ mới. Bằng chứng probe-errors.json → invalidBeforeLock."
+    },
+    {
+      "path": "worker/data.ts",
+      "start_line": 114,
+      "end_line": 119,
+      "category": "bug",
+      "severity": "low",
+      "content": "F3 — Header receipt được tạo trước result() và giữ lại khi result trả406/PGRST116; index rollback transaction nhưng vẫn chuyển nguyên header ra ngoài. Gửi save_expenses_v3 gồm hai UUID mới với Prefer receipt và Accept object: HTTP406, header createdIds có cả2 ID nhưng SELECT sau request có0 committed rows. Client hiện tại kiểm response.ok nên ca này chưa tạo Undo sai; tuy nhiên receipt không còn bảo đảm chỉ đại diện INSERT đã commit như thiết kế. Cần bỏ header receipt khỏi mọi response không commit/thành công và bổ sung case406. Bằng chứng probe-errors.json → rolledBackReceipt."
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+[
+  "macos/cloud.cjs",
+  "macos/cloud.test.ts",
+  "scripts/neon/preflight-rehearsal.ts",
+  "scripts/neon/schema-preflight.mjs",
+  "scripts/neon/test-db.ts",
+  "src/lib/backend.ts",
+  "src/lib/cloudBackend.ts",
+  "src/lib/saveReceipt.test.ts",
+  "src/pages/Dashboard.test.tsx",
+  "src/pages/Dashboard.tsx",
+  "worker/data.ts",
+  "worker/index.test.ts",
+  "worker/index.ts"
+]

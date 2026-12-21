@@ -1,0 +1,10 @@
+[
+  {
+    "path": "worker/data.ts",
+    "start_line": 95,
+    "end_line": 99,
+    "category": "bug",
+    "severity": "medium",
+    "content": "[F2 còn tồn tại; không phải hồi quy mới của guard F1/F3] Receipt lấy advisory lock trước validation của SQL. Cùng amount=null và UUID đang khóa: không receipt trả 400/EXPENSE_INVALID trong 24 ms, có receipt trả 500/INTERNAL_ERROR sau 10034 ms. Batch có dòng đầu category hidden và dòng sau locked cũng từ 400/CATEGORY_NEEDS_REVIEW trong 25 ms thành 500 sau 10027 ms. Cổng A3/A4 và toàn bộ kế hoạch chưa đạt; cần thiết kế F2 khác bảo toàn validation/error order và concurrency. Không áp lại prototype metadata đã bị loại. Bằng chứng: final-errors.json, batch-error-order.json."
+  }
+]

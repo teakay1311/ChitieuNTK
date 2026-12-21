@@ -1,0 +1,27 @@
+FAIL F1: cleared entry must not regain the old attempt AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ {
++   id: '738adcad-a11a-46ed-91fa-a02cb8fad7dc',
++   key: '["3cd5097e-70de-4bcd-84fc-fdc963a5ce90",42000,"clear while retry lookup pending","8d9f613d-7054-4f37-9836-842c5129220c","2026-12-21"]',
++   submitted: true
++ }
+- null
+
+FAIL F2: opt-in must preserve invalid-input status under the same lock AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+500 !== 400
+
+FAIL F3: rolled-back response must not carry creation receipt AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ {
++   createdIds: [
++     'ae5b7fb7-e692-4cc1-9024-46d06e91a04b',
++     'f7a3ad44-9f67-4374-897b-bfc2df3aa00d'
++   ],
++   v: 1
++ }
+- null
+
+Acceptance assertions on recorded live QA evidence: 3 failed of 3

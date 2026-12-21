@@ -41,6 +41,15 @@ export function isReadRequest(request: Request, resource: string) {
     || (Object.hasOwn(rpc, name) && rpc[name].read === true);
 }
 
+const receiptFunctions = new Set(['save_expense_v2', 'save_expense_v3', 'save_expenses_v2', 'save_expenses_v3']);
+const recoverableFunctions = new Set([...receiptFunctions,
+  'sync_offline_expense_draft', 'sync_offline_expense_draft_v2', 'sync_offline_expense_draft_v3']);
+export function wantsSaveReceipt(request: Request, resource: string) {
+  return request.method === 'POST' && receiptFunctions.has(resource.replace(/^rpc\//, ''))
+    && resource.startsWith('rpc/')
+    && request.headers.get('prefer')?.split(',').some(token => token.trim() === 'ntk-save-receipt=v1') === true;
+}
+
 const maxBodyBytes = 4 * 1024 * 1024;
 async function jsonBody(request: Request) {
   const reader = request.body?.getReader();
@@ -74,22 +83,66 @@ function result(request: Request, rows: unknown[], headers: HeadersInit = {}) {
   return Response.json(rows, { headers });
 }
 
-async function callFunction(client: ClientBase, request: Request, name: string) {
+type PreparedRpc = { name: string; sql: string; input: unknown[]; receiptIds: string[] | null };
+
+async function prepareRpc(request: Request, name: string): Promise<PreparedRpc> {
   if (!Object.hasOwn(rpc, name) || request.method !== 'POST') throw new ApiError(404, 'NOT_FOUND');
   const spec = rpc[name];
   const fields = spec.args ? spec.args.split(' ').map(field => field.split(':')) : [];
   const payload = object(await jsonBody(request));
   if (!fields.every(([key]) => Object.hasOwn(payload, key)) || Object.keys(payload).length !== fields.length) return invalid();
+  let receiptIds: string[] | null = null;
+  if (wantsSaveReceipt(request, 'rpc/' + name)) {
+    const items = name.startsWith('save_expenses_') ? payload.p_expenses : [{ id: payload.p_expense_id }];
+    // Invalid/legacy UUID representations retain the original RPC validation and errors.
+    if (Array.isArray(items) && items.length > 0 && items.length <= 100
+      && items.every(item => item && typeof item === 'object' && typeof item.id === 'string' && uuid.test(item.id))) {
+      receiptIds = [...new Set(items.map(item => (item.id as string).toLowerCase()))].sort();
+    }
+  }
   const args = fields.map(([, cast], index) => '$' + (index + 1) + '::' + cast).join(', ');
   const input = fields.map(([key, cast]) => cast === 'jsonb' && payload[key] !== null
     ? JSON.stringify(payload[key]) : payload[key]);
   const call = 'public.' + name + '(' + args + ')';
+  return { name, sql: spec.rows ? 'select to_jsonb(item) as data from ' + call + ' as item'
+    : 'select to_jsonb(' + call + ') as data', input, receiptIds };
+}
+
+export async function prepareExpenseRpc(request: Request, resource: string) {
+  const name = resource.startsWith('rpc/') ? resource.slice(4) : '';
+  if (request.method !== 'POST' || !recoverableFunctions.has(name)) return undefined;
+  return prepareRpc(request, name);
+}
+
+export async function executeRpc(client: ClientBase, request: Request, prepared: PreparedRpc, userId: string,
+  control?: { beforeExecute(): Promise<void>; beforeMetadata(): Promise<void> }) {
+  const { name, sql, input, receiptIds } = prepared;
+  await control?.beforeExecute();
+  const { rows } = await client.query(sql, input);
+  const spec = rpc[name];
   if (spec.rows) {
-    const { rows } = await client.query('select to_jsonb(item) as data from ' + call + ' as item', input);
-    return result(request, rows.map(row => row.data));
+    const records = rows.map(row => row.data);
+    const headers = new Headers();
+    if (receiptIds) {
+      await control?.beforeMetadata();
+      const { rows: [metadata] } = await client.query(`select current_setting('ntk.save_receipt_version', true) as version,
+        current_setting('ntk.save_receipt_created_ids', true) as ids`);
+      let created: unknown;
+      try { created = JSON.parse(metadata?.ids ?? ''); } catch { /* Invalid metadata is unknown, not a failed save. */ }
+      if (metadata?.version === '1' && Array.isArray(created) && created.length <= 100
+        && created.every(id => typeof id === 'string' && uuid.test(id) && receiptIds.includes(id.toLowerCase())
+          && records.some(row => row?.id === id.toLowerCase() && row.user_id === userId.toLowerCase() && row.deleted_at === null))) {
+        headers.set('x-chitieu-save-receipt', JSON.stringify({ v: 1,
+          createdIds: [...new Set(created.map(id => id.toLowerCase()))].sort() }));
+      }
+    }
+    return result(request, records, headers);
   }
-  const { rows } = await client.query('select to_jsonb(' + call + ') as data', input);
   return Response.json(rows[0].data);
+}
+
+async function callFunction(client: ClientBase, request: Request, name: string, userId: string) {
+  return executeRpc(client, request, await prepareRpc(request, name), userId);
 }
 
 const operators = { eq: '=', lte: '<=', gte: '>=' };
@@ -105,6 +158,7 @@ function queryOptions(query: URLSearchParams, filters: string[], bind: (value: u
       continue;
     }
     const separator = rule.indexOf('.');
+    if (separator <= 0) return invalid();
     const op = rule.slice(0, separator);
     const value = rule.slice(separator + 1);
     if (Object.hasOwn(operators, op)) {
@@ -129,7 +183,7 @@ function queryOptions(query: URLSearchParams, filters: string[], bind: (value: u
 }
 
 export async function handleData(client: ClientBase, request: Request, resource: string, userId: string) {
-  if (resource.startsWith('rpc/')) return callFunction(client, request, resource.slice(4));
+  if (resource.startsWith('rpc/')) return callFunction(client, request, resource.slice(4), userId);
   if (!Object.hasOwn(tables, resource)) throw new ApiError(404, 'NOT_FOUND');
   const { filters, insert, update, delete: allowDelete } = tables[resource];
   const params: unknown[] = [];

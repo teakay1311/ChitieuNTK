@@ -1,0 +1,6 @@
+2026-12-21 05:51:20.238 UTC [558] ERROR:  QA forced commit failure
+2026-12-21 05:51:20.238 UTC [558] CONTEXT:  PL/pgSQL function qa_review_reject_commit() line 2 at RAISE
+2026-12-21 05:51:20.238 UTC [558] STATEMENT:  commit
+2026-12-21 05:51:20.239 UTC [558] WARNING:  there is no transaction in progress
+2026-12-21 05:51:47.868 UTC [566] ERROR:  CATEGORY_NEEDS_REVIEW
+2026-12-21 05:51:47.868 UTC [566] CONTEXT:  PL/pgSQL function save_expense_v3(uuid,numeric,uuid,date,bigint,text,uuid) line 20 at RAISE

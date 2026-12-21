@@ -1,0 +1,457 @@
+--- before/worker/data.ts
++++ after/worker/data.ts
+@@ -42,6 +42,8 @@
+ }
+ 
+ const receiptFunctions = new Set(['save_expense_v2', 'save_expense_v3', 'save_expenses_v2', 'save_expenses_v3']);
++const recoverableFunctions = new Set([...receiptFunctions,
++  'sync_offline_expense_draft', 'sync_offline_expense_draft_v2', 'sync_offline_expense_draft_v3']);
+ export function wantsSaveReceipt(request: Request, resource: string) {
+   return request.method === 'POST' && receiptFunctions.has(resource.replace(/^rpc\//, ''))
+     && resource.startsWith('rpc/')
+@@ -81,47 +83,68 @@
+   return Response.json(rows, { headers });
+ }
+ 
+-async function callFunction(client: ClientBase, request: Request, name: string, userId: string) {
++type PreparedRpc = { name: string; sql: string; input: unknown[]; receiptIds: string[] | null };
++
++async function prepareRpc(request: Request, name: string): Promise<PreparedRpc> {
+   if (!Object.hasOwn(rpc, name) || request.method !== 'POST') throw new ApiError(404, 'NOT_FOUND');
+   const spec = rpc[name];
+   const fields = spec.args ? spec.args.split(' ').map(field => field.split(':')) : [];
+   const payload = object(await jsonBody(request));
+   if (!fields.every(([key]) => Object.hasOwn(payload, key)) || Object.keys(payload).length !== fields.length) return invalid();
+   let receiptIds: string[] | null = null;
+-  const existing = new Set<string>();
+   if (wantsSaveReceipt(request, 'rpc/' + name)) {
+     const items = name.startsWith('save_expenses_') ? payload.p_expenses : [{ id: payload.p_expense_id }];
+     // Invalid/legacy UUID representations retain the original RPC validation and errors.
+     if (Array.isArray(items) && items.length > 0 && items.length <= 100
+       && items.every(item => item && typeof item === 'object' && typeof item.id === 'string' && uuid.test(item.id))) {
+       receiptIds = [...new Set(items.map(item => (item.id as string).toLowerCase()))].sort();
+-      await client.query(`select pg_advisory_xact_lock(hashtextextended($1::uuid::text || ':' || expense_id::text, 0))
+-        from (select distinct unnest($2::uuid[]) as expense_id order by expense_id) ids`, [userId, receiptIds]);
+-      // Separate READ COMMITTED statement: the snapshot must be taken after waiting for the locks.
+-      const { rows } = await client.query(`select id from public.expenses
+-        where user_id=$1::uuid and id=any($2::uuid[]) order by id for update`, [userId, receiptIds]);
+-      rows.forEach(row => existing.add(row.id));
+     }
+   }
+   const args = fields.map(([, cast], index) => '$' + (index + 1) + '::' + cast).join(', ');
+   const input = fields.map(([key, cast]) => cast === 'jsonb' && payload[key] !== null
+     ? JSON.stringify(payload[key]) : payload[key]);
+   const call = 'public.' + name + '(' + args + ')';
++  return { name, sql: spec.rows ? 'select to_jsonb(item) as data from ' + call + ' as item'
++    : 'select to_jsonb(' + call + ') as data', input, receiptIds };
++}
++
++export async function prepareExpenseRpc(request: Request, resource: string) {
++  const name = resource.startsWith('rpc/') ? resource.slice(4) : '';
++  if (request.method !== 'POST' || !recoverableFunctions.has(name)) return undefined;
++  return prepareRpc(request, name);
++}
++
++export async function executeRpc(client: ClientBase, request: Request, prepared: PreparedRpc, userId: string,
++  control?: { beforeExecute(): Promise<void>; beforeMetadata(): Promise<void> }) {
++  const { name, sql, input, receiptIds } = prepared;
++  await control?.beforeExecute();
++  const { rows } = await client.query(sql, input);
++  const spec = rpc[name];
+   if (spec.rows) {
+-    const { rows } = await client.query('select to_jsonb(item) as data from ' + call + ' as item', input);
+     const records = rows.map(row => row.data);
+     const headers = new Headers();
+     if (receiptIds) {
+-      const createdIds = receiptIds.filter(id => !existing.has(id) && records.some(row =>
+-        row?.id === id && row.user_id === userId.toLowerCase() && row.deleted_at === null));
+-      headers.set('x-chitieu-save-receipt', JSON.stringify({ v: 1, createdIds }));
++      await control?.beforeMetadata();
++      const { rows: [metadata] } = await client.query(`select current_setting('ntk.save_receipt_version', true) as version,
++        current_setting('ntk.save_receipt_created_ids', true) as ids`);
++      let created: unknown;
++      try { created = JSON.parse(metadata?.ids ?? ''); } catch { /* Invalid metadata is unknown, not a failed save. */ }
++      if (metadata?.version === '1' && Array.isArray(created) && created.length <= 100
++        && created.every(id => typeof id === 'string' && uuid.test(id) && receiptIds.includes(id.toLowerCase())
++          && records.some(row => row?.id === id.toLowerCase() && row.user_id === userId.toLowerCase() && row.deleted_at === null))) {
++        headers.set('x-chitieu-save-receipt', JSON.stringify({ v: 1,
++          createdIds: [...new Set(created.map(id => id.toLowerCase()))].sort() }));
++      }
+     }
+     return result(request, records, headers);
+   }
+-  const { rows } = await client.query('select to_jsonb(' + call + ') as data', input);
+   return Response.json(rows[0].data);
+ }
+ 
++async function callFunction(client: ClientBase, request: Request, name: string, userId: string) {
++  return executeRpc(client, request, await prepareRpc(request, name), userId);
++}
++
+ const operators = { eq: '=', lte: '<=', gte: '>=' };
+ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+ 
+--- before/worker/index.test.ts
++++ after/worker/index.test.ts
+@@ -1,23 +1,39 @@
+ // @vitest-environment node
+-import { beforeEach, expect, it, vi } from 'vitest';
+-const state=vi.hoisted(() => ({error:null as any, commitError:false, queries:[] as string[], existing:[] as {id:string}[], record:null as any, records:null as any[] | null}));
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++import { DatabaseError } from 'pg';
++const state=vi.hoisted(() => ({error:null as any, errors:[] as unknown[], commitError:null as unknown,
++ metadataError:null as unknown, rollbackError:null as unknown, metadataVersion:'1', metadataIds:null as string | null,
++ afterRpc:null as (()=>void) | null, afterCommit:null as (()=>void) | null,
++ queries:[] as string[], calls:[] as {sql:string;values:unknown[]}[], existing:[] as {id:string}[], record:null as any, records:null as any[] | null}));
+ vi.mock('./auth', () => ({ desktopOrigin:'http://desktop.local', createAuth:() => ({api:{getSession:async () => ({user:{id:'user',email:'qa@example.test'}})}}) }));
+-vi.mock('pg', () => ({
++vi.mock('pg', async importOriginal => ({
++ ...await importOriginal<typeof import('pg')>(),
+  Pool:class { async end() {} },
+- Client:class { async connect() {} async end() {} async query(sql: string) {
++ Client:class { on() {} async connect() {} async end() {} async query(sql: string, values:unknown[] = []) {
+    state.queries.push(sql);
+-   if(sql === 'commit' && state.commitError) throw {code:'XX000'};
++   state.calls.push({sql,values:[...values]});
++   if(sql === 'commit') {if(state.commitError) throw state.commitError===true?{code:'XX000'}:state.commitError;state.afterCommit?.();}
++   if(sql === 'rollback' && state.rollbackError) throw state.rollbackError;
+    if(sql.startsWith('select id from public.expenses')) return {rows:state.existing};
++   if(sql.includes("current_setting('ntk.save_receipt_version'")) {
++     if(state.metadataError) throw state.metadataError;
++     return {rows:[{version:state.metadataVersion,ids:state.metadataIds??JSON.stringify(state.existing.length?[]:(state.records??[state.record]).filter(Boolean).map(x=>x.id))}]};
++   }
+    if(sql.startsWith('select to_jsonb')) {
++     state.afterRpc?.();
++     const error=state.errors.shift();if(error)throw error;
+      if(state.error) throw state.error;
+      return {rows:(state.records ?? [state.record]).map(data => ({data}))};
+    }
+-   return {rows:[]};
++   return {rows:[],command:sql==='rollback'?'ROLLBACK':sql.toUpperCase()};
+  } },
+ }));
+ import worker from './index';
+ const env={MAINTENANCE_MODE:'off',AUTH_SECRET:'qa-only',APP_URL:'http://localhost',LOCAL_AUTH_DB_URL:'qa',LOCAL_APP_DB_URL:'qa'} as any;
+-beforeEach(() => { state.error=null; state.commitError=false; state.queries=[]; state.existing=[]; state.record=null; state.records=null; });
++beforeEach(() => { state.error=null;state.errors=[];state.commitError=null;state.metadataError=null;state.rollbackError=null;
++ state.metadataVersion='1';state.metadataIds=null;state.afterRpc=null;state.afterCommit=null;state.calls=[];
++ state.queries=[];state.existing=[];state.record=null;state.records=null;vi.spyOn(console,'error').mockImplementation(()=>{}); });
++afterEach(()=>vi.restoreAllMocks());
+ it.each([['23502',400,'INVALID_REQUEST'],['23503',409,'CONFLICT'],['42501',403,'FORBIDDEN'],['P0001',400,'EXPENSE_CANCELLED']])
+  ('maps PostgreSQL %s without changing the error envelope',async (code,status,message) => {
+   state.error={code,message:'EXPENSE_CANCELLED'};
+@@ -36,18 +52,92 @@
+ const receiptRequest=() => new Request('http://localhost/api/v1/rpc/save_expense_v3',{method:'POST',
+  headers:{Prefer:'return=representation, ntk-save-receipt=v1'},body:JSON.stringify({p_expense_id:receiptId,
+  p_amount:31000,p_category_id:receiptId,p_date:'2026-12-21',p_timestamp:1,p_note:'QA',p_suggestion_proposal_id:null})});
+-it.each([false,true])('commits a receipt after locking and a separate existence snapshot (existing=%j)',async existing => {
++it.each([false,true])('commits SQL creation metadata without prelocking before validation (existing=%j)',async existing => {
+  state.existing=existing?[{id:receiptId}]:[];
+  state.record={id:receiptId,user_id:'user',deleted_at:null};
+  const response=await worker.fetch(receiptRequest(),env);
+  expect(response.status).toBe(200);
+  expect(JSON.parse(response.headers.get('x-chitieu-save-receipt')!)).toEqual({v:1,createdIds:existing?[]:[receiptId]});
+  expect(state.queries[0]).toBe('begin isolation level read committed');
+- const lock=state.queries.findIndex(sql=>sql.includes('pg_advisory_xact_lock'));
+- const read=state.queries.findIndex(sql=>sql.startsWith('select id from public.expenses'));
+- expect(read).toBe(lock+1);
++ expect(state.queries.some(sql=>sql.includes('pg_advisory_xact_lock'))).toBe(false);
++ expect(state.queries.some(sql=>sql.startsWith('select id from public.expenses'))).toBe(false);
++ expect(state.queries.some(sql=>sql.includes("current_setting('ntk.save_receipt_version'"))).toBe(true);
+  expect(state.queries.at(-1)).toBe('commit');
+ });
++
++const pgError=(code:string,message='forced failure')=>Object.assign(new DatabaseError(message,0,'error'),{code});
++const saveNames=['save_expense_v2','save_expenses_v2','save_expense_v3','save_expenses_v3',
++ 'sync_offline_expense_draft','sync_offline_expense_draft_v2','sync_offline_expense_draft_v3'];
++const expenseRequest=(name:string,receipt=true)=>{
++ const payload={p_expense_id:receiptId,p_amount:31000,p_category_id:receiptId,p_date:'2026-12-21',p_timestamp:1,p_note:'QA',
++  ...(name.endsWith('_v2')?{p_suggestion_context:null}:name.endsWith('_v3')?{p_suggestion_proposal_id:null}:{})};
++ return new Request('http://localhost/api/v1/rpc/'+name,{method:'POST',headers:receipt?{Prefer:'ntk-save-receipt=v1'}:{},
++  body:JSON.stringify(name.startsWith('save_expenses_')?{p_expenses:[{id:receiptId,amount:31000,categoryId:receiptId,date:'2026-12-21',timestamp:1,note:'QA'}]}:payload)});
++};
++it.each(saveNames.flatMap(name=>[true,false].map(receipt=>({name,receipt}))))('recovers one aborted RPC with the same input ($name, receipt=$receipt)',async ({name,receipt})=>{
++ state.errors=[pgError('40P01')];state.record={id:receiptId,user_id:'user',deleted_at:null,status:'saved'};
++ const request=expenseRequest(name,receipt),read=vi.spyOn(request.body!,'getReader');
++ const response=await worker.fetch(request,env);
++ expect(response.status).toBe(200);expect(read).toHaveBeenCalledTimes(1);
++ expect(state.queries.filter(sql=>sql.startsWith('begin'))).toHaveLength(2);
++ expect(state.queries.filter(sql=>sql==='rollback')).toHaveLength(1);
++ expect(state.queries.filter(sql=>sql==='commit')).toHaveLength(1);
++ const calls=state.calls.filter(x=>x.sql.startsWith('select to_jsonb'));
++ expect(calls).toHaveLength(2);expect(calls[1]).toEqual(calls[0]);
++ const resets=state.calls.filter(x=>x.sql.includes("set_config('ntk.save_receipt_requested'"));
++ expect(resets).toHaveLength(2);expect(resets[1]).toEqual(resets[0]);
++ expect(response.headers.has('x-chitieu-save-receipt')).toBe(receipt&&name.startsWith('save_'));
++});
++it.each(['40P01','57014','55P03','40001','23503','P0001','fake','network','rollback','metadata','commit'])(
++ 'does not retry outside the exact execute boundary (%s)',async kind=>{
++  state.record={id:receiptId,user_id:'user',deleted_at:null};
++  if(kind==='40P01')state.errors=[pgError('40P01'),pgError('40P01')];
++  else if(kind==='fake')state.errors=[{code:'40P01'}];
++  else if(kind==='network')state.errors=[new TypeError('network failure')];
++  else if(kind==='rollback'){state.errors=[pgError('40P01')];state.rollbackError=new Error('lost rollback ACK');}
++  else if(kind==='metadata')state.metadataError=pgError('40P01');
++  else if(kind==='commit')state.commitError=pgError('40P01');
++  else state.errors=[pgError(kind,kind==='P0001'?'EXPENSE_INVALID':undefined)];
++  const response=await worker.fetch(receiptRequest(),env);
++  expect(response.status).toBe(kind==='23503'?409:kind==='P0001'?400:500);
++  expect(response.headers.has('x-chitieu-save-receipt')).toBe(false);
++  expect(response.headers.has('x-chitieu-mutation')).toBe(false);
++  expect(state.queries.filter(sql=>sql.startsWith('begin'))).toHaveLength(kind==='40P01'?2:1);
++});
++it('keeps cleanup failure as internal error even when the original error mapped to 400',async()=>{
++ state.errors=[pgError('P0001','EXPENSE_INVALID')];state.rollbackError=new Error('lost rollback ACK');
++ const response=await worker.fetch(receiptRequest(),env);
++ expect(response.status).toBe(500);expect(await response.json()).toEqual({code:'INTERNAL_ERROR',message:'INTERNAL_ERROR',details:null,hint:null});
++ expect(state.queries.filter(sql=>sql==='rollback')).toHaveLength(1);
++});
++it('does not retry non-allowlisted RPCs',async()=>{
++ state.errors=[pgError('40P01')];
++ const response=await worker.fetch(new Request('http://localhost/api/v1/rpc/get_category_suggestion_status_v3',{method:'POST',body:'{}'}),env);
++ expect(response.status).toBe(500);expect(state.queries.filter(sql=>sql==='begin')).toHaveLength(1);
++});
++it.each(['missing','corrupt','wrong-id','version'])('keeps committed rows without inventing receipt proof (%s)',async kind=>{
++ state.record={id:receiptId,user_id:'user',deleted_at:null};
++ if(kind==='missing')state.metadataVersion='';
++ if(kind==='corrupt')state.metadataIds='not JSON';
++ if(kind==='wrong-id')state.metadataIds=JSON.stringify(['91111111-1111-4111-8111-111111111199']);
++ if(kind==='version')state.metadataVersion='2';
++ const response=await worker.fetch(receiptRequest(),env);
++ expect(response.status).toBe(200);expect(response.headers.has('x-chitieu-save-receipt')).toBe(false);
++ expect(state.queries.at(-1)).toBe('commit');
++});
++it('rolls back even after the SQL budget is exhausted and does not start COMMIT',async()=>{
++ const clock=vi.spyOn(performance,'now').mockReturnValue(0);
++ state.record={id:receiptId,user_id:'user',deleted_at:null};state.afterRpc=()=>{clock.mockReturnValue(10001);};
++ const response=await worker.fetch(receiptRequest(),env);
++ expect(response.status).toBe(500);expect(state.queries.at(-1)).toBe('rollback');expect(state.queries).not.toContain('commit');
++ expect(state.queries.filter(sql=>sql.startsWith('begin'))).toHaveLength(1);
++});
++it('preserves an acknowledged COMMIT even if its ACK arrives after the SQL budget',async()=>{
++ const clock=vi.spyOn(performance,'now').mockReturnValue(0);
++ state.record={id:receiptId,user_id:'user',deleted_at:null};state.afterCommit=()=>{clock.mockReturnValue(10001);};
++ const response=await worker.fetch(receiptRequest(),env);
++ expect(response.status).toBe(200);expect(response.headers.has('x-chitieu-save-receipt')).toBe(true);expect(state.queries.at(-1)).toBe('commit');
++});
+ it('does not expose a success receipt after a failed commit',async () => {
+  state.record={id:receiptId,user_id:'user',deleted_at:null};state.commitError=true;
+  const response=await worker.fetch(receiptRequest(),env);
+--- before/worker/data.test.ts
++++ after/worker/data.test.ts
+@@ -1,6 +1,6 @@
+ // @vitest-environment node
+ import { expect, it, vi } from 'vitest';
+-import { handleData, ApiError } from './data';
++import { handleData, ApiError, prepareExpenseRpc, executeRpc } from './data';
+ it('rejects a filter without a separator before SQL and binds a valid filter', async () => {
+   const query=vi.fn().mockResolvedValue({rows:[]});
+   const client={query} as any;
+@@ -12,3 +12,30 @@
+   expect(query.mock.calls[0][1]).toContain('2026-12-21');
+   expect(query.mock.calls[0][0]).not.toContain('2026-12-21');
+ });
++
++it('prepares ordered JSONB once, preserves SQL null and binds the same input on replay', async () => {
++  const request = new Request('http://localhost/api/v1/rpc/save_expenses_v2', {
++    method: 'POST', body: JSON.stringify({p_expenses: [{id: 'b'}, {id: 'a'}]}),
++  });
++  const reader = vi.spyOn(request.body!, 'getReader');
++  const prepared = (await prepareExpenseRpc(request, 'rpc/save_expenses_v2'))!;
++  const query = vi.fn().mockResolvedValue({rows: []});
++  await executeRpc({query} as any, request, prepared, 'user');
++  await executeRpc({query} as any, request, prepared, 'user');
++  expect(reader).toHaveBeenCalledTimes(1);
++  expect(query.mock.calls[0][1]).toEqual(['[{"id":"b"},{"id":"a"}]']);
++  expect(query.mock.calls[1][1]).toBe(query.mock.calls[0][1]);
++  const nullable = await prepareExpenseRpc(new Request(request.url, {method:'POST', body:'{"p_expenses":null}'}), 'rpc/save_expenses_v2');
++  expect(nullable!.input).toEqual([null]);
++});
++
++it('accepts exactly 4 MiB and rejects one byte more before SQL', async () => {
++  const make = (bytes: number) => new Request('http://localhost/api/v1/rpc/save_expenses_v3', {
++    method:'POST', body: '{"p_expenses":null}' + ' '.repeat(bytes - 19),
++  });
++  const boundary = 4 * 1024 * 1024;
++  expect(new TextEncoder().encode('{"p_expenses":null}').length).toBe(19);
++  expect((await prepareExpenseRpc(make(boundary), 'rpc/save_expenses_v3'))!.input).toEqual([null]);
++  await expect(prepareExpenseRpc(make(boundary+1), 'rpc/save_expenses_v3'))
++    .rejects.toMatchObject({status:413, message:'REQUEST_TOO_LARGE'});
++});
+--- before/worker/index.ts
++++ after/worker/index.ts
+@@ -1,6 +1,6 @@
+-import { Client, Pool } from 'pg';
++import { Client, DatabaseError, Pool } from 'pg';
+ import { createAuth, desktopOrigin, type AuthEnv } from './auth';
+-import { ApiError, handleData, isReadRequest, wantsSaveReceipt } from './data';
++import { ApiError, executeRpc, handleData, isReadRequest, prepareExpenseRpc, wantsSaveReceipt } from './data';
+ 
+ type Binding = { connectionString: string };
+ interface Env extends AuthEnv {
+@@ -96,27 +96,76 @@
+     }
+     const session = await auth.api.getSession({ headers: request.headers });
+     if (!session) return failure(401, 'AUTH_REQUIRED');
++    const prepared = await prepareExpenseRpc(request, resource);
+     const client = new Client({ connectionString: connection(env.APP_DB, env.LOCAL_APP_DB_URL) });
++    let connectionUsable = true;
++    client.on('error', () => { connectionUsable = false; });
+     await client.connect();
+     try {
+-      await client.query(wantsSaveReceipt(request, resource) ? 'begin isolation level read committed' : 'begin');
+-      await client.query('set local statement_timeout = 10000');
+-      await client.query('set local role authenticated');
+-      await client.query("select set_config('request.jwt.claims', $1, true)", [
+-        JSON.stringify({ sub: session.user.id, email: session.user.email }),
+-      ]);
+-      const response = await handleData(client, request, resource, session.user.id);
+-      if (response.ok) await client.query('commit');
+-      else await client.query('rollback');
+-      const headers = new Headers(response.headers);
+-      if (!response.ok) headers.delete('x-chitieu-save-receipt');
+-      if (response.ok && !isReadRequest(request, resource)) headers.set('x-chitieu-mutation', '1');
+-      return new Response(response.body, { status: response.status, headers });
+-    } catch (error) {
+-      await client.query('rollback');
+-      throw error;
++      const deadline = performance.now() + 10_000;
++      const limit = async () => {
++        const remaining = Math.ceil(deadline - performance.now());
++        if (remaining <= 0 || request.signal.aborted) throw new ApiError(500, 'INTERNAL_ERROR');
++        await client.query("select set_config('statement_timeout', $1, true)", [remaining + 'ms']);
++      };
++      let retried = false;
++      for (;;) {
++        let stage = 'setup';
++        let commitStarted = false;
++        let rollbackAttempted = false;
++        const rollback = async () => {
++          stage = 'rollback';
++          rollbackAttempted = true;
++          try {
++            const result = await client.query('rollback');
++            if (result.command !== 'ROLLBACK') throw new Error('Rollback not acknowledged');
++          } catch (error) {
++            console.error('API rollback failed', (error as { code?: string }).code || 'UNKNOWN');
++            throw new ApiError(500, 'INTERNAL_ERROR');
++          }
++        };
++        try {
++          await client.query(wantsSaveReceipt(request, resource) ? 'begin isolation level read committed' : 'begin');
++          if (prepared) await limit();
++          else await client.query('set local statement_timeout = 10000');
++          await client.query('set local role authenticated');
++          const claims = JSON.stringify({ sub: session.user.id, email: session.user.email });
++          if (prepared) {
++            await client.query(`select set_config('request.jwt.claims', $1, true),
++              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),
++              set_config('ntk.save_receipt_created_ids', '[]', true)`,
++            [claims, wantsSaveReceipt(request, resource) ? '1' : '0']);
++          } else await client.query("select set_config('request.jwt.claims', $1, true)", [claims]);
++          const response = prepared ? await executeRpc(client, request, prepared, session.user.id, {
++            beforeExecute: async () => { stage = 'setup'; await limit(); stage = 'execute'; },
++            beforeMetadata: async () => { stage = 'metadata-finalization'; await limit(); },
++          }) : await handleData(client, request, resource, session.user.id);
++          stage = 'finalize';
++          if (response.ok) {
++            if (prepared) await limit();
++            stage = 'commit';
++            commitStarted = true;
++            await client.query('commit');
++          } else await rollback();
++          const headers = new Headers(response.headers);
++          if (!response.ok) headers.delete('x-chitieu-save-receipt');
++          if (response.ok && !isReadRequest(request, resource)) headers.set('x-chitieu-mutation', '1');
++          return new Response(response.body, { status: response.status, headers });
++        } catch (error) {
++          const failedStage = stage;
++          if (!rollbackAttempted) await rollback();
++          // ponytail: one retry only for a database-aborted RPC; never replay an uncertain COMMIT.
++          if (prepared && !retried && !commitStarted && failedStage === 'execute'
++            && error instanceof DatabaseError && error.code === '40P01' && connectionUsable
++            && !request.signal.aborted && performance.now() < deadline) {
++            retried = true;
++            continue;
++          }
++          throw error;
++        }
++      }
+     } finally {
+-      await client.end();
++      await client.end().catch(() => {});
+     }
+   } finally {
+     await pool.end();
+--- before/scripts/neon/schema-preflight.mjs
++++ after/scripts/neon/schema-preflight.mjs
+@@ -2,6 +2,7 @@
+ import pg from 'pg';
+ 
+ const draftMigration = '20261221020000_suggestion_and_save_integrity.sql';
++const receiptMigration = '20261221030000_save_receipt_metadata.sql';
+ const draftArgs = 'p_expense_id uuid, p_amount numeric, p_category_id uuid, p_date date, p_timestamp bigint, p_note text';
+ const contracts = [
+   ['sync_offline_expense_draft', draftArgs, 0, 'v', 'public', draftMigration],
+@@ -13,8 +14,8 @@
+     '20261221000000_report_contract_validation.sql'],
+   ['get_category_suggestion_status_v3', '', 0, 's', 'pg_catalog, public, extensions',
+     '20261221010000_read_only_suggestion_status.sql', true],
+-  ['save_expense_v2', draftArgs + ', p_suggestion_context jsonb', 1, 'v', 'pg_catalog, public, extensions', draftMigration, true, 'public.expenses'],
+-  ['save_expense_v3', draftArgs + ', p_suggestion_proposal_id uuid', 1, 'v', 'pg_catalog, public, extensions', draftMigration, true, 'public.expenses'],
++  ['save_expense_v2', draftArgs + ', p_suggestion_context jsonb', 1, 'v', 'pg_catalog, public, extensions', receiptMigration, true, 'public.expenses'],
++  ['save_expense_v3', draftArgs + ', p_suggestion_proposal_id uuid', 1, 'v', 'pg_catalog, public, extensions', receiptMigration, true, 'public.expenses'],
+   ['save_expenses_v2', 'p_expenses jsonb', 0, 'v', 'pg_catalog, public, extensions', draftMigration, false, 'public.expenses', true],
+   ['save_expenses_v3', 'p_expenses jsonb', 0, 'v', 'pg_catalog, public, extensions', draftMigration, false, 'public.expenses', true],
+   ['discard_offline_expense_draft', 'p_expense_id uuid', 0, 'v', 'public', draftMigration],
+--- before/scripts/neon/preflight-rehearsal.ts
++++ after/scripts/neon/preflight-rehearsal.ts
+@@ -24,7 +24,7 @@
+   try {
+     await check('current schema passes with restricted role');
+     const names = new Set<string>();
+-    for (const file of ['20261221000000_report_contract_validation.sql', '20261221010000_read_only_suggestion_status.sql', '20261221020000_suggestion_and_save_integrity.sql']) {
++    for (const file of ['20261221000000_report_contract_validation.sql', '20261221010000_read_only_suggestion_status.sql', '20261221020000_suggestion_and_save_integrity.sql', '20261221030000_save_receipt_metadata.sql']) {
+       const sql = await readFile(new URL('../../db/migrations/' + file, import.meta.url), 'utf8');
+       for (const match of sql.matchAll(/create or replace function public\.(\w+)\(/gi)) names.add(match[1]);
+     }
+@@ -41,6 +41,31 @@
+     const old = await readFile(new URL('../../db/migrations/20260820000000_initial_schema_suggestion_v3.sql', import.meta.url), 'utf8');
+     const oldSave = old.match(/create or replace function public\.save_expense_v3\([^$]+\$\$[\s\S]*?\$\$;/i)![0];
+     await check('actual old shared save', () => client.query(oldSave), 'save_expense_v3');
++    const previous = await readFile(new URL('../../db/migrations/20261221020000_suggestion_and_save_integrity.sql', import.meta.url), 'utf8');
++    const previousSave = (version: number) => previous.match(new RegExp(`create or replace function public\\.save_expense_v${version}\\([^$]+\\$\\$[\\s\\S]*?\\$\\$;`, 'i'))![0];
++    await check('both save bodies before F2', async () => {
++      await client.query(previousSave(2)); await client.query(previousSave(3));
++    }, 'save_expense_v2');
++    await check('only V2 upgraded', () => client.query(previousSave(3)), 'save_expense_v3');
++    await check('only V3 upgraded', () => client.query(previousSave(2)), 'save_expense_v2');
++    await client.query('begin');
++    try {
++      const fingerprint = async () => {
++        const data = [];
++        for (const table of ['expenses', 'categories', 'category_suggestion_outcomes', 'category_suggestion_feedback', 'category_suggestion_signal_stats', 'category_suggestion_proposals']) {
++          data.push((await client.query(`select coalesce(jsonb_agg(row order by row::text),'[]') as data from (select to_jsonb(t) as row from public.${table} t) s`)).rows[0].data);
++        }
++        const metadata = (await client.query(`select oid,proowner,proacl,prosecdef,proconfig,proargtypes::text,prorettype
++          from pg_proc where pronamespace='public'::regnamespace and proname in ('save_expense_v2','save_expense_v3') order by proname`)).rows;
++        return {data, metadata};
++      };
++      const before = await fingerprint();
++      await client.query(previousSave(2)); await client.query(previousSave(3));
++      await client.query(await readFile(new URL('../../db/migrations/20261221030000_save_receipt_metadata.sql', import.meta.url), 'utf8'));
++      assert.deepEqual(await fingerprint(), before, 'F2 upgrade preserves business data, OIDs, signatures, owner, ACL and security settings');
++      await client.query('set local role ' + role);
++      await verifyAppSchema(client, database, role); cases++;
++    } finally { await client.query('rollback'); }
+     for (const clause of ['strict', 'stable', 'security invoker', 'set search_path=public']) {
+       await check(clause, () => client.query('alter function ' + save.signature + ' ' + clause), 'save_expense_v3');
+     }
+@@ -82,6 +107,6 @@
+       drop constraint category_suggestion_aliases_category_id_fkey,
+       add foreign key(category_id) references public.categories(id) on delete restrict`), 'foreign-key contract');
+     await check('all probes rolled back');
+-    console.log(`R3 preflight passed ${cases} catalog probes (17 bodies, old shared save, metadata/ACL/trigger/FK), restricted role, rollback.`);
++    console.log(`R3/F2 preflight passed ${cases} catalog probes (17 bodies, old/partial F2 rejection, data-preserving upgrade, metadata/ACL/trigger/FK), restricted role, rollback.`);
+   } finally { await client.query('drop role ' + role); }
+ }

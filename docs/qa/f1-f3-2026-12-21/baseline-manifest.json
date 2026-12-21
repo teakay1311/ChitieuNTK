@@ -1,0 +1,13 @@
+{
+  "src/pages/Dashboard.tsx": "67dabd86c28b0e4015df6f2186ba9e51e1d104b8c37eeb4c35c86b0a0ade5c06",
+  "src/pages/Dashboard.test.tsx": "628a5d9562509e4c895dd89e426f74c09ac0b05bf787ebc5af130a851d9e09eb",
+  "worker/data.ts": "b7c4efb1166c492e9556d83b921cdb47f8ff67e8727a933c866bf9a8594c8e26",
+  "worker/data.test.ts": "bee02428b0d751d44741e0cb2982a05e6ea85ab5cd42ee1d22c6c6de6244d58c",
+  "worker/index.ts": "315c3766246c4fd0810718b603e204e07bcf3d8551b19ca242267a05ad92b978",
+  "worker/index.test.ts": "8b02fa4b1cd701f9102f4f5d421d06835bcbb6a83d2cfe6c5622f0ff98829583",
+  "scripts/neon/schema-preflight.mjs": "ec9b21a1b1142fb0afd4de6c7639a66c3943bda2fa29a698ee5ad65570616eeb",
+  "scripts/neon/preflight-rehearsal.ts": "4915a860b64827f01526beddc6a4f4d1a4b4e07bc49d21eccfa60cc6a550d9fd",
+  "scripts/neon/concurrency-rehearsal.ts": "199c3f483b18b7d28f267cce81c169959071cfb790d671e648ae016638d5ad1b",
+  "scripts/neon/test-db.ts": "195799ad991232807d51c4f752b89792382edbe1937cebe47d71d91082ee7062",
+  "db/tests/reliability_20261221.test.sql": "1e383aab734310b3ad2f80c978a5d279824598302c8747128aa5bcf19524569d"
+}

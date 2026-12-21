@@ -1,0 +1,36 @@
+{
+  "runtime": "Chromium headless; actual Worker.fetch on Node.js + Better Auth + restricted PostgreSQL 17 QA roles; loopback only",
+  "passed": [
+    "login",
+    "report100000/3",
+    "comparison100000",
+    "save12000+undo",
+    "logout503-session-kept",
+    "responsive768/1023/390-no-overlap",
+    "light/dark",
+    "privacy",
+    "Vietnamese/English",
+    "CSV3rows100000",
+    "previous-year2025",
+    "accent-legend-computed-style",
+    "logout-success",
+    "recovery-links-spaced"
+  ],
+  "geometry": "No-overlap assertions passed at 768/1023/390 before the test continued; see qa-undo-feedback-mobile.png",
+  "links": [
+    {
+      "text": "Đăng nhập để tiếp tục",
+      "display": "block",
+      "y": 112,
+      "height": 24
+    },
+    {
+      "text": "Về trang chính",
+      "display": "block",
+      "y": 152,
+      "height": 24
+    }
+  ],
+  "finalPageErrors": [],
+  "automationNotes": "Corrected QA locators for a native select and asynchronous chart rendering. Recovery has two links only when signed out. Re-ran the remaining focused checks, not the save/Undo smoke flow."
+}

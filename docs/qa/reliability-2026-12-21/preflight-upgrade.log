@@ -1,0 +1,1 @@
+M3 additive upgrade passed on populated QA; preflight rejects missing INSERT barrier and accepts complete schema.

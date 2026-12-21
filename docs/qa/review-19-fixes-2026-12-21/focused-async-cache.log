@@ -1,0 +1,20 @@
+
+> chitieu-ntk@0.2.0 test
+> vitest run src/lib/categorySuggestionCache.test.ts src/lib/backendSubscriptions.test.ts src/contexts/UndoContext.test.tsx --reporter=verbose
+
+
+ RUN  v4.1.12 /Users/teakay/Downloads/ỨNG DỤNG + EXTENSIONS/ChitieuNTK
+
+ ✓ src/lib/categorySuggestionCache.test.ts > personal suggestion storage > keeps competing categories once per key and isolates accounts 2ms
+ ✓ src/lib/categorySuggestionCache.test.ts > personal suggestion storage > reads old singleton storage, ignores corrupt entries and expires evidence 1ms
+ ✓ src/lib/categorySuggestionCache.test.ts > personal suggestion storage > starts a new category count at one rather than inheriting the previous choice 1ms
+ ✓ src/contexts/UndoContext.test.tsx > expires failed undo together with its action 26ms
+ ✓ src/contexts/UndoContext.test.tsx > does not let an older promise erase a new action and blocks same-frame double undo 62ms
+ ✓ src/lib/backendSubscriptions.test.ts > Cloudflare backend subscriptions > loads both subscribers, refreshes on reconnect, and stops each listener independently 161ms
+ ✓ src/lib/backendSubscriptions.test.ts > ignores stale alias responses including errors (false) 185ms
+ ✓ src/lib/backendSubscriptions.test.ts > ignores stale alias responses including errors (true) 186ms
+
+ Test Files  3 passed (3)
+      Tests  8 passed (8)
+   Start at  11:30:54
+   Duration  1.55s (transform 202ms, setup 248ms, import 260ms, tests 626ms, environment 2.07s)

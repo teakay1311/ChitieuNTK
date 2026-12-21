@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { chromium } from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { expect } from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/test.mjs';
+import {readFile,writeFile} from 'node:fs/promises';import {randomUUID} from 'node:crypto';
+const root=new URL('./',import.meta.url),f=JSON.parse(await readFile(new URL('runtime-fixture.json',root),'utf8'));
+const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1280,height:900},storageState:new URL('runtime-state.json',root).pathname});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+const draft={id:randomUUID(),userId:f.users[0],amount:12345,categoryId:randomUUID(),date:new Date().toISOString().slice(0,10),timestamp:Date.now(),note:'QA preserved logout draft',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),attempts:1,lastError:'OFFLINE_DRAFT_CONFLICT',hasConfirmedConflict:true};
+const outcomes=[];
+try {
+ await context.addInitScript(d=>localStorage.setItem('chi-tieu-ntk-offline-expenses-v1',JSON.stringify([d])),draft);
+ const fail=route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'MAINTENANCE',message:'MAINTENANCE'})});
+ await page.route('**/api/v1/rpc/bootstrap_user_data',fail);await page.route('**/api/auth/sign-out',fail);
+ await page.goto(f.url);await expect(page.getByRole('heading',{name:'Không thể chuẩn bị tài khoản',exact:true})).toBeVisible();
+ const check=async label=>{await expect(page.getByText('Đã xảy ra lỗi',{exact:true})).toBeVisible();const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('chi-tieu-ntk-offline-expenses-v1')));assert.deepEqual(saved,[draft]);const session=await(await context.request.get(f.url+'/api/auth/get-session')).json();assert.equal(session.user.id,f.users[0]);outcomes.push({label,errorCaught:true,draftPreserved:true,sessionPreserved:true});};
+ await page.getByRole('button',{name:'Đăng xuất',exact:true}).click();await check('ProtectedRoute initialization error');
+ await page.unroute('**/api/v1/rpc/bootstrap_user_data');await page.getByRole('button',{name:'Thử lại',exact:true}).click();await expect(page.getByRole('heading',{name:'Tổng quan chi tiêu',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Đăng xuất',exact:true}).click();await check('sidebar');
+ await page.getByRole('link',{name:'Cài đặt',exact:true}).first().click();await page.getByRole('button',{name:'Đăng xuất khỏi thiết bị',exact:true}).click();await check('Settings');
+ await page.unroute('**/api/auth/sign-out');await page.getByRole('button',{name:'Đăng xuất khỏi thiết bị',exact:true}).click();await expect(page.getByRole('heading',{name:'Đăng nhập',exact:true})).toBeVisible();
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('chi-tieu-ntk-offline-expenses-v1'))),[draft]);assert.deepEqual(errors,[]);
+ outcomes.push({label:'successful logout',loggedOut:true,draftPreserved:true,unhandledPageErrors:0});
+ await page.screenshot({path:new URL('logout-success-draft-kept.png',root).pathname});
+ await writeFile(new URL('logout-related.json',root),JSON.stringify(outcomes,null,2));console.log('LOGOUT_ALL_THREE_CALLERS_PASS',JSON.stringify(outcomes));
+}finally{await browser.close();}

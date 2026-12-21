@@ -1,0 +1,48 @@
+[
+  {
+    "oldSqlSuccessfulUnknownReceipt": true,
+    "name": "save_expense_v3",
+    "status": 200,
+    "body": [
+      {
+        "id": "8e348b63-5b25-4e7a-a56e-5a5ca831c5d3",
+        "date": "2026-12-21",
+        "note": "compatibility coffee",
+        "amount": 42000,
+        "user_id": "b7abd940-d6c5-4fcc-9ca1-1bdc39b9626a",
+        "import_id": null,
+        "timestamp": 1,
+        "created_at": "2026-12-21T07:54:51.376447+00:00",
+        "deleted_at": null,
+        "updated_at": "2026-12-21T07:54:51.376447+00:00",
+        "category_id": "8f309e97-49bf-49f6-ba7f-9c944e357621",
+        "import_row_index": null
+      }
+    ],
+    "receipt": null
+  },
+  {
+    "name": "sync_offline_expense_draft",
+    "saved": 200,
+    "confirmation": 200,
+    "conflict": "OFFLINE_DRAFT_CONFLICT",
+    "deletedCancelled": "cancelled",
+    "noReceipt": true
+  },
+  {
+    "name": "sync_offline_expense_draft_v2",
+    "saved": 200,
+    "confirmation": 200,
+    "conflict": "OFFLINE_DRAFT_CONFLICT",
+    "deletedCancelled": "cancelled",
+    "noReceipt": true
+  },
+  {
+    "name": "sync_offline_expense_draft_v3",
+    "saved": 200,
+    "confirmation": 200,
+    "conflict": "OFFLINE_DRAFT_CONFLICT",
+    "deletedCancelled": "cancelled",
+    "noReceipt": true
+  }
+]

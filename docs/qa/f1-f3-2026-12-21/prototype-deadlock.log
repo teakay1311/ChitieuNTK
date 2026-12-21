@@ -1,0 +1,10 @@
+2026-12-21 05:40:41.076 UTC [320] ERROR:  deadlock detected
+2026-12-21 05:40:41.076 UTC [320] DETAIL:  Process 320 waits for ExclusiveLock on advisory lock [16902,1047534560,936742629,1]; blocked by process 319.
+	Process 319 waits for ExclusiveLock on advisory lock [16902,4163531927,2283554397,1]; blocked by process 320.
+	Process 320: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+	Process 319: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+2026-12-21 05:40:41.076 UTC [320] HINT:  See server log for query details.
+2026-12-21 05:40:41.076 UTC [320] CONTEXT:  SQL statement "SELECT pg_advisory_xact_lock(hashtextextended(v_user_id::text || ':' || p_expense_id::text, 0))"
+	PL/pgSQL function save_expense_v3(uuid,numeric,uuid,date,bigint,text,uuid) line 6 at PERFORM
+	PL/pgSQL function save_expenses_v3(jsonb) line 7 at assignment
+2026-12-21 05:40:41.076 UTC [320] STATEMENT:  select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item

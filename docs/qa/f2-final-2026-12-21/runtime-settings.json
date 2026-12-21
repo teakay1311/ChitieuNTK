@@ -1,0 +1,57 @@
+{
+  "settings": [
+    {
+      "label": "effective restricted runtime login",
+      "session_user": "qa_api_c177ad05",
+      "current_user": "authenticated",
+      "server_version": "17.12 (Debian 17.12-1.pgdg13+1)",
+      "isolation": "read committed",
+      "deadlock_timeout": "1s",
+      "lock_timeout": "0",
+      "statement_timeout": "0",
+      "deadlock_ms": "1000.000000",
+      "lock_ms": "0.000000",
+      "compatible": true
+    },
+    {
+      "label": "QA-only incompatible deadlock timeout",
+      "session_user": "qa_api_c177ad05",
+      "current_user": "authenticated",
+      "server_version": "17.12 (Debian 17.12-1.pgdg13+1)",
+      "isolation": "read committed",
+      "deadlock_timeout": "10s",
+      "lock_timeout": "0",
+      "statement_timeout": "0",
+      "deadlock_ms": "10000.000000",
+      "lock_ms": "0.000000",
+      "compatible": false
+    },
+    {
+      "label": "QA-only lock timeout precedes deadlock",
+      "session_user": "qa_api_c177ad05",
+      "current_user": "authenticated",
+      "server_version": "17.12 (Debian 17.12-1.pgdg13+1)",
+      "isolation": "read committed",
+      "deadlock_timeout": "1s",
+      "lock_timeout": "500ms",
+      "statement_timeout": "0",
+      "deadlock_ms": "1000.000000",
+      "lock_ms": "500.000000",
+      "compatible": false
+    },
+    {
+      "label": "QA settings restored",
+      "session_user": "qa_api_c177ad05",
+      "current_user": "authenticated",
+      "server_version": "17.12 (Debian 17.12-1.pgdg13+1)",
+      "isolation": "read committed",
+      "deadlock_timeout": "1s",
+      "lock_timeout": "0",
+      "statement_timeout": "0",
+      "deadlock_ms": "1000.000000",
+      "lock_ms": "0.000000",
+      "compatible": true
+    }
+  ],
+  "gucCommitRollbackConnectionIsolation": true
+}

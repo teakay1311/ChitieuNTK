@@ -20,6 +20,9 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
   const [message, setMessage] = useState('');
   const [undoing, setUndoing] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const actionRef = useRef<UndoAction | null>(null);
+  const busyRef = useRef(false);
+  const mountedRef = useRef(true);
 
   const clearTimer = () => {
     if (timerRef.current) {
@@ -30,39 +33,56 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
 
   const registerUndo = useCallback((action: UndoAction) => {
     clearTimer();
+    actionRef.current = action;
     setLastAction(action);
     setMessage(action.label);
     timerRef.current = window.setTimeout(() => {
+      if (actionRef.current !== action) return;
+      actionRef.current = null;
       setLastAction(null);
       setMessage('');
     }, 10000);
   }, []);
 
   const undoLastAction = useCallback(async () => {
-    if (!lastAction || undoing) return;
+    const action = actionRef.current;
+    if (!action || busyRef.current) return;
+    busyRef.current = true;
     setUndoing(true);
     clearTimer();
     try {
-      await lastAction.undo();
+      await action.undo();
+      if (!mountedRef.current || actionRef.current !== action) return;
+      actionRef.current = null;
       setLastAction(null);
       setMessage(t('undo.done'));
       timerRef.current = window.setTimeout(() => setMessage(''), 2500);
     } catch (error) {
       console.error('Undo failed:', error);
+      if (!mountedRef.current || actionRef.current !== action) return;
       setMessage(t('undo.failed'));
-      timerRef.current = window.setTimeout(() => setMessage(''), 3500);
+      timerRef.current = window.setTimeout(() => {
+        if (actionRef.current !== action) return;
+        actionRef.current = null;
+        setLastAction(null);
+        setMessage('');
+      }, 3500);
     } finally {
-      setUndoing(false);
+      busyRef.current = false;
+      if (mountedRef.current) setUndoing(false);
     }
-  }, [lastAction, t, undoing]);
+  }, [t]);
 
-  useEffect(() => () => clearTimer(), []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; clearTimer(); };
+  }, []);
 
   return (
     <UndoContext.Provider value={{ canUndo: Boolean(lastAction), registerUndo, undoLastAction }}>
       {children}
       {message && (
-        <div role="status" aria-live="polite" className="fixed bottom-24 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border border-[#E6E2DC] bg-white px-4 py-3 shadow-lg dark:border-[#34312D] dark:bg-[#1C1B19] md:bottom-8">
+        <div role="status" aria-live="polite" className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border border-[#E6E2DC] bg-white px-4 py-3 shadow-lg dark:border-[#34312D] dark:bg-[#1C1B19] lg:bottom-8">
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm font-black text-gray-900 dark:text-white">{message}</p>
             {lastAction && (

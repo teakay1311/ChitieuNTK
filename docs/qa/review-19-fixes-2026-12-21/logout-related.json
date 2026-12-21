@@ -1,0 +1,26 @@
+[
+  {
+    "label": "ProtectedRoute initialization error",
+    "errorCaught": true,
+    "draftPreserved": true,
+    "sessionPreserved": true
+  },
+  {
+    "label": "sidebar",
+    "errorCaught": true,
+    "draftPreserved": true,
+    "sessionPreserved": true
+  },
+  {
+    "label": "Settings",
+    "errorCaught": true,
+    "draftPreserved": true,
+    "sessionPreserved": true
+  },
+  {
+    "label": "successful logout",
+    "loggedOut": true,
+    "draftPreserved": true,
+    "unhandledPageErrors": 0
+  }
+]

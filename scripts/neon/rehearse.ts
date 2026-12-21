@@ -43,7 +43,7 @@ try {
     create function auth.uid() returns uuid language sql stable as $$select nullif(auth.jwt()->>'sub','')::uuid $$;
     insert into cron.job values (1,'category-suggestions-v3-retention',true);
   `);
-  const directory = new URL('../../supabase/migrations/', import.meta.url);
+  const directory = new URL('../../db/migrations/', import.meta.url);
   for (const filename of (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
     await source.query(await readFile(new URL(filename, directory), 'utf8'));
   }

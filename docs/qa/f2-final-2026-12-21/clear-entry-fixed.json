@@ -1,0 +1,14 @@
+{
+  "scenario": "Existing uncertain attempt; original GET returns []; user explicitly clears and enters a second identical transaction while GET is held",
+  "originalHttpResponseForwardedUnmodified": true,
+  "afterClearAttempt": null,
+  "afterNewInputAttempt": null,
+  "afterOldResponseAttempt": null,
+  "originalId": "879c7684-188c-43c8-a4ed-f85b27423cca",
+  "secondSaveClearedForm": true,
+  "totalPostCount": 2,
+  "activeTransactionCount": 2,
+  "activeTotal": 84000,
+  "expectedTransactions": 2,
+  "pageErrors": []
+}

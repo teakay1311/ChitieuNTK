@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { useLanguage } from '../contexts/LanguageContext';
-import { PASSWORD_RECOVERY_STORAGE_KEY, backendAuth } from '../lib/supabase';
+import { PASSWORD_RECOVERY_STORAGE_KEY, backendAuth } from '../lib/backend';
 
 function getHashParams(hash: string) {
   return new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);

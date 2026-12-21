@@ -1,0 +1,1035 @@
+{
+  "label": "candidate",
+  "rows": [
+    {
+      "status": 200,
+      "body": [
+        {
+          "id": "c682be1e-c63f-463a-87fd-106bed109040",
+          "date": "2026-12-21",
+          "note": "F2 concurrency gate candidate 0",
+          "amount": 42000,
+          "user_id": "9b29c5e2-8333-4216-803a-7c3db35b35f2",
+          "import_id": null,
+          "timestamp": 1,
+          "created_at": "2026-12-21T05:40:39.314338+00:00",
+          "deleted_at": null,
+          "updated_at": "2026-12-21T05:40:39.314338+00:00",
+          "category_id": "4daa798a-3e02-4f43-b78a-1f44d6cbd6cd",
+          "import_row_index": null
+        },
+        {
+          "id": "97614fba-f39f-4ccc-b5f9-069ac43917d8",
+          "date": "2026-12-21",
+          "note": "F2 concurrency gate candidate 1",
+          "amount": 42000,
+          "user_id": "9b29c5e2-8333-4216-803a-7c3db35b35f2",
+          "import_id": null,
+          "timestamp": 1,
+          "created_at": "2026-12-21T05:40:39.314338+00:00",
+          "deleted_at": null,
+          "updated_at": "2026-12-21T05:40:39.314338+00:00",
+          "category_id": "4daa798a-3e02-4f43-b78a-1f44d6cbd6cd",
+          "import_row_index": null
+        }
+      ],
+      "receipt": "{\"v\":1,\"createdIds\":[\"97614fba-f39f-4ccc-b5f9-069ac43917d8\",\"c682be1e-c63f-463a-87fd-106bed109040\"]}"
+    },
+    {
+      "status": 500,
+      "body": {
+        "code": "INTERNAL_ERROR",
+        "message": "INTERNAL_ERROR",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null
+    }
+  ],
+  "scheduler": "QA-only AFTER INSERT delay (750ms), same SQL and two valid reverse-order requests in both runs; no production trigger change",
+  "trace": [
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 320,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Lock",
+      "wait_event": "advisory",
+      "blockers": 1
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Timeout",
+      "wait_event": "PgSleep",
+      "blockers": 0
+    },
+    {
+      "pid": 319,
+      "wait_event_type": "Client",
+      "wait_event": "ClientRead",
+      "blockers": 0
+    }
+  ],
+  "ids": [
+    "c682be1e-c63f-463a-87fd-106bed109040",
+    "97614fba-f39f-4ccc-b5f9-069ac43917d8"
+  ],
+  "committed": [
+    {
+      "id": "97614fba-f39f-4ccc-b5f9-069ac43917d8",
+      "amount": "42000",
+      "deleted_at": null
+    },
+    {
+      "id": "c682be1e-c63f-463a-87fd-106bed109040",
+      "amount": "42000",
+      "deleted_at": null
+    }
+  ],
+  "pass": false
+}

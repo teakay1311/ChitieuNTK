@@ -1,0 +1,17 @@
+{
+  "mode": "delegation",
+  "selectionMode": "workspace",
+  "total_files": 3,
+  "reviewed_files": 3,
+  "skipped_files": 0,
+  "coverage_rate": 100,
+  "discovered_total": 286,
+  "default_excluded": 172,
+  "outside_scope": 111,
+  "reviewable_selected": [
+    "src/pages/Dashboard.tsx",
+    "worker/data.ts",
+    "worker/index.ts"
+  ],
+  "note": "Coverage concerns scoped source files, not entire repository. Two changed tests are OCR default-excluded and were inspected/executed as validation, not counted as OCR source coverage."
+}

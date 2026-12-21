@@ -1,0 +1,64 @@
+{
+  "review_mode": "delegation",
+  "mode": "workspace",
+  "total_files": 9,
+  "reviewed_files": 9,
+  "skipped_files": 0,
+  "coverage_rate": 100,
+  "files": [
+    {
+      "path": "macos/cloud.cjs",
+      "status": "modified",
+      "review_status": "reviewed",
+      "reason": null
+    },
+    {
+      "path": "src/lib/cloudBackend.ts",
+      "status": "modified",
+      "review_status": "reviewed",
+      "reason": null
+    },
+    {
+      "path": "src/pages/Dashboard.tsx",
+      "status": "modified",
+      "review_status": "reviewed",
+      "reason": null
+    },
+    {
+      "path": "worker/data.ts",
+      "status": "modified",
+      "review_status": "reviewed",
+      "reason": null
+    },
+    {
+      "path": "worker/index.ts",
+      "status": "modified",
+      "review_status": "reviewed",
+      "reason": null
+    },
+    {
+      "path": "scripts/neon/preflight-rehearsal.ts",
+      "status": "added",
+      "review_status": "reviewed",
+      "reason": null
+    },
+    {
+      "path": "scripts/neon/schema-preflight.mjs",
+      "status": "added",
+      "review_status": "reviewed",
+      "reason": null
+    },
+    {
+      "path": "scripts/neon/test-db.ts",
+      "status": "added",
+      "review_status": "reviewed",
+      "reason": null
+    },
+    {
+      "path": "src/lib/backend.ts",
+      "status": "added",
+      "review_status": "reviewed",
+      "reason": null
+    }
+  ]
+}

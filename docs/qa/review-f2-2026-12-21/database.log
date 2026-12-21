@@ -1,0 +1,141 @@
+
+> chitieu-ntk@0.2.0 test:db
+> node --import tsx scripts/neon/test-db.ts
+
+Installed Better Auth, application schema, and restricted runtime roles.
+category_suggestions_v2_v3.test.sql 
+1..21 
+ok 1 - normalization matches the V2 Vietnamese fixture 
+ok 2 - owner can create a selectable personal alias 
+ok 3 - alias trigger persists only its normalized phrase 
+ok 4 - same-account active duplicate alias is rejected 
+ok 5 - V2 compatibility save writes one expense while discarding client telemetry 
+ok 6 - expense trigger creates one feedback snapshot 
+ok 7 - expense trigger updates signal statistics 
+ok 8 - V2 compatibility save ignores client-owned outcome telemetry 
+ok 9 - RLS does not expose user A aliases to user B 
+ok 10 - V2 RPC rejects a category owned by another account 
+ok 11 - V3 state is distinct from the global flag 
+ok 12 - initialization is atomic for an empty account 
+ok 13 - initialization makes V3 ready 
+ok 14 - owner may add V3 alias 
+ok 15 - server creates an ephemeral proposal without storing the note 
+ok 16 - V3 save accepts a same-user proposal 
+ok 17 - proposal is consumed once into a server-derived outcome 
+ok 18 - a new proposal can be created past the retention limit 
+ok 19 - proposal retention keeps 100 rows after inserting 
+ok 20 - retention removes old proposals and preserves the most recent ones 
+ok 21 - browser role cannot read server-only proposals
+default_expense_category_preference.test.sql 
+1..11 
+ok 1 - browser role cannot update a profile preference directly 
+ok 2 - owner can set a selectable default category through the RPC 
+ok 3 - setting a default changes only the profile preference 
+ok 4 - a user cannot select another account category as their default 
+ok 5 - a second user can set their own default independently 
+ok 6 - hiding the default category clears only that account preference 
+ok 7 - another account preference is unchanged by a foreign category state change 
+ok 8 - merging a default category clears it instead of following the merge target 
+ok 9 - a user can explicitly choose no default category 
+ok 10 - deleting a category leaves the preference null through the foreign key 
+ok 11 - preference lifecycle does not create or modify expenses
+offline_draft_conflict.test.sql 
+1..13 
+ok 1 - sync_offline_expense_draft preserves edits that differ from the saved amount 
+ok 2 - sync_offline_expense_draft_v2 preserves edits that differ from the saved amount 
+ok 3 - sync_offline_expense_draft_v3 preserves edits that differ from the saved amount 
+ok 4 - sync_offline_expense_draft confirms matching contents 
+ok 5 - sync_offline_expense_draft_v2 confirms matching contents 
+ok 6 - sync_offline_expense_draft_v3 confirms matching contents 
+ok 7 - sync_offline_expense_draft honors cancellation even when the contents differ 
+ok 8 - sync_offline_expense_draft_v2 honors cancellation even when the contents differ 
+ok 9 - sync_offline_expense_draft_v3 honors cancellation even when the contents differ 
+ok 10 - sync_offline_expense_draft saves a previously unused UUID 
+ok 11 - sync_offline_expense_draft_v2 saves a previously unused UUID 
+ok 12 - sync_offline_expense_draft_v3 saves a previously unused UUID 
+ok 13 - the confirmed expense was never overwritten
+reliability_20261221.test.sql 
+ok 1 - T01 null page is rejected 
+ok 2 - T01 null page size cannot disable limit 
+ok 3 - T01 null sort is rejected 
+ok 4 - T01 null bucket is rejected 
+ok 5 - T01 page without bucket still validates category ownership 
+ok 6 - T08 null import resolution is rejected before writes 
+ok 7 - T08 null save UUID is rejected 
+ok 8 - T08 null discard UUID is rejected 
+ok 9 - T02 expense can be saved with optional null proposal 
+ok 10 - T02 initial expense contributes once 
+ok 11 - T02 repeated amount-only edits do not learn again 
+ok 12 - T03 removal of newer observation succeeds 
+ok 13 - T03 tiny remaining weight retains its observation row 
+ok 14 - T03 old expense remains editable after weight decays to zero 
+ok 15 - T03 last old observation can be deleted 
+ok 16 - T03 only the final removal clears the stat group 
+ok 17 - T04 soft-deleted alias does not block empty category deletion 
+ok 18 - T04 only aliases of deleted category are removed 
+ok 19 - T04 outcome fixture can be saved 
+ok 20 - T04 outcome does not block empty suggested-category deletion 
+ok 21 - T04 outcome classification and chosen category remain intact 
+ok 22 - T05 deleted suggestion does not rollback valid chosen expense 
+ok 23 - T05 stale outcome is skipped 
+ok 24 - T06 merging hidden intent does not collide with active third category 
+ok 25 - T06 target keeps empty intent when another active category owns it 
+ok 26 - T06 existing active intent owner is unchanged 
+ok 27 - T07 same UUID retry confirms saved payload after category hidden 
+ok 28 - T07 changed payload never confirms as saved 
+ok 29 - T07 tombstone-only cannot be recreated 
+ok 30 - T07 confirmed deleted record remains deleted 
+ok 31 - T07 explicit Trash restore is preserved despite old tombstone 
+ok 32 - T07 cancelled item rolls back current batch RPC 
+ok 33 - T07 earlier item in failed chunk was not committed 
+ok 34 - T04 categories with active expenses remain protected 
+ok 35 - T05 valid expense survived outcome category deletion 
+ok 36 - T07 direct insert cannot bypass the same tombstone 
+1..36
+report_pending_reconciliation.test.sql 
+1..13 
+ok 1 - summary includes one own active expense 
+ok 2 - page includes the same active expense 
+ok 3 - reconciliation includes own deleted expense and excludes the other account 
+ok 4 - a page beyond the end still reports the actual count 
+ok 5 - old page request retains its response contract 
+ok 6 - comparison uses the same account and pending UUID reconciliation 
+ok 7 - only the active own UUID used for the total is included 
+ok 8 - an excluded amount is absent from membership 
+ok 9 - an excluded search term is absent from membership 
+ok 10 - membership is calculated independently for the comparison period 
+ok 11 - older callers that omit pending IDs keep the original response shape 
+ok 12 - a pending UUID on the second page still contributes to the summary on the first page 
+ok 13 - the filtered total includes its own expenses and excludes saved UUIDs in another category
+save_receipt_metadata.test.sql 
+ok 1 - opt-out save does not claim receipt proof 
+ok 2 - opt-out does not append ledger 
+ok 3 - existing matching expense proves compatible SQL 
+ok 4 - existing expense is not newly created 
+ok 5 - fresh V3 appends only after successful save 
+ok 6 - same UUID across V2/V3 does not duplicate ledger 
+ok 7 - rollback removes failed attempt ledger 
+ok 8 - rollback removes expense 
+ok 9 - rollback removes learning feedback 
+ok 10 - rollback restores learning count 
+ok 11 - fresh V2 appends created UUID 
+ok 12 - invalid save keeps original validation 
+ok 13 - invalid save leaves successful ledger unchanged 
+ok 14 - deleted existing expense never appears as newly created 
+ok 15 - deleted existing return still proves SQL version 
+ok 16 - restore does not append save receipt ledger 
+1..16
+security_definer_function_access.test.sql 
+1..8 
+ok 1 - anon cannot invoke the internal raw suggestion writer 
+ok 2 - authenticated cannot invoke the internal raw suggestion writer 
+ok 3 - anon cannot bootstrap a profile 
+ok 4 - authenticated can bootstrap a profile 
+ok 5 - anon cannot read suggestion evidence 
+ok 6 - authenticated can read owned suggestion evidence through the RPC 
+ok 7 - anon cannot save an expense through V2 compatibility RPC 
+ok 8 - authenticated retains V2 compatibility save access
+T01/T07/T08 concurrency and old-schema upgrade passed: save/discard both orders, V2/V3 duplicate, standard INSERT cancel barrier, concurrent category deletion and intent merges, old page preflight rejection, summary restored, old writing status rejected in READ ONLY.
+T08/T14 repair rehearsal passed: read-only status, preflight, freeze guard, weight-only no-op, count recovery, fixed-time oracle, rollback, repeat no-op, 10s lock timeout, deadlock rollback.
+R3/F2 preflight passed 46 catalog probes (17 bodies, old/partial F2 rejection, data-preserving upgrade, metadata/ACL/trigger/FK), restricted role, rollback.
+pgTAP passed 118 assertions in 7 files.

@@ -1,0 +1,39 @@
+{
+  "samePayload": true,
+  "firstRowHiddenCategory": true,
+  "secondRowLocked": true,
+  "legacy": {
+    "status": 400,
+    "body": {
+      "code": "P0001",
+      "message": "CATEGORY_NEEDS_REVIEW",
+      "details": null,
+      "hint": null
+    },
+    "elapsedMs": 25,
+    "receipt": null
+  },
+  "optIn": {
+    "status": 500,
+    "body": {
+      "code": "INTERNAL_ERROR",
+      "message": "INTERNAL_ERROR",
+      "details": null,
+      "hint": null
+    },
+    "elapsedMs": 10027,
+    "receipt": null
+  },
+  "afterRelease": {
+    "status": 400,
+    "body": {
+      "code": "P0001",
+      "message": "CATEGORY_NEEDS_REVIEW",
+      "details": null,
+      "hint": null
+    },
+    "elapsedMs": 48,
+    "receipt": null
+  },
+  "committedRows": 0
+}

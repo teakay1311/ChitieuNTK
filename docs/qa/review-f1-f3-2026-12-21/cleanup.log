@@ -1,0 +1,4 @@
+Worker review QA stopped through SIGTERM; cleanup completed.
+{"postgres":"17.12 (Debian 17.12-1.pgdg13+1)","remainingQaDatabases":0,"remainingQaRoles":0}
+Container ntk-f1f3-review-20261221 stopped and removed.
+No application/test source changed; no production database accessed.

@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vitest/config';
 
-export default defineConfig({
+export default defineConfig(({ command, isPreview }) => ({
   plugins: [react(), tailwindcss()],
   build: {
     rollupOptions: {
@@ -54,9 +54,28 @@ export default defineConfig({
   server: {
     // Do not modify - file watching is disabled to prevent flickering during agent edits.
     hmr: process.env.DISABLE_HMR !== 'true',
+    ...(command === 'serve' && !isPreview ? {
+      proxy: {
+        '/api/': {
+          target: 'http://127.0.0.1:8787',
+          changeOrigin: false,
+          configure(proxy) {
+            proxy.on('error', (_error, _request, response) => {
+              if (response && 'writeHead' in response && !response.headersSent && !response.writableEnded) {
+                response.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                response.end(JSON.stringify({
+                  code: 'LOCAL_WORKER_UNAVAILABLE',
+                  message: 'Local API unavailable. Run npm run dev:worker.',
+                }));
+              }
+            });
+          },
+        },
+      },
+    } : {}),
   },
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
   },
-});
+}));

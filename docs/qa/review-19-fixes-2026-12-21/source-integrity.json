@@ -1,0 +1,7 @@
+{
+  "application_manifest": "../reliability-2026-12-21/application-manifest.json",
+  "verified_files": 47,
+  "mismatched_files": [],
+  "application_sources_changed": false,
+  "changes_this_review": "Only this new review report/evidence directory; test probes live in isolated /private/tmp copy."
+}

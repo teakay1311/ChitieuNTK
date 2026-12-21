@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { Client } from 'pg';
+import { request } from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+
+const label=process.argv[2];
+assert.ok(['baseline','candidate'].includes(label));
+const f=JSON.parse(await readFile(new URL('fixture.json',import.meta.url),'utf8'));
+const db=new Client({connectionString:f.database});await db.connect();
+const api=await request.newContext({baseURL:f.url,extraHTTPHeaders:{Origin:f.url}});
+const evidence={label,rows:[],scheduler:'QA-only AFTER INSERT delay (750ms), same SQL and two valid reverse-order requests in both runs; no production trigger change'};
+try {
+ assert.equal((await api.post('/api/auth/sign-in/email',{data:{email:'qa-0@example.test',password:f.password}})).status(),200);
+ await api.post('/api/v1/rpc/bootstrap_user_data',{data:{}});
+ const category=(await(await api.get('/api/v1/categories')).json()).find(x=>!x.hidden_at&&!x.archived_at);
+ // A delay changes only scheduling, not validation, lock order, payload or success/error outcomes.
+ await db.query(`create or replace function public.qa_f1f3_delay() returns trigger language plpgsql as $$
+ begin if new.note like 'F2 concurrency gate %' then perform pg_sleep(0.75); end if; return new; end; $$;
+ create trigger zz_qa_f1f3_delay after insert on public.expenses for each row execute function public.qa_f1f3_delay()`);
+ const items=[0,1].map(i=>({id:randomUUID(),amount:42000,categoryId:category.id,date:new Date().toISOString().slice(0,10),timestamp:1,note:'F2 concurrency gate '+label+' '+i}));
+ const samples=[];
+ const monitor=setInterval(()=>void db.query(`select pid,wait_event_type,wait_event,cardinality(pg_blocking_pids(pid)) as blockers
+ from pg_stat_activity where datname=current_database() and query like 'select to_jsonb(item)%'`).then(r=>samples.push(...r.rows)),25);
+ const send=async rows=>{
+  const response=await api.post('/api/v1/rpc/save_expenses_v3',{data:{p_expenses:rows},headers:{Prefer:'ntk-save-receipt=v1'}});
+  return {status:response.status(),body:await response.json(),receipt:response.headers()['x-chitieu-save-receipt']||null};
+ };
+ try { evidence.rows=await Promise.all([send(items),send([...items].reverse())]); }
+ finally {clearInterval(monitor);}
+ evidence.trace=samples;
+ evidence.ids=items.map(x=>x.id);
+ evidence.committed=(await db.query('select id,amount,deleted_at from public.expenses where id=any($1::uuid[]) order by id',[evidence.ids])).rows;
+ evidence.pass=evidence.rows.every(x=>x.status===200)&&evidence.committed.length===2;
+ await writeFile(new URL('concurrency-'+label+'.json',import.meta.url),JSON.stringify(evidence,null,2));
+ console.log(JSON.stringify({label,statuses:evidence.rows.map(x=>x.status),committed:evidence.committed.length,pass:evidence.pass}));
+ assert.equal(evidence.pass,true,'Valid reverse-order receipt batches must both keep HTTP 200');
+ assert.deepEqual(evidence.rows.map(x=>JSON.parse(x.receipt).createdIds.length).sort(),[0,2]);
+} finally {
+ await db.query('drop trigger if exists zz_qa_f1f3_delay on public.expenses; drop function if exists public.qa_f1f3_delay()');
+ await api.dispose();await db.end();
+}

@@ -1,0 +1,3 @@
+Tracked git diff --check: PASS
+Scoped baseline-to-final checks: 47/47 PASS
+Existing whitespace outside changed hunks preserved. CRLF CSV accepted as export format.

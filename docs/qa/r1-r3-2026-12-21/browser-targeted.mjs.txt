@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { chromium } from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import { expect } from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/test.mjs';
+import { readFile,writeFile } from 'node:fs/promises';import { randomUUID } from 'node:crypto';
+const root=new URL('./',import.meta.url),f=JSON.parse(await readFile(new URL('fixture.json',root),'utf8'));
+const browser=await chromium.launch({headless:true});const ctx=await browser.newContext({viewport:{width:1280,height:900}});const page=await ctx.newPage();
+const errors=[];page.on('pageerror',e=>errors.push(e.message));const evidence=[];
+try{
+ assert.equal((await ctx.request.post(f.url+'/api/auth/sign-in/email',{headers:{Origin:f.url},data:{email:'qa-0@example.test',password:f.password}})).status(),200);
+ await page.goto(f.url);await expect(page.getByRole('heading',{name:'Tổng quan chi tiêu',exact:true})).toBeVisible();await page.waitForLoadState('networkidle');
+ const cats=await(await ctx.request.get(f.url+'/api/v1/categories')).json();const cat=cats.find(x=>!x.hidden_at&&!x.archived_at);const date=new Date().toISOString().slice(0,10),id=randomUUID(),note='R1 original response delayed';
+ const seed=async(id,amount,note)=>{const r=await ctx.request.post(f.url+'/api/v1/rpc/save_expense_v3',{data:{p_expense_id:id,p_amount:amount,p_category_id:cat.id,p_date:date,p_timestamp:Date.now(),p_note:note,p_suggestion_proposal_id:null}});assert.equal(r.status(),200);return(await r.json())[0];};
+ await seed(id,42000,note);assert.ok((await ctx.request.patch(f.url+'/api/v1/expenses?id=eq.'+id,{data:{deleted_at:new Date().toISOString()}})).ok());
+ await page.evaluate(({uid,id,date,note,categoryId})=>sessionStorage.setItem('chi-tieu-ntk-tab-state-v1:'+uid+':dashboard',JSON.stringify({amountStr:'42000',note,date,quickSaveAttempt:{id,key:JSON.stringify([uid,42000,note,categoryId,date]),submitted:true}})),{uid:f.users[0],id,date,note,categoryId:cat.id});
+ await page.reload();await page.waitForLoadState('networkidle');await page.getByLabel('Chọn danh mục',{exact:true}).selectOption(cat.id);
+ let held;await page.route('**/api/v1/expenses?**',async route=>{
+  if(new URL(route.request().url()).searchParams.get('id')!==`in.(${id})`){await route.continue();return;}
+  const response=await route.fetch();assert.ok((await response.json())[0].deleted_at);held={route,response};
+ });
+ await page.getByRole('button',{name:'Lưu giao dịch',exact:true}).click();await expect.poll(()=>Boolean(held)).toBe(true);
+ await page.getByLabel('Số tiền chi tiêu',{exact:true}).fill('85000');await held.route.fulfill({response:held.response});await page.unroute('**/api/v1/expenses?**');
+ await expect(page.getByRole('button',{name:'Lưu giao dịch',exact:true})).toBeEnabled();
+ const state=await page.evaluate(uid=>JSON.parse(sessionStorage.getItem('chi-tieu-ntk-tab-state-v1:'+uid+':dashboard')),f.users[0]);assert.equal(state.amountStr,'85000');assert.equal(state.quickSaveAttempt.id,id);
+ let writes=0;const count=r=>{if(r.method()==='POST'&&r.url().endsWith('/rpc/save_expense_v3'))writes++;};page.on('request',count);
+ const again=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).searchParams.get('id')===`in.(${id})`);
+ await page.getByRole('button',{name:'Lưu giao dịch',exact:true}).click();await again;await expect(page.getByRole('button',{name:'Lưu giao dịch',exact:true})).toBeEnabled();
+ assert.equal(writes,0);page.off('request',count);await expect(page.getByLabel('Số tiền chi tiêu',{exact:true})).toHaveValue('85000');
+ evidence.push({scenario:'R1',originalHttpResponseForwardedUnmodified:true,uuidKept:true,newerAmount:85000,nextRetryPostCount:writes});
+ await page.screenshot({path:new URL('r1-kept-uuid.png',root).pathname,fullPage:true});
+ const oldId=randomUUID(),newId=randomUUID();const old=await seed(oldId,31000,'R2 old');
+ const row=r=>({id:r.id,amount:Number(r.amount),categoryId:r.category_id,date:r.date,timestamp:Number(r.timestamp),note:r.note,createdAt:r.created_at});
+ const queued=[{...row(old),submittedKey:JSON.stringify([f.users[0],31000,'R2 old',cat.id,date])},{...row(old),id:newId,amount:57000,note:'R2 new'}];
+ await page.evaluate(({uid,queued})=>sessionStorage.setItem('chi-tieu-ntk-tab-state-v1:'+uid+':dashboard',JSON.stringify({queuedExpenses:queued})),{uid:f.users[0],queued});
+ await page.reload();await page.waitForLoadState('networkidle');const save=page.getByRole('button',{name:'Lưu 2 giao dịch',exact:true});await expect(save).toBeEnabled();
+ const confirmation=page.waitForResponse(r=>r.url().endsWith('/rpc/save_expenses_v3')&&r.request().method()==='POST');await save.click();const response=await confirmation;
+ assert.deepEqual(JSON.parse(response.headers()['x-chitieu-save-receipt']).createdIds,[newId]);
+ await page.getByRole('button',{name:'Hoàn tác',exact:true}).click();await expect(page.getByText('Đã hoàn tác',{exact:true})).toBeVisible();
+ const records=await(await ctx.request.get(f.url+'/api/v1/expenses?id=in.('+oldId+','+newId+')')).json();assert.equal(records.find(r=>r.id===oldId).deleted_at,null);assert.ok(records.find(r=>r.id===newId).deleted_at);
+ evidence.push({scenario:'R2',createdIds:[newId],oldId,newId,oldRecordPreserved:true,newRecordUndoDeleted:true});
+ await page.screenshot({path:new URL('r2-undo-preserved-old.png',root).pathname,fullPage:true});
+ // Third and final browser journey uses the linked API fixture on user 1.
+ await ctx.close();const linked=await browser.newContext({viewport:{width:1280,height:900}});const q=await linked.newPage();q.on('pageerror',e=>errors.push(e.message));
+ assert.equal((await linked.request.post(f.url+'/api/auth/sign-in/email',{headers:{Origin:f.url},data:{email:'qa-1@example.test',password:f.password}})).status(),200);
+ await q.goto(f.url);await expect(q.getByRole('heading',{name:'Tổng quan chi tiêu',exact:true})).toBeVisible();await expect(q.getByRole('main').getByText(/100\.000/).first()).toBeVisible();
+ await q.getByRole('link',{name:'Báo cáo',exact:true}).first().click();await expect(q.getByText('3 khoản chi - Tổng 100.000',{exact:false})).toBeVisible();await q.screenshot({path:new URL('linked-reports.png',root).pathname,fullPage:true});
+ await q.getByRole('link',{name:'So sánh',exact:true}).first().click();await expect(q.getByRole('heading',{name:'So sánh',exact:true})).toBeVisible();await expect(q.getByRole('main').getByText(/100\.000/).first()).toBeVisible();
+ evidence.push({scenario:'linked UI',dashboard:100000,reports:100000,count:3,comparison:100000});assert.deepEqual(errors,[]);
+ await writeFile(new URL('browser-evidence.json',root),JSON.stringify({evidence,pageErrors:errors},null,2));console.log('TARGETED_BROWSER_PASS',JSON.stringify(evidence));
+}finally{await browser.close();}

@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import {readFile,writeFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {Client} from 'pg';
+import {request} from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+const f=JSON.parse(await readFile(new URL('fixture.json',import.meta.url),'utf8'));
+const api=await request.newContext({baseURL:f.url,extraHTTPHeaders:{Origin:f.url,'CF-Connecting-IP':'192.0.2.55'}});
+const db=new Client({connectionString:f.database});await db.connect();
+const evidence=[];
+try {
+ assert.equal((await api.post('/api/auth/sign-in/email',{data:{email:'qa-0@example.test',password:f.password}})).status(),200);
+ for(const name of ['bootstrap_user_data','initialize_category_suggestions_v3'])assert.equal((await api.post('/api/v1/rpc/'+name,{data:{}})).status(),200);
+ const cat=(await(await api.get('/api/v1/categories')).json()).find(x=>!x.hidden_at&&!x.archived_at);
+ const make=note=>({id:randomUUID(),amount:31000,categoryId:cat.id,date:new Date().toISOString().slice(0,10),timestamp:1,note});
+ const call=async(version,items,object=false)=>{
+  const r=await api.post('/api/v1/rpc/save_expenses_v'+version,{data:{p_expenses:items},headers:{Prefer:'ntk-save-receipt=v1',...(object?{Accept:'application/vnd.pgrst.object+json'}:{})}});
+  return {status:r.status(),body:await r.json(),receipt:r.headers()['x-chitieu-save-receipt']||null,mutation:r.headers()['x-chitieu-mutation']||null};
+ };
+ for(const version of [2,3]) {
+  const items=[make('review coercion '+version),make('review coercion '+version)];
+  const r=await call(version,items,true);
+  assert.equal(r.status,406);assert.equal(r.body.code,'PGRST116');assert.equal(r.receipt,null);assert.equal(r.mutation,null);
+  const count=Number((await db.query('select count(*) from public.expenses where id=any($1::uuid[])',[items.map(x=>x.id)])).rows[0].count);
+  assert.equal(count,0);evidence.push({case:'406 rollback V'+version,...r,committedRows:count});
+  const control=await call(version,[items[0]]);
+  assert.equal(control.status,200);assert.deepEqual(JSON.parse(control.receipt).createdIds,[items[0].id]);assert.equal(control.mutation,'1');
+  const existing=await call(version,[items[0]]);
+  assert.equal(existing.status,200);assert.deepEqual(JSON.parse(existing.receipt).createdIds,[]);
+  evidence.push({case:'success and confirmation V'+version,control,existing});
+ }
+ // Failure occurs at COMMIT, after handleData has prepared a successful receipt.
+ await db.query(`create function public.qa_review_reject_commit() returns trigger language plpgsql as $$
+ begin if new.note='review fail at commit' then raise exception using errcode='XX000',message='QA forced commit failure'; end if; return new; end; $$;
+ create constraint trigger qa_review_reject_commit after insert on public.expenses deferrable initially deferred
+ for each row execute function public.qa_review_reject_commit()`);
+ const row=make('review fail at commit');const failed=await call(3,[row]);
+ assert.equal(failed.status,500);assert.equal(failed.body.message,'INTERNAL_ERROR');assert.equal(failed.receipt,null);assert.equal(failed.mutation,null);
+ const count=Number((await db.query('select count(*) from public.expenses where id=$1',[row.id])).rows[0].count);assert.equal(count,0);
+ evidence.push({case:'deferred failure at real COMMIT',...failed,committedRows:count});
+ await writeFile(new URL('public-error-contract.json',import.meta.url),JSON.stringify(evidence,null,2));
+ console.log('PUBLIC_ERROR_CONTRACT_PASS',JSON.stringify(evidence));
+} finally {
+ await db.query('drop trigger if exists qa_review_reject_commit on public.expenses; drop function if exists public.qa_review_reject_commit()');
+ await api.dispose();await db.end();
+}

@@ -1,0 +1,136 @@
+--- a/worker/data.ts
++++ b/worker/data.ts
+@@ -88,19 +88,18 @@
+   const payload = object(await jsonBody(request));
+   if (!fields.every(([key]) => Object.hasOwn(payload, key)) || Object.keys(payload).length !== fields.length) return invalid();
+   let receiptIds: string[] | null = null;
+-  const existing = new Set<string>();
+-  if (wantsSaveReceipt(request, 'rpc/' + name)) {
++  const receiptRequested = wantsSaveReceipt(request, 'rpc/' + name);
++  if (receiptFunctions.has(name)) {
++    await client.query(`select set_config('ntk.save_receipt_requested', $1, true),
++      set_config('ntk.save_receipt_version', '', true), set_config('ntk.save_receipt_created_ids', '[]', true)`,
++    [receiptRequested ? '1' : '0']);
++  }
++  if (receiptRequested) {
+     const items = name.startsWith('save_expenses_') ? payload.p_expenses : [{ id: payload.p_expense_id }];
+     // Invalid/legacy UUID representations retain the original RPC validation and errors.
+     if (Array.isArray(items) && items.length > 0 && items.length <= 100
+       && items.every(item => item && typeof item === 'object' && typeof item.id === 'string' && uuid.test(item.id))) {
+       receiptIds = [...new Set(items.map(item => (item.id as string).toLowerCase()))].sort();
+-      await client.query(`select pg_advisory_xact_lock(hashtextextended($1::uuid::text || ':' || expense_id::text, 0))
+-        from (select distinct unnest($2::uuid[]) as expense_id order by expense_id) ids`, [userId, receiptIds]);
+-      // Separate READ COMMITTED statement: the snapshot must be taken after waiting for the locks.
+-      const { rows } = await client.query(`select id from public.expenses
+-        where user_id=$1::uuid and id=any($2::uuid[]) order by id for update`, [userId, receiptIds]);
+-      rows.forEach(row => existing.add(row.id));
+     }
+   }
+   const args = fields.map(([, cast], index) => '$' + (index + 1) + '::' + cast).join(', ');
+@@ -112,9 +111,15 @@
+     const records = rows.map(row => row.data);
+     const headers = new Headers();
+     if (receiptIds) {
+-      const createdIds = receiptIds.filter(id => !existing.has(id) && records.some(row =>
+-        row?.id === id && row.user_id === userId.toLowerCase() && row.deleted_at === null));
+-      headers.set('x-chitieu-save-receipt', JSON.stringify({ v: 1, createdIds }));
++      const { rows: [metadata] } = await client.query(`select current_setting('ntk.save_receipt_version', true) as version,
++        current_setting('ntk.save_receipt_created_ids', true) as ids`);
++      let created: unknown;
++      try { created = JSON.parse(metadata?.ids ?? ''); } catch { /* Unknown metadata cannot prove creation. */ }
++      if (metadata?.version === '1' && Array.isArray(created) && created.length <= 100
++        && created.every(id => typeof id === 'string' && uuid.test(id) && receiptIds.includes(id.toLowerCase())
++          && records.some(row => row?.id === id.toLowerCase() && row.user_id === userId.toLowerCase() && row.deleted_at === null))) {
++        headers.set('x-chitieu-save-receipt', JSON.stringify({ v: 1, createdIds: [...new Set(created.map(id => id.toLowerCase()))].sort() }));
++      }
+     }
+     return result(request, records, headers);
+   }
+--- a/db/migrations/20261221030000_save_receipt_metadata.sql
++++ b/db/migrations/20261221030000_save_receipt_metadata.sql
+@@ -0,0 +1,85 @@
++-- Transaction-local receipt bookkeeping only; signatures, validation and lock order stay unchanged.
++create or replace function public.save_expense_v2(
++  p_expense_id uuid, p_amount numeric, p_category_id uuid, p_date date, p_timestamp bigint, p_note text, p_suggestion_context jsonb default null
++)
++returns public.expenses
++language plpgsql security definer set search_path = pg_catalog, public, extensions as $$
++declare v_user_id uuid := auth.uid(); v_expense public.expenses; begin
++  if v_user_id is null then raise exception 'AUTH_REQUIRED'; end if;
++  if p_expense_id is null or p_amount is null or p_amount <= 0 or p_category_id is null or p_date is null or p_timestamp is null then
++    raise exception 'EXPENSE_INVALID';
++  end if;
++  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text || ':' || p_expense_id::text, 0));
++  select * into v_expense from public.expenses
++  where id = p_expense_id and user_id = v_user_id
++  for update;
++  if found then
++    if v_expense.deleted_at is null and
++      (v_expense.amount,v_expense.category_id,v_expense.date,coalesce(v_expense.note,''))
++      is distinct from (p_amount,p_category_id,p_date,coalesce(p_note,'')) then
++      raise exception 'OFFLINE_DRAFT_CONFLICT';
++    end if;
++    if current_setting('ntk.save_receipt_requested', true) = '1' then
++      perform set_config('ntk.save_receipt_version', '1', true);
++    end if;
++    return v_expense;
++  end if;
++  if exists (select 1 from public.expenses where id = p_expense_id) then
++    raise exception 'EXPENSE_ID_NOT_OWNED';
++  end if;
++  if exists(select 1 from public.offline_expense_discards where user_id=v_user_id and expense_id=p_expense_id) then
++    raise exception 'EXPENSE_CANCELLED';
++  end if;
++  if not exists (select 1 from public.categories where id = p_category_id and user_id = v_user_id
++    and hidden_at is null and archived_at is null and merged_into_category_id is null) then
++    raise exception 'CATEGORY_NEEDS_REVIEW';
++  end if;
++  insert into public.expenses(id, user_id, amount, category_id, date, timestamp, note, created_at, updated_at, deleted_at)
++  values (p_expense_id, v_user_id, p_amount, p_category_id, p_date, p_timestamp, coalesce(p_note, ''), now(), now(), null)
++  returning * into v_expense;
++  perform public.category_suggestion_v2_record_outcome(v_expense, p_suggestion_context);
++  if current_setting('ntk.save_receipt_requested', true) = '1' then
++    perform set_config('ntk.save_receipt_version', '1', true);
++    perform set_config('ntk.save_receipt_created_ids',
++      (current_setting('ntk.save_receipt_created_ids')::jsonb || jsonb_build_array(p_expense_id::text))::text, true);
++  end if;
++  return v_expense;
++end;
++$$;
++
++create or replace function public.save_expense_v3(p_expense_id uuid, p_amount numeric, p_category_id uuid, p_date date, p_timestamp bigint, p_note text, p_suggestion_proposal_id uuid default null)
++returns public.expenses
++language plpgsql security definer set search_path = pg_catalog, public, extensions as $$
++declare v_user_id uuid := auth.uid(); v_expense public.expenses;
++begin
++  if v_user_id is null then raise exception 'AUTH_REQUIRED'; end if;
++  if p_expense_id is null or p_amount is null or p_amount <= 0 or p_category_id is null or p_date is null or p_timestamp is null then raise exception 'EXPENSE_INVALID'; end if;
++  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text || ':' || p_expense_id::text, 0));
++  select * into v_expense from public.expenses where id = p_expense_id and user_id = v_user_id for update;
++  if found then
++    if v_expense.deleted_at is null and
++      (v_expense.amount,v_expense.category_id,v_expense.date,coalesce(v_expense.note,''))
++      is distinct from (p_amount,p_category_id,p_date,coalesce(p_note,'')) then
++      raise exception 'OFFLINE_DRAFT_CONFLICT';
++    end if;
++    if current_setting('ntk.save_receipt_requested', true) = '1' then
++      perform set_config('ntk.save_receipt_version', '1', true);
++    end if;
++    return v_expense;
++  end if;
++  if exists(select 1 from public.expenses where id = p_expense_id) then raise exception 'EXPENSE_ID_NOT_OWNED'; end if;
++  if exists(select 1 from public.offline_expense_discards where user_id=v_user_id and expense_id=p_expense_id) then
++    raise exception 'EXPENSE_CANCELLED';
++  end if;
++  if not exists(select 1 from public.categories where id = p_category_id and user_id = v_user_id and hidden_at is null and archived_at is null and merged_into_category_id is null) then raise exception 'CATEGORY_NEEDS_REVIEW'; end if;
++  insert into public.expenses(id,user_id,amount,category_id,date,timestamp,note,created_at,updated_at,deleted_at)
++  values(p_expense_id,v_user_id,p_amount,p_category_id,p_date,p_timestamp,coalesce(p_note,''),now(),now(),null) returning * into v_expense;
++  perform public.category_suggestion_v3_record_outcome(v_expense, p_suggestion_proposal_id);
++  if current_setting('ntk.save_receipt_requested', true) = '1' then
++    perform set_config('ntk.save_receipt_version', '1', true);
++    perform set_config('ntk.save_receipt_created_ids',
++      (current_setting('ntk.save_receipt_created_ids')::jsonb || jsonb_build_array(p_expense_id::text))::text, true);
++  end if;
++  return v_expense;
++end;
++$$;

@@ -2,10 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppLayout } from './AppLayout';
-import { searchExpenses } from '../../lib/supabase';
+import { searchExpenses } from '../../lib/backend';
 
 const state = vi.hoisted(() => ({
   auth: { user: { id: 'user-1' }, logout: vi.fn() },
+  notify: vi.fn(),
   drafts: [] as any[],
   expenses: [] as any[],
   categories: [{
@@ -47,11 +48,12 @@ vi.mock('../../contexts/ThemeContext', () => ({
 vi.mock('../../contexts/LanguageContext', () => ({
   useLanguage: () => ({ language: 'en', setLanguage: vi.fn(), t: (key: string) => labels[key] || key }),
 }));
+vi.mock('../../contexts/FeedbackContext', () => ({ useFeedback: () => ({ notify: state.notify }) }));
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => state.auth }));
 vi.mock('../../contexts/PrivacyContext', () => ({ usePrivacy: () => ({ privacyMode: false, togglePrivacyMode: vi.fn(), formatPrivateCurrency: String }) }));
 vi.mock('../../contexts/UndoContext', () => ({ useUndo: () => ({ canUndo: false, undoLastAction: vi.fn() }) }));
 vi.mock('../../contexts/OfflineSyncContext', () => ({ useOfflineSync: () => ({ drafts: state.drafts }) }));
-vi.mock('../../lib/supabase', () => ({
+vi.mock('../../lib/backend', () => ({
   searchExpenses: vi.fn(),
   subscribeToCategories: (_userId: string, onData: (items: unknown[]) => void) => {
     onData(state.categories);
@@ -66,6 +68,8 @@ vi.mock('../../lib/supabase', () => ({
 describe('AppLayout accessibility', () => {
   beforeEach(() => {
     localStorage.clear();
+    state.notify.mockReset();
+    state.auth.logout.mockReset().mockResolvedValue(undefined);
     localStorage.setItem('sidebar-collapsed', 'true');
     state.drafts = [];
     state.expenses = [];
@@ -88,6 +92,13 @@ describe('AppLayout accessibility', () => {
     expect(screen.getAllByRole('button', { name: 'Log out' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Search shortcut' })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Spending alerts' })).toHaveLength(2);
+  });
+
+  it('reports logout failure without an unhandled rejection', async () => {
+    state.auth.logout.mockRejectedValueOnce(Error('network'));
+    render(<MemoryRouter><AppLayout /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+    await waitFor(() => expect(state.notify).toHaveBeenCalledWith('common.error', 'error'));
   });
 
   it('opens global search and restores focus when Escape closes it', async () => {

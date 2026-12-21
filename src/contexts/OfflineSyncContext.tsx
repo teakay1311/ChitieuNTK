@@ -1,9 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
-import { discardOfflineExpenseDraft } from '../lib/supabase';
+import { discardOfflineExpenseDraft } from '../lib/backend';
 import {
   addOfflineExpenseDiscard,
   enqueueOfflineDrafts,
+  finishOfflineDraftDismissals,
   getOfflineExpenseDiscards,
   getOfflineDrafts,
   isNetworkLikeError,
@@ -12,9 +13,10 @@ import {
   removeOfflineExpenseDiscards,
   syncOfflineDrafts,
   updateOfflineDraft,
+  type OfflineDraftInput,
   type OfflineExpenseDraft,
 } from '../lib/offlineQueue';
-import type { ExpenseInput } from '../lib/supabase';
+import type { ExpenseInput } from '../lib/backend';
 
 export type SyncStatus = 'synced' | 'saving' | 'error' | 'offline' | 'queued';
 
@@ -23,7 +25,7 @@ type OfflineSyncContextValue = {
   drafts: OfflineExpenseDraft[];
   isSyncing: boolean;
   knownOffline: boolean;
-  queueDrafts: (drafts: Array<ExpenseInput & { id: string }>) => void;
+  queueDrafts: (drafts: OfflineDraftInput[]) => void;
   syncNow: (ids?: string[]) => Promise<void>;
   retryDraft: (id: string) => Promise<void>;
   discardDraft: (id: string) => Promise<void>;
@@ -53,6 +55,7 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
   const ownedDrafts = useMemo(() => drafts.filter(draft => draft.userId === user?.id), [drafts, user?.id]);
 
   const refreshDrafts = useCallback(() => {
+    if (user) finishOfflineDraftDismissals(user.id);
     const next = user ? getOfflineDrafts(user.id) : [];
     setDrafts(next);
     if (!syncingRef.current) {
@@ -115,7 +118,7 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     }
   }, [refreshDrafts, user]);
 
-  const queueDrafts = useCallback((newDrafts: Array<ExpenseInput & { id: string }>) => {
+  const queueDrafts = useCallback((newDrafts: OfflineDraftInput[]) => {
     if (!user || newDrafts.length === 0) return;
     const next = enqueueOfflineDrafts(user.id, newDrafts);
     setDrafts(next);

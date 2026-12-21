@@ -1,0 +1,540 @@
+[
+  {
+    "v": 2,
+    "other": 3,
+    "receipt": false,
+    "responses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": "a568aeb0-c22c-4ab8-95cf-2050470ad353",
+            "date": "2026-12-21",
+            "note": "F2REVERSE 7eb49a17-cf88-40b4-a4d8-a969a9fc18bd 0",
+            "amount": 42000,
+            "user_id": "98729871-d292-41f6-922d-bbe63730cd33",
+            "import_id": null,
+            "timestamp": 1,
+            "created_at": "2026-12-21T07:44:45.148617+00:00",
+            "deleted_at": null,
+            "updated_at": "2026-12-21T07:44:45.148617+00:00",
+            "category_id": "88f5a802-3aff-4651-b38b-6804729a4219",
+            "import_row_index": null
+          },
+          {
+            "id": "f33e3379-2b52-4046-bb07-247ba4d3ec4c",
+            "date": "2026-12-21",
+            "note": "F2REVERSE a5cc083d-cc1a-453f-b679-b90bd8452fa4 1",
+            "amount": 42000,
+            "user_id": "98729871-d292-41f6-922d-bbe63730cd33",
+            "import_id": null,
+            "timestamp": 1,
+            "created_at": "2026-12-21T07:44:45.148617+00:00",
+            "deleted_at": null,
+            "updated_at": "2026-12-21T07:44:45.148617+00:00",
+            "category_id": "88f5a802-3aff-4651-b38b-6804729a4219",
+            "import_row_index": null
+          }
+        ],
+        "receipt": null
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": "f33e3379-2b52-4046-bb07-247ba4d3ec4c",
+            "date": "2026-12-21",
+            "note": "F2REVERSE a5cc083d-cc1a-453f-b679-b90bd8452fa4 1",
+            "amount": 42000,
+            "user_id": "98729871-d292-41f6-922d-bbe63730cd33",
+            "import_id": null,
+            "timestamp": 1,
+            "created_at": "2026-12-21T07:44:45.148617+00:00",
+            "deleted_at": null,
+            "updated_at": "2026-12-21T07:44:45.148617+00:00",
+            "category_id": "88f5a802-3aff-4651-b38b-6804729a4219",
+            "import_row_index": null
+          },
+          {
+            "id": "a568aeb0-c22c-4ab8-95cf-2050470ad353",
+            "date": "2026-12-21",
+            "note": "F2REVERSE 7eb49a17-cf88-40b4-a4d8-a969a9fc18bd 0",
+            "amount": 42000,
+            "user_id": "98729871-d292-41f6-922d-bbe63730cd33",
+            "import_id": null,
+            "timestamp": 1,
+            "created_at": "2026-12-21T07:44:45.148617+00:00",
+            "deleted_at": null,
+            "updated_at": "2026-12-21T07:44:45.148617+00:00",
+            "category_id": "88f5a802-3aff-4651-b38b-6804729a4219",
+            "import_row_index": null
+          }
+        ],
+        "receipt": null
+      }
+    ],
+    "committed": [
+      {
+        "id": "f33e3379-2b52-4046-bb07-247ba4d3ec4c"
+      },
+      {
+        "id": "a568aeb0-c22c-4ab8-95cf-2050470ad353"
+      }
+    ],
+    "traces": [
+      {
+        "pid": 1069,
+        "sql": "begin",
+        "started": 1797839085148,
+        "command": "BEGIN",
+        "finished": 1797839085148
+      },
+      {
+        "pid": 1070,
+        "sql": "begin",
+        "started": 1797839085148,
+        "command": "BEGIN",
+        "finished": 1797839085149
+      },
+      {
+        "pid": 1069,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839085149,
+        "timeout": "10000ms",
+        "command": "SELECT",
+        "finished": 1797839085149
+      },
+      {
+        "pid": 1070,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839085149,
+        "timeout": "10000ms",
+        "command": "SELECT",
+        "finished": 1797839085150
+      },
+      {
+        "pid": 1069,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797839085150,
+        "context": {
+          "user": "98729871-d292-41f6-922d-bbe63730cd33",
+          "requested": "0"
+        },
+        "command": "SELECT",
+        "finished": 1797839085151
+      },
+      {
+        "pid": 1070,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797839085150,
+        "context": {
+          "user": "98729871-d292-41f6-922d-bbe63730cd33",
+          "requested": "0"
+        },
+        "command": "SELECT",
+        "finished": 1797839085151
+      },
+      {
+        "pid": 1069,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839085151,
+        "timeout": "9998ms",
+        "command": "SELECT",
+        "finished": 1797839085151
+      },
+      {
+        "pid": 1070,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839085151,
+        "timeout": "9998ms",
+        "command": "SELECT",
+        "finished": 1797839085151
+      },
+      {
+        "pid": 1069,
+        "sql": "select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item",
+        "started": 1797839085151,
+        "input": [
+          "[{\"id\":\"a568aeb0-c22c-4ab8-95cf-2050470ad353\",\"amount\":42000,\"categoryId\":\"88f5a802-3aff-4651-b38b-6804729a4219\",\"date\":\"2026-12-21\",\"timestamp\":1,\"note\":\"F2REVERSE 7eb49a17-cf88-40b4-a4d8-a969a9fc18bd 0\"},{\"id\":\"f33e3379-2b52-4046-bb07-247ba4d3ec4c\",\"amount\":42000,\"categoryId\":\"88f5a802-3aff-4651-b38b-6804729a4219\",\"date\":\"2026-12-21\",\"timestamp\":1,\"note\":\"F2REVERSE a5cc083d-cc1a-453f-b679-b90bd8452fa4 1\"}]"
+        ],
+        "error": "40P01",
+        "finished": 1797839086166
+      },
+      {
+        "pid": 1069,
+        "sql": "rollback",
+        "started": 1797839086169,
+        "command": "ROLLBACK",
+        "finished": 1797839086170
+      },
+      {
+        "pid": 1069,
+        "sql": "begin",
+        "started": 1797839086171,
+        "command": "BEGIN",
+        "finished": 1797839086171
+      },
+      {
+        "pid": 1069,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839086172,
+        "timeout": "8977ms",
+        "command": "SELECT",
+        "finished": 1797839086173
+      },
+      {
+        "pid": 1069,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797839086174,
+        "context": {
+          "user": "98729871-d292-41f6-922d-bbe63730cd33",
+          "requested": "0"
+        },
+        "command": "SELECT",
+        "finished": 1797839086174
+      },
+      {
+        "pid": 1069,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839086175,
+        "timeout": "8974ms",
+        "command": "SELECT",
+        "finished": 1797839086175
+      },
+      {
+        "pid": 1070,
+        "sql": "select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item",
+        "started": 1797839085151,
+        "input": [
+          "[{\"id\":\"f33e3379-2b52-4046-bb07-247ba4d3ec4c\",\"amount\":42000,\"categoryId\":\"88f5a802-3aff-4651-b38b-6804729a4219\",\"date\":\"2026-12-21\",\"timestamp\":1,\"note\":\"F2REVERSE a5cc083d-cc1a-453f-b679-b90bd8452fa4 1\"},{\"id\":\"a568aeb0-c22c-4ab8-95cf-2050470ad353\",\"amount\":42000,\"categoryId\":\"88f5a802-3aff-4651-b38b-6804729a4219\",\"date\":\"2026-12-21\",\"timestamp\":1,\"note\":\"F2REVERSE 7eb49a17-cf88-40b4-a4d8-a969a9fc18bd 0\"}]"
+        ],
+        "command": "SELECT",
+        "finished": 1797839086922
+      },
+      {
+        "pid": 1070,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839086923,
+        "timeout": "8226ms",
+        "command": "SELECT",
+        "finished": 1797839086924
+      },
+      {
+        "pid": 1070,
+        "sql": "commit",
+        "started": 1797839086924,
+        "command": "COMMIT",
+        "finished": 1797839086927
+      },
+      {
+        "pid": 1069,
+        "sql": "select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item",
+        "started": 1797839086176,
+        "input": [
+          "[{\"id\":\"a568aeb0-c22c-4ab8-95cf-2050470ad353\",\"amount\":42000,\"categoryId\":\"88f5a802-3aff-4651-b38b-6804729a4219\",\"date\":\"2026-12-21\",\"timestamp\":1,\"note\":\"F2REVERSE 7eb49a17-cf88-40b4-a4d8-a969a9fc18bd 0\"},{\"id\":\"f33e3379-2b52-4046-bb07-247ba4d3ec4c\",\"amount\":42000,\"categoryId\":\"88f5a802-3aff-4651-b38b-6804729a4219\",\"date\":\"2026-12-21\",\"timestamp\":1,\"note\":\"F2REVERSE a5cc083d-cc1a-453f-b679-b90bd8452fa4 1\"}]"
+        ],
+        "command": "SELECT",
+        "finished": 1797839086928
+      },
+      {
+        "pid": 1069,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839086929,
+        "timeout": "8219ms",
+        "command": "SELECT",
+        "finished": 1797839086930
+      },
+      {
+        "pid": 1069,
+        "sql": "commit",
+        "started": 1797839086931,
+        "command": "COMMIT",
+        "finished": 1797839086933
+      }
+    ]
+  },
+  {
+    "v": 2,
+    "other": 3,
+    "receipt": true,
+    "responses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": "7292a294-4a5c-45b2-85e6-a623aa57a590",
+            "date": "2026-12-21",
+            "note": "F2REVERSE eed82232-113b-4ebc-8450-7b7f61158fc6 0",
+            "amount": 42000,
+            "user_id": "98729871-d292-41f6-922d-bbe63730cd33",
+            "import_id": null,
+            "timestamp": 1,
+            "created_at": "2026-12-21T07:44:46.970615+00:00",
+            "deleted_at": null,
+            "updated_at": "2026-12-21T07:44:46.970615+00:00",
+            "category_id": "88f5a802-3aff-4651-b38b-6804729a4219",
+            "import_row_index": null
+          },
+          {
+            "id": "0d4955e6-36b5-49eb-a72c-d10bb601dea3",
+            "date": "2026-12-21",
+            "note": "F2REVERSE 4e13e51b-d589-4419-bf07-31331ad0d329 1",
+            "amount": 42000,
+            "user_id": "98729871-d292-41f6-922d-bbe63730cd33",
+            "import_id": null,
+            "timestamp": 1,
+            "created_at": "2026-12-21T07:44:46.970615+00:00",
+            "deleted_at": null,
+            "updated_at": "2026-12-21T07:44:46.970615+00:00",
+            "category_id": "88f5a802-3aff-4651-b38b-6804729a4219",
+            "import_row_index": null
+          }
+        ],
+        "receipt": "{\"v\":1,\"createdIds\":[]}"
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": "0d4955e6-36b5-49eb-a72c-d10bb601dea3",
+            "date": "2026-12-21",
+            "note": "F2REVERSE 4e13e51b-d589-4419-bf07-31331ad0d329 1",
+            "amount": 42000,
+            "user_id": "98729871-d292-41f6-922d-bbe63730cd33",
+            "import_id": null,
+            "timestamp": 1,
+            "created_at": "2026-12-21T07:44:46.970615+00:00",
+            "deleted_at": null,
+            "updated_at": "2026-12-21T07:44:46.970615+00:00",
+            "category_id": "88f5a802-3aff-4651-b38b-6804729a4219",
+            "import_row_index": null
+          },
+          {
+            "id": "7292a294-4a5c-45b2-85e6-a623aa57a590",
+            "date": "2026-12-21",
+            "note": "F2REVERSE eed82232-113b-4ebc-8450-7b7f61158fc6 0",
+            "amount": 42000,
+            "user_id": "98729871-d292-41f6-922d-bbe63730cd33",
+            "import_id": null,
+            "timestamp": 1,
+            "created_at": "2026-12-21T07:44:46.970615+00:00",
+            "deleted_at": null,
+            "updated_at": "2026-12-21T07:44:46.970615+00:00",
+            "category_id": "88f5a802-3aff-4651-b38b-6804729a4219",
+            "import_row_index": null
+          }
+        ],
+        "receipt": "{\"v\":1,\"createdIds\":[\"0d4955e6-36b5-49eb-a72c-d10bb601dea3\",\"7292a294-4a5c-45b2-85e6-a623aa57a590\"]}"
+      }
+    ],
+    "committed": [
+      {
+        "id": "0d4955e6-36b5-49eb-a72c-d10bb601dea3"
+      },
+      {
+        "id": "7292a294-4a5c-45b2-85e6-a623aa57a590"
+      }
+    ],
+    "traces": [
+      {
+        "pid": 1075,
+        "sql": "begin isolation level read committed",
+        "started": 1797839086970,
+        "command": "BEGIN",
+        "finished": 1797839086971
+      },
+      {
+        "pid": 1074,
+        "sql": "begin isolation level read committed",
+        "started": 1797839086970,
+        "command": "BEGIN",
+        "finished": 1797839086971
+      },
+      {
+        "pid": 1074,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839086971,
+        "timeout": "9999ms",
+        "command": "SELECT",
+        "finished": 1797839086972
+      },
+      {
+        "pid": 1075,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839086971,
+        "timeout": "10000ms",
+        "command": "SELECT",
+        "finished": 1797839086972
+      },
+      {
+        "pid": 1074,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797839086973,
+        "context": {
+          "user": "98729871-d292-41f6-922d-bbe63730cd33",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797839086974
+      },
+      {
+        "pid": 1075,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797839086973,
+        "context": {
+          "user": "98729871-d292-41f6-922d-bbe63730cd33",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797839086974
+      },
+      {
+        "pid": 1074,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839086974,
+        "timeout": "9997ms",
+        "command": "SELECT",
+        "finished": 1797839086975
+      },
+      {
+        "pid": 1075,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839086974,
+        "timeout": "9997ms",
+        "command": "SELECT",
+        "finished": 1797839086975
+      },
+      {
+        "pid": 1074,
+        "sql": "select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item",
+        "started": 1797839086975,
+        "input": [
+          "[{\"id\":\"7292a294-4a5c-45b2-85e6-a623aa57a590\",\"amount\":42000,\"categoryId\":\"88f5a802-3aff-4651-b38b-6804729a4219\",\"date\":\"2026-12-21\",\"timestamp\":1,\"note\":\"F2REVERSE eed82232-113b-4ebc-8450-7b7f61158fc6 0\"},{\"id\":\"0d4955e6-36b5-49eb-a72c-d10bb601dea3\",\"amount\":42000,\"categoryId\":\"88f5a802-3aff-4651-b38b-6804729a4219\",\"date\":\"2026-12-21\",\"timestamp\":1,\"note\":\"F2REVERSE 4e13e51b-d589-4419-bf07-31331ad0d329 1\"}]"
+        ],
+        "error": "40P01",
+        "finished": 1797839087993
+      },
+      {
+        "pid": 1074,
+        "sql": "rollback",
+        "started": 1797839087994,
+        "command": "ROLLBACK",
+        "finished": 1797839087996
+      },
+      {
+        "pid": 1074,
+        "sql": "begin isolation level read committed",
+        "started": 1797839087997,
+        "command": "BEGIN",
+        "finished": 1797839087998
+      },
+      {
+        "pid": 1074,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839087998,
+        "timeout": "8972ms",
+        "command": "SELECT",
+        "finished": 1797839088000
+      },
+      {
+        "pid": 1074,
+        "sql": "select set_config('request.jwt.claims', $1, true),\n              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),\n              set_config('ntk.save_receipt_created_ids', '[]', true)",
+        "started": 1797839088001,
+        "context": {
+          "user": "98729871-d292-41f6-922d-bbe63730cd33",
+          "requested": "1"
+        },
+        "command": "SELECT",
+        "finished": 1797839088002
+      },
+      {
+        "pid": 1074,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839088002,
+        "timeout": "8969ms",
+        "command": "SELECT",
+        "finished": 1797839088003
+      },
+      {
+        "pid": 1075,
+        "sql": "select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item",
+        "started": 1797839086975,
+        "input": [
+          "[{\"id\":\"0d4955e6-36b5-49eb-a72c-d10bb601dea3\",\"amount\":42000,\"categoryId\":\"88f5a802-3aff-4651-b38b-6804729a4219\",\"date\":\"2026-12-21\",\"timestamp\":1,\"note\":\"F2REVERSE 4e13e51b-d589-4419-bf07-31331ad0d329 1\"},{\"id\":\"7292a294-4a5c-45b2-85e6-a623aa57a590\",\"amount\":42000,\"categoryId\":\"88f5a802-3aff-4651-b38b-6804729a4219\",\"date\":\"2026-12-21\",\"timestamp\":1,\"note\":\"F2REVERSE eed82232-113b-4ebc-8450-7b7f61158fc6 0\"}]"
+        ],
+        "command": "SELECT",
+        "finished": 1797839088753
+      },
+      {
+        "pid": 1075,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839088755,
+        "timeout": "8216ms",
+        "command": "SELECT",
+        "finished": 1797839088757
+      },
+      {
+        "pid": 1075,
+        "sql": "select current_setting('ntk.save_receipt_version', true) as version,\n        current_setting('ntk.save_receipt_created_ids', true) as ids",
+        "started": 1797839088758,
+        "command": "SELECT",
+        "finished": 1797839088759
+      },
+      {
+        "pid": 1075,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839088760,
+        "timeout": "8211ms",
+        "command": "SELECT",
+        "finished": 1797839088761
+      },
+      {
+        "pid": 1075,
+        "sql": "commit",
+        "started": 1797839088762,
+        "command": "COMMIT",
+        "finished": 1797839088763
+      },
+      {
+        "pid": 1074,
+        "sql": "select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item",
+        "started": 1797839088003,
+        "input": [
+          "[{\"id\":\"7292a294-4a5c-45b2-85e6-a623aa57a590\",\"amount\":42000,\"categoryId\":\"88f5a802-3aff-4651-b38b-6804729a4219\",\"date\":\"2026-12-21\",\"timestamp\":1,\"note\":\"F2REVERSE eed82232-113b-4ebc-8450-7b7f61158fc6 0\"},{\"id\":\"0d4955e6-36b5-49eb-a72c-d10bb601dea3\",\"amount\":42000,\"categoryId\":\"88f5a802-3aff-4651-b38b-6804729a4219\",\"date\":\"2026-12-21\",\"timestamp\":1,\"note\":\"F2REVERSE 4e13e51b-d589-4419-bf07-31331ad0d329 1\"}]"
+        ],
+        "command": "SELECT",
+        "finished": 1797839088764
+      },
+      {
+        "pid": 1074,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839088764,
+        "timeout": "8207ms",
+        "command": "SELECT",
+        "finished": 1797839088765
+      },
+      {
+        "pid": 1074,
+        "sql": "select current_setting('ntk.save_receipt_version', true) as version,\n        current_setting('ntk.save_receipt_created_ids', true) as ids",
+        "started": 1797839088766,
+        "command": "SELECT",
+        "finished": 1797839088768
+      },
+      {
+        "pid": 1074,
+        "sql": "select set_config('statement_timeout', $1, true)",
+        "started": 1797839088770,
+        "timeout": "8200ms",
+        "command": "SELECT",
+        "finished": 1797839088771
+      },
+      {
+        "pid": 1074,
+        "sql": "commit",
+        "started": 1797839088771,
+        "command": "COMMIT",
+        "finished": 1797839088772
+      }
+    ]
+  }
+]

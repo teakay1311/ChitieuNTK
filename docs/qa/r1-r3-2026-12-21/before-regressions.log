@@ -1,0 +1,62 @@
+
+> chitieu-ntk@0.2.0 test
+> vitest run src/pages/Dashboard.test.tsx -t REVIEW
+
+
+ RUN  v4.1.12 /Users/teakay/Downloads/ỨNG DỤNG + EXTENSIONS/ChitieuNTK
+
+ ❯ src/pages/Dashboard.test.tsx (27 tests | 2 failed | 25 skipped) 348ms
+     × REVIEW confirms an already submitted batch retry without creating another undo 215ms
+     × REVIEW keeps the UUID for newer form edits when an older saved record is confirmed deleted 132ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/pages/Dashboard.test.tsx > Dashboard expense editor > REVIEW confirms an already submitted batch retry without creating another undo
+AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times
+
+Received:
+
+  1st vi.fn() call:
+
+    Array [
+      Object {
+        "label": "undo.addedBatch",
+        "undo": [Function undo],
+      },
+    ]
+
+
+Number of calls: 1
+
+ ❯ src/pages/Dashboard.test.tsx:401:44
+    399|     await waitFor(() => expect(saveExpensesV3).toHaveBeenCalledTimes(1…
+    400|     await waitFor(() => expect(screen.queryByRole('button',{name:'dash…
+    401|     expect(contexts.undo.registerUndo).not.toHaveBeenCalled();
+       |                                            ^
+    402|   });
+    403|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/pages/Dashboard.test.tsx > Dashboard expense editor > REVIEW keeps the UUID for newer form edits when an older saved record is confirmed deleted
+AssertionError: expected 'bf19367e-f4a4-490f-aaf6-68441d2d278f' to be 'fa333c3f-0114-48ee-b919-890b528c8d37' // Object.is equality
+
+Expected: "fa333c3f-0114-48ee-b919-890b528c8d37"
+Received: "bf19367e-f4a4-490f-aaf6-68441d2d278f"
+
+ ❯ src/pages/Dashboard.test.tsx:419:58
+    417|     fireEvent.click(screen.getByRole('button',{name:'dashboard.saveTra…
+    418|     await waitFor(()=>expect(saveExpenseV3).toHaveBeenCalledTimes(2));
+    419|     expect(vi.mocked(saveExpenseV3).mock.calls[1][0].id).toBe(first.id…
+       |                                                          ^
+    420|   });
+    421|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 25 skipped (27)
+   Start at  11:54:18
+   Duration  3.08s (transform 246ms, setup 77ms, import 1.87s, tests 348ms, environment 642ms)
+

@@ -1,18 +1,38 @@
-import { getOfflineExpenseDiscards, type OfflineExpenseDraft } from './offlineQueue';
-import type { CategoryRecord, ExpenseReportFilter, ExpenseReportSummary } from './supabase';
+import { isOfflineDraftDismissed, type OfflineDraftDismissal, type OfflineExpenseDiscard, type OfflineExpenseDraft } from './offlineQueue';
+import type { CategoryRecord, ExpenseReportFilter, ExpenseReportSummary } from './backend';
+
+export function reportContainsUnreconciledDiscards(
+  summaries: readonly (ExpenseReportSummary | undefined)[],
+  discards: readonly OfflineExpenseDiscard[],
+  acknowledgedAtRequest: readonly string[],
+  requestedIds: readonly string[],
+  pageIds: readonly string[] = [],
+) {
+  return discards.some(({ id, neverSubmitted }) => {
+    if (acknowledgedAtRequest.includes(id)) return false;
+    if (pageIds.includes(id) || summaries.some(summary => summary?.includedPendingIds?.includes(id))) return true;
+    if (neverSubmitted) return false;
+    if (!requestedIds.includes(id)) return true;
+    return summaries.some(summary => summary?.includedPendingIds === undefined
+      && (summary?.savedPendingIds === undefined || summary.savedPendingIds.includes(id)));
+  });
+}
 
 export function getReportDrafts(
   snapshot: OfflineExpenseDraft[] | undefined,
   current: OfflineExpenseDraft[],
   showNewDrafts: boolean,
+  dismissals: readonly OfflineDraftDismissal[] = [],
 ) {
-  if (!snapshot) return current;
+  const active = current.filter(draft => !isOfflineDraftDismissed(draft, dismissals));
+  if (!snapshot) return active;
   // Retain a removed draft until the replacement snapshot can include its synced row.
-  const latest = new Map(current.map(draft => [draft.id, draft]));
-  const rows = snapshot.map(draft => latest.get(draft.id) ?? draft);
+  const latest = new Map(active.map(draft => [draft.id, draft]));
+  const rows = snapshot.filter(draft => latest.has(draft.id) || !isOfflineDraftDismissed(draft, dismissals, true))
+    .map(draft => latest.get(draft.id) ?? draft);
   if (!showNewDrafts) return rows;
   const known = new Set(snapshot.map(draft => draft.id));
-  return [...rows, ...current.filter(draft => !known.has(draft.id))];
+  return [...rows, ...active.filter(draft => !known.has(draft.id))];
 }
 
 export function filterReportDrafts(
@@ -20,10 +40,10 @@ export function filterReportDrafts(
   userId: string | undefined,
   filter: ExpenseReportFilter,
   categories: CategoryRecord[],
-  savedIds: readonly string[] = [],
+  excludedIds: readonly string[] = [],
 ) {
   if (!userId) return [];
-  const excluded = new Set([...savedIds, ...getOfflineExpenseDiscards(userId).map(draft => draft.id)]);
+  const excluded = new Set(excludedIds);
   const keyword = filter.search?.trim().toLowerCase().slice(0, 100) || '';
   const categoryNames = new Map(categories.map(category => [category.id, category.name.toLowerCase()]));
   return drafts.filter(draft =>

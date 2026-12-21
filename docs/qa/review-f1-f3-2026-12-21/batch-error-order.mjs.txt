@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {readFile,writeFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {Client} from 'pg';
+import {request} from '/Users/teakay/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+const f=JSON.parse(await readFile(new URL('fixture.json',import.meta.url),'utf8'));
+const api=await request.newContext({baseURL:f.url,extraHTTPHeaders:{Origin:f.url,'CF-Connecting-IP':'192.0.2.56'}});
+const blocker=new Client({connectionString:f.database});await blocker.connect();
+const hidden=randomUUID();
+try {
+ assert.equal((await api.post('/api/auth/sign-in/email',{data:{email:'qa-0@example.test',password:f.password}})).status(),200);
+ const category=(await(await api.get('/api/v1/categories')).json()).find(x=>!x.hidden_at&&!x.archived_at);
+ await blocker.query("insert into public.categories(id,user_id,name,icon,color,hidden_at) values($1,$2,'Review hidden','Utensils','#ff0000',now())",[hidden,f.users[0]]);
+ const items=[hidden,category.id].map((categoryId,i)=>({id:randomUUID(),amount:42000,categoryId,date:new Date().toISOString().slice(0,10),timestamp:1,note:'review batch order '+i}));
+ await blocker.query('begin');await blocker.query("select pg_advisory_xact_lock(hashtextextended($1::uuid::text||':'||$2::uuid::text,0))",[f.users[0],items[1].id]);
+ const send=async receipt=>{const started=Date.now();const r=await api.post('/api/v1/rpc/save_expenses_v3',{data:{p_expenses:items},headers:receipt?{Prefer:'ntk-save-receipt=v1'}:{}});return {status:r.status(),body:await r.json(),elapsedMs:Date.now()-started,receipt:r.headers()['x-chitieu-save-receipt']||null};};
+ const legacy=await send(false),optIn=await send(true);await blocker.query('rollback');const released=await send(true);
+ assert.equal(legacy.status,400);assert.equal(legacy.body.message,'CATEGORY_NEEDS_REVIEW');
+ assert.equal(optIn.status,500);assert.equal(optIn.body.message,'INTERNAL_ERROR');assert.equal(optIn.receipt,null);
+ assert.equal(released.status,400);assert.equal(released.body.message,'CATEGORY_NEEDS_REVIEW');
+ const count=Number((await blocker.query('select count(*) from public.expenses where id=any($1::uuid[])',[items.map(x=>x.id)])).rows[0].count);assert.equal(count,0);
+ const result={samePayload:true,firstRowHiddenCategory:true,secondRowLocked:true,legacy,optIn,afterRelease:released,committedRows:count};
+ await writeFile(new URL('batch-error-order.json',import.meta.url),JSON.stringify(result,null,2));console.log('F2_BATCH_ORDER_STILL_OPEN',JSON.stringify(result));
+} finally {await blocker.query('rollback');await blocker.query('delete from public.categories where id=$1',[hidden]);await api.dispose();await blocker.end();}

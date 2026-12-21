@@ -1,0 +1,986 @@
+[
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": false,
+    "field": "p_amount",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 22
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": false,
+    "field": "p_amount",
+    "value": 0,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 24
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": false,
+    "field": "p_category_id",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 25
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": false,
+    "field": "p_date",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 24
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": false,
+    "field": "p_timestamp",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 25
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": false,
+    "field": "p_expense_id",
+    "value": "bad",
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "22P02",
+        "message": "INVALID_REQUEST",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 21
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": false,
+    "field": "p_date",
+    "value": "not-a-date",
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "22007",
+        "message": "INVALID_REQUEST",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 23
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": false,
+    "field": "p_timestamp",
+    "value": "oops",
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "22P02",
+        "message": "INVALID_REQUEST",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 21
+    }
+  },
+  {
+    "kind": "batch-invalid",
+    "v": 2,
+    "receipt": false,
+    "reversed": false,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 23
+    }
+  },
+  {
+    "kind": "batch-invalid",
+    "v": 2,
+    "receipt": false,
+    "reversed": true,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 34
+    }
+  },
+  {
+    "kind": "batch-hidden",
+    "v": 2,
+    "receipt": false,
+    "reversed": false,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "CATEGORY_NEEDS_REVIEW",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 22
+    }
+  },
+  {
+    "kind": "batch-hidden",
+    "v": 2,
+    "receipt": false,
+    "reversed": true,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "CATEGORY_NEEDS_REVIEW",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 33
+    }
+  },
+  {
+    "kind": "batch-conflict",
+    "v": 2,
+    "receipt": false,
+    "reversed": false,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "OFFLINE_DRAFT_CONFLICT",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 22
+    }
+  },
+  {
+    "kind": "batch-conflict",
+    "v": 2,
+    "receipt": false,
+    "reversed": true,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "OFFLINE_DRAFT_CONFLICT",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 33
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": true,
+    "field": "p_amount",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 21
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": true,
+    "field": "p_amount",
+    "value": 0,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 20
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": true,
+    "field": "p_category_id",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 23
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": true,
+    "field": "p_date",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 19
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": true,
+    "field": "p_timestamp",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 21
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": true,
+    "field": "p_expense_id",
+    "value": "bad",
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "22P02",
+        "message": "INVALID_REQUEST",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 23
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": true,
+    "field": "p_date",
+    "value": "not-a-date",
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "22007",
+        "message": "INVALID_REQUEST",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 20
+    }
+  },
+  {
+    "kind": "single",
+    "v": 2,
+    "receipt": true,
+    "field": "p_timestamp",
+    "value": "oops",
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "22P02",
+        "message": "INVALID_REQUEST",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 21
+    }
+  },
+  {
+    "kind": "batch-invalid",
+    "v": 2,
+    "receipt": true,
+    "reversed": false,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 22
+    }
+  },
+  {
+    "kind": "batch-invalid",
+    "v": 2,
+    "receipt": true,
+    "reversed": true,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 33
+    }
+  },
+  {
+    "kind": "batch-hidden",
+    "v": 2,
+    "receipt": true,
+    "reversed": false,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "CATEGORY_NEEDS_REVIEW",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 22
+    }
+  },
+  {
+    "kind": "batch-hidden",
+    "v": 2,
+    "receipt": true,
+    "reversed": true,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "CATEGORY_NEEDS_REVIEW",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 34
+    }
+  },
+  {
+    "kind": "batch-conflict",
+    "v": 2,
+    "receipt": true,
+    "reversed": false,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "OFFLINE_DRAFT_CONFLICT",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 23
+    }
+  },
+  {
+    "kind": "batch-conflict",
+    "v": 2,
+    "receipt": true,
+    "reversed": true,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "OFFLINE_DRAFT_CONFLICT",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 32
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": false,
+    "field": "p_amount",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 23
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": false,
+    "field": "p_amount",
+    "value": 0,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 23
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": false,
+    "field": "p_category_id",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 22
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": false,
+    "field": "p_date",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 22
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": false,
+    "field": "p_timestamp",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 22
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": false,
+    "field": "p_expense_id",
+    "value": "bad",
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "22P02",
+        "message": "INVALID_REQUEST",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 20
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": false,
+    "field": "p_date",
+    "value": "not-a-date",
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "22007",
+        "message": "INVALID_REQUEST",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 21
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": false,
+    "field": "p_timestamp",
+    "value": "oops",
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "22P02",
+        "message": "INVALID_REQUEST",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 23
+    }
+  },
+  {
+    "kind": "batch-invalid",
+    "v": 3,
+    "receipt": false,
+    "reversed": false,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 21
+    }
+  },
+  {
+    "kind": "batch-invalid",
+    "v": 3,
+    "receipt": false,
+    "reversed": true,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 33
+    }
+  },
+  {
+    "kind": "batch-hidden",
+    "v": 3,
+    "receipt": false,
+    "reversed": false,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "CATEGORY_NEEDS_REVIEW",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 23
+    }
+  },
+  {
+    "kind": "batch-hidden",
+    "v": 3,
+    "receipt": false,
+    "reversed": true,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "CATEGORY_NEEDS_REVIEW",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 32
+    }
+  },
+  {
+    "kind": "batch-conflict",
+    "v": 3,
+    "receipt": false,
+    "reversed": false,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "OFFLINE_DRAFT_CONFLICT",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 22
+    }
+  },
+  {
+    "kind": "batch-conflict",
+    "v": 3,
+    "receipt": false,
+    "reversed": true,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "OFFLINE_DRAFT_CONFLICT",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 32
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": true,
+    "field": "p_amount",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 22
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": true,
+    "field": "p_amount",
+    "value": 0,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 21
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": true,
+    "field": "p_category_id",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 20
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": true,
+    "field": "p_date",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 20
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": true,
+    "field": "p_timestamp",
+    "value": null,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 20
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": true,
+    "field": "p_expense_id",
+    "value": "bad",
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "22P02",
+        "message": "INVALID_REQUEST",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 19
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": true,
+    "field": "p_date",
+    "value": "not-a-date",
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "22007",
+        "message": "INVALID_REQUEST",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 19
+    }
+  },
+  {
+    "kind": "single",
+    "v": 3,
+    "receipt": true,
+    "field": "p_timestamp",
+    "value": "oops",
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "22P02",
+        "message": "INVALID_REQUEST",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 20
+    }
+  },
+  {
+    "kind": "batch-invalid",
+    "v": 3,
+    "receipt": true,
+    "reversed": false,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 21
+    }
+  },
+  {
+    "kind": "batch-invalid",
+    "v": 3,
+    "receipt": true,
+    "reversed": true,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 32
+    }
+  },
+  {
+    "kind": "batch-hidden",
+    "v": 3,
+    "receipt": true,
+    "reversed": false,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "CATEGORY_NEEDS_REVIEW",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 20
+    }
+  },
+  {
+    "kind": "batch-hidden",
+    "v": 3,
+    "receipt": true,
+    "reversed": true,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "CATEGORY_NEEDS_REVIEW",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 33
+    }
+  },
+  {
+    "kind": "batch-conflict",
+    "v": 3,
+    "receipt": true,
+    "reversed": false,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "OFFLINE_DRAFT_CONFLICT",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 21
+    }
+  },
+  {
+    "kind": "batch-conflict",
+    "v": 3,
+    "receipt": true,
+    "reversed": true,
+    "r": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "OFFLINE_DRAFT_CONFLICT",
+        "details": null,
+        "hint": null
+      },
+      "receipt": null,
+      "elapsed": 35
+    }
+  }
+]

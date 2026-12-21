@@ -1,0 +1,40 @@
+--- a/src/pages/Dashboard.test.tsx
++++ b/src/pages/Dashboard.test.tsx
+@@ -388,6 +388,37 @@
+     expect(contexts.undo.registerUndo).not.toHaveBeenCalled();
+   });
+ 
++  it('REVIEW confirms an already submitted batch retry without creating another undo', async () => {
++    const queued={...expense,id:'already-saved-batch',note:'batch retry'};
++    const key=JSON.stringify(['user-1',queued.amount,queued.note,queued.categoryId,queued.date]);
++    sessionStorage.setItem('chi-tieu-ntk-tab-state-v1:user-1:dashboard',JSON.stringify({queuedExpenses:[{...queued,submittedKey:key}]}));
++    vi.mocked(saveExpensesV3).mockResolvedValueOnce([{...queued,userId:'user-1',updatedAt:expense.createdAt,deletedAt:null}]);
++    render(<MemoryRouter><Dashboard /></MemoryRouter>);
++    await waitFor(() => expect(screen.getByRole('button',{name:'dashboard.saveBatch'})).toBeEnabled());
++    fireEvent.click(screen.getByRole('button',{name:'dashboard.saveBatch'}));
++    await waitFor(() => expect(saveExpensesV3).toHaveBeenCalledTimes(1));
++    await waitFor(() => expect(screen.queryByRole('button',{name:'dashboard.saveBatch'})).toBeNull());
++    expect(contexts.undo.registerUndo).not.toHaveBeenCalled();
++  });
++
++  it('REVIEW keeps the UUID for newer form edits when an older saved record is confirmed deleted', async () => {
++    contexts.profile={monthlyBudget:0,defaultExpenseCategoryId:'category-1'};
++    let finish!:()=>void;
++    vi.mocked(saveExpenseV3).mockImplementationOnce(input=>new Promise(resolve=>{finish=()=>resolve({...expense,...input,userId:'user-1',updatedAt:expense.createdAt,deletedAt:expense.createdAt});}));
++    render(<MemoryRouter><Dashboard /></MemoryRouter>);
++    await waitFor(()=>expect(screen.getByLabelText('dashboard.categoryLabel')).toHaveValue('category-1'));
++    fireEvent.change(screen.getByLabelText('dashboard.amountLabel'),{target:{value:'42000'}});
++    fireEvent.click(screen.getByRole('button',{name:'dashboard.saveTransaction'}));
++    await waitFor(()=>expect(finish).toBeTypeOf('function'));
++    const first=vi.mocked(saveExpenseV3).mock.calls[0][0];
++    fireEvent.change(screen.getByLabelText('dashboard.amountLabel'),{target:{value:'85000'}});
++    await act(async()=>finish());
++    expect(screen.getByLabelText('dashboard.amountLabel')).toHaveValue('85000');
++    fireEvent.click(screen.getByRole('button',{name:'dashboard.saveTransaction'}));
++    await waitFor(()=>expect(saveExpenseV3).toHaveBeenCalledTimes(2));
++    expect(vi.mocked(saveExpenseV3).mock.calls[1][0].id).toBe(first.id);
++  });
++
+   it('changes category only after the user clicks a V2 suggestion chip', async () => {
+     contexts.profile = {
+       monthlyBudget: 0,

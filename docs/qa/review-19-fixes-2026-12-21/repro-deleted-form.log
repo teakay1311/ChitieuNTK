@@ -1,0 +1,33 @@
+
+> chitieu-ntk@0.2.0 test
+> vitest run src/pages/Dashboard.test.tsx -t REVIEW keeps the UUID
+
+
+ RUN  v4.1.12 /private/tmp/chitieu-review-20261221/source
+
+ ❯ src/pages/Dashboard.test.tsx (27 tests | 1 failed | 26 skipped) 189ms
+     × REVIEW keeps the UUID for newer form edits when an older saved record is confirmed deleted 188ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/pages/Dashboard.test.tsx > Dashboard expense editor > REVIEW keeps the UUID for newer form edits when an older saved record is confirmed deleted
+AssertionError: expected '39867c5b-b30f-4734-a914-9c3df40efca5' to be 'e7292033-d0ab-422a-98bf-b7e3eeab6e63' // Object.is equality
+
+Expected: "e7292033-d0ab-422a-98bf-b7e3eeab6e63"
+Received: "39867c5b-b30f-4734-a914-9c3df40efca5"
+
+ ❯ src/pages/Dashboard.test.tsx:419:58
+    417|     fireEvent.click(screen.getByRole('button',{name:'dashboard.saveTra…
+    418|     await waitFor(()=>expect(saveExpenseV3).toHaveBeenCalledTimes(2));
+    419|     expect(vi.mocked(saveExpenseV3).mock.calls[1][0].id).toBe(first.id…
+       |                                                          ^
+    420|   });
+    421|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 26 skipped (27)
+   Start at  11:24:19
+   Duration  2.35s (transform 201ms, setup 38ms, import 1.72s, tests 189ms, environment 322ms)

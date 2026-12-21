@@ -4,11 +4,11 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { MotionConfig } from 'motion/react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
-import { LanguageProvider } from './contexts/LanguageContext';
+import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
 import { PrivacyProvider } from './contexts/PrivacyContext';
 import { UndoProvider } from './contexts/UndoContext';
 import { OfflineSyncProvider } from './contexts/OfflineSyncContext';
-import { FeedbackProvider } from './contexts/FeedbackContext';
+import { FeedbackProvider, useFeedback } from './contexts/FeedbackContext';
 import { AppLayout } from './components/layout/AppLayout';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
@@ -24,6 +24,8 @@ const Settings = React.lazy(() => import('./pages/Settings').then(module => ({ d
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading, state, retryInitialization, logout } = useAuth();
   const location = useLocation();
+  const { notify } = useFeedback();
+  const { t } = useLanguage();
 
   if (loading) {
     return <div role="status" aria-live="polite" className="flex min-h-dvh items-center justify-center bg-[#F7F6F3] dark:bg-[#151412]">
@@ -39,7 +41,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
         <p className="mt-2 text-sm text-[#6F6B64] dark:text-[#B8B2A9]">Hãy thử lại. Dữ liệu giao dịch của bạn chưa bị thay đổi.</p>
         <div className="mt-5 flex justify-center gap-3">
           <button type="button" onClick={() => void retryInitialization()} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground">Thử lại</button>
-          <button type="button" onClick={() => void logout()} className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-700 dark:border-gray-700 dark:text-gray-200">Đăng xuất</button>
+          <button type="button" onClick={() => { void logout().catch(() => notify(t('common.error'), 'error')); }} className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-700 dark:border-gray-700 dark:text-gray-200">Đăng xuất</button>
         </div>
       </section>
     </main>;

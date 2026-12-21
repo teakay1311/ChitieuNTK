@@ -1,0 +1,5 @@
+QA server stopped.
+qa_databases=0
+qa_roles=0
+Container ntk-f2-review-20261221 stopped and removed; filtered container inventory empty.
+Ephemeral generated QA credentials and temporary plain-diff files removed.

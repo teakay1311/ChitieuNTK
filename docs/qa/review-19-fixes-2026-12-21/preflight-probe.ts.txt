@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {Client} from 'pg';
+import {readFile,writeFile} from 'node:fs/promises';
+import {verifyAppSchema} from './scripts/neon/schema-preflight.mjs';
+const f=JSON.parse(await readFile('../runtime-fixture.json','utf8'));
+const c=new Client({connectionString:f.database});await c.connect();
+const evidence:Record<string,unknown>={scenario:'Simulated mixed schema in QA transaction; rollback after probe',preflightPassedWithOldSave:false};
+try {
+ const old=await readFile('db/migrations/20260820000000_initial_schema_suggestion_v3.sql','utf8');
+ const definition=old.match(/create or replace function public\.save_expense_v3\([^$]+\$\$[\s\S]*?\$\$;/i)?.[0];assert.ok(definition);
+ const row=(await c.query('select * from public.expenses where user_id=$1 and deleted_at is null order by amount desc limit 1',[f.users[1]])).rows[0];assert.ok(row);
+ await c.query('begin');await c.query(definition);await c.query('update public.categories set hidden_at=now() where id=$1',[row.category_id]);
+ await verifyAppSchema(c,new URL(f.database).pathname.slice(1),f.roles[0]);evidence.preflightPassedWithOldSave=true;
+ await c.query('set local role authenticated');await c.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:f.users[1]})]);
+ let staleError='';try{await c.query('select public.save_expense_v3($1,$2,$3,$4,$5,$6,null)',[row.id,row.amount,row.category_id,row.date,row.timestamp,row.note]);}catch(error){staleError=(error as Error).message;}
+ evidence.staleRetryError=staleError;assert.equal(staleError,'CATEGORY_NEEDS_REVIEW');await c.query('rollback');
+ await c.query('begin');await c.query('update public.categories set hidden_at=now() where id=$1',[row.category_id]);await c.query('set local role authenticated');await c.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:f.users[1]})]);
+ await c.query('select public.save_expense_v3($1,$2,$3,$4,$5,$6,null)',[row.id,row.amount,row.category_id,row.date,row.timestamp,row.note]);evidence.currentRetryPassed=true;
+ await c.query('rollback');await verifyAppSchema(c,new URL(f.database).pathname.slice(1),f.roles[0]);
+ console.log('PREFLIGHT_GAP_REPRODUCED',JSON.stringify(evidence));
+ await writeFile('../preflight-gap.json',JSON.stringify(evidence,null,2));
+}finally{await c.query('rollback');await c.end();}

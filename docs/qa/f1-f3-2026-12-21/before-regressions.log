@@ -1,0 +1,62 @@
+
+> chitieu-ntk@0.2.0 test
+> vitest run src/pages/Dashboard.test.tsx worker/index.test.ts
+
+
+ RUN  v4.1.12 /Users/teakay/Downloads/ỨNG DỤNG + EXTENSIONS/ChitieuNTK
+
+ ❯ worker/index.test.ts (9 tests | 1 failed) 38ms
+   × rolls back object-coercion errors without publishing receipt or mutation success 4ms
+ ❯ src/pages/Dashboard.test.tsx (37 tests | 3 failed) 3850ms
+     × keeps a delayed empty lookup owned by its original entry (clear-same) 35ms
+     × keeps a delayed empty lookup owned by its original entry (clear-different) 31ms
+     × keeps a delayed empty lookup owned by its original entry (paste) 38ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  worker/index.test.ts > rolls back object-coercion errors without publishing receipt or mutation success
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ worker/index.test.ts:68:57
+     66|  expect(response.status).toBe(406);
+     67|  expect(await response.json()).toEqual({code:'PGRST116',message:'Canno…
+     68|  expect(response.headers.has('x-chitieu-save-receipt')).toBe(false);
+       |                                                         ^
+     69|  expect(response.headers.has('x-chitieu-mutation')).toBe(false);
+     70|  expect(state.queries.at(-1)).toBe('rollback');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  src/pages/Dashboard.test.tsx > Dashboard expense editor > keeps a delayed empty lookup owned by its original entry (clear-same)
+ FAIL  src/pages/Dashboard.test.tsx > Dashboard expense editor > keeps a delayed empty lookup owned by its original entry (clear-different)
+ FAIL  src/pages/Dashboard.test.tsx > Dashboard expense editor > keeps a delayed empty lookup owned by its original entry (paste)
+AssertionError: expected 'uncertain-original' to be null // Object.is equality
+
+- Expected:
+null
+
++ Received:
+"uncertain-original"
+
+ ❯ src/pages/Dashboard.test.tsx:402:52
+    400|       expect(saveExpenseV3).toHaveBeenLastCalledWith(expect.objectCont…
+    401|       // Check while POST is held: an ownership guard must not depend …
+    402|       expect(state().quickSaveAttempt?.id ?? null).toBe(sameEntry ? id…
+       |                                                    ^
+    403|       await act(async () => finishSave());
+    404|       expect(contexts.undo.registerUndo).toHaveBeenCalledTimes(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  4 failed | 42 passed (46)
+   Start at  12:42:02
+   Duration  6.30s (transform 234ms, setup 106ms, import 1.78s, tests 3.89s, environment 541ms)
+

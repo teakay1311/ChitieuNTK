@@ -1,0 +1,15 @@
+{
+  "macos/cloud.cjs": "8daec7a28765025cac96197e005b18c9c67d2996650fd3f4ff280a809a0ecbcf",
+  "macos/cloud.test.ts": "4b349804bae9dcb35a51ed5cab0ee5840be1237569543af33de340aa17cab272",
+  "scripts/neon/preflight-rehearsal.ts": "4915a860b64827f01526beddc6a4f4d1a4b4e07bc49d21eccfa60cc6a550d9fd",
+  "scripts/neon/schema-preflight.mjs": "ec9b21a1b1142fb0afd4de6c7639a66c3943bda2fa29a698ee5ad65570616eeb",
+  "scripts/neon/test-db.ts": "195799ad991232807d51c4f752b89792382edbe1937cebe47d71d91082ee7062",
+  "src/lib/backend.ts": "d926b80acad8eda70cf515e1c7ac5942ceb76859d1b588bfe30fecdb945e251b",
+  "src/lib/cloudBackend.ts": "c03c6f17004bc0953f241d0182f1acfc14a90ee0def878a1bc9fe622145d3487",
+  "src/lib/saveReceipt.test.ts": "6e209880e3ebb87e88cf846f8fcd368a377aaedec6ba8712d22e2395ac11cb0c",
+  "src/pages/Dashboard.test.tsx": "628a5d9562509e4c895dd89e426f74c09ac0b05bf787ebc5af130a851d9e09eb",
+  "src/pages/Dashboard.tsx": "67dabd86c28b0e4015df6f2186ba9e51e1d104b8c37eeb4c35c86b0a0ade5c06",
+  "worker/data.ts": "b7c4efb1166c492e9556d83b921cdb47f8ff67e8727a933c866bf9a8594c8e26",
+  "worker/index.test.ts": "8b02fa4b1cd701f9102f4f5d421d06835bcbb6a83d2cfe6c5622f0ff98829583",
+  "worker/index.ts": "315c3766246c4fd0810718b603e204e07bcf3d8551b19ca242267a05ad92b978"
+}

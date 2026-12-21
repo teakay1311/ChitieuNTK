@@ -1,0 +1,472 @@
+2026-12-21 07:52:07.279 UTC [204] ERROR:  deadlock detected
+2026-12-21 07:52:07.279 UTC [204] DETAIL:  Process 204 waits for ShareRowExclusiveLock on relation 17025 of database 16895; blocked by process 207.
+	Process 207 waits for RowExclusiveLock on relation 17009 of database 16895; blocked by process 204.
+	Process 204: -- Operator-only repair after verified write freeze and durable backup.
+	-- Never use setup.ts, reset/initialize RPCs, or this file as a deployment migration.
+	begin;
+	set local lock_timeout = '10s';
+	set local statement_timeout = '30s';
+	do $repair$
+	declare
+	  started timestamptz := clock_timestamp();
+	  fixed_at timestamptz;
+	  source_day date;
+	  repaired integer;
+	  source_before jsonb;
+	  source_after jsonb;
+	begin
+	  if current_setting('chitieu.maintenance_verified', true) is distinct from 'on'
+	    or current_setting('chitieu.backup_verified', true) is distinct from 'on' then
+	    raise exception 'REPAIR_REQUIRES_VERIFIED_FREEZE_AND_DURABLE_BACKUP';
+	  end if;
+	  if not exists (select 1 from pg_proc where oid='public.get_category_suggestion_status_v3()'::regprocedure
+	    and provolatile='s' and prosrc not ilike '%insert into%') then
+	    raise exception 'REPAIR_REQUIRES_READ_ONLY_STATUS';
+	  end if;
+	  lock table public.profiles in share row exclusive mode;
+	  lock table public.categories in share row exclusive mode;
+	  lo
+	Process 207: lock table public.profiles in row exclusive mode
+2026-12-21 07:52:07.279 UTC [204] HINT:  See server log for query details.
+2026-12-21 07:52:07.279 UTC [204] CONTEXT:  SQL statement "lock table public.categories in share row exclusive mode"
+	PL/pgSQL function inline_code_block line 19 at SQL statement
+2026-12-21 07:52:07.279 UTC [204] STATEMENT:  -- Operator-only repair after verified write freeze and durable backup.
+	-- Never use setup.ts, reset/initialize RPCs, or this file as a deployment migration.
+	begin;
+	set local lock_timeout = '10s';
+	set local statement_timeout = '30s';
+	do $repair$
+	declare
+	  started timestamptz := clock_timestamp();
+	  fixed_at timestamptz;
+	  source_day date;
+	  repaired integer;
+	  source_before jsonb;
+	  source_after jsonb;
+	begin
+	  if current_setting('chitieu.maintenance_verified', true) is distinct from 'on'
+	    or current_setting('chitieu.backup_verified', true) is distinct from 'on' then
+	    raise exception 'REPAIR_REQUIRES_VERIFIED_FREEZE_AND_DURABLE_BACKUP';
+	  end if;
+	  if not exists (select 1 from pg_proc where oid='public.get_category_suggestion_status_v3()'::regprocedure
+	    and provolatile='s' and prosrc not ilike '%insert into%') then
+	    raise exception 'REPAIR_REQUIRES_READ_ONLY_STATUS';
+	  end if;
+	  lock table public.profiles in share row exclusive mode;
+	  lock table public.categories in share row exclusive mode;
+	  lock table public.expenses in share row exclusive mode;
+	  lock table public.offline_expense_discards in share row exclusive mode;
+	  lock table public.category_suggestion_aliases in share row exclusive mode;
+	  lock table public.category_suggestion_model_state in share row exclusive mode;
+	  lock table public.category_suggestion_feedback in share row exclusive mode;
+	  lock table public.category_suggestion_signal_stats in share row exclusive mode;
+	  lock table public.category_suggestion_proposals in share row exclusive mode;
+	  lock table public.category_suggestion_outcomes in share row exclusive mode;
+	  fixed_at := clock_timestamp();
+	  source_day := fixed_at::date;
+	  if exists(select 1 from public.category_suggestion_model_state where status='ready' and model_version<>3) then
+	    raise exception 'REPAIR_SIGNAL_VERSION_NOT_SUPPORTED';
+	  end if;
+	
+	  -- Only V3-ready users participate; generation is the same helper used by V3 writes.
+	  create temp table repair_expected_feedback on commit drop as
+	    select e.id as expense_id, e.user_id, e.category_id, e.date as expense_date,
+	      public.category_suggestion_v2_signals(e.user_id,e.note) as signals
+	    from public.expenses e join public.category_suggestion_model_state m on m.user_id=e.user_id
+	    where m.status='ready' and m.model_version=3 and e.deleted_at is null and e.category_id is not null;
+	  create temp table repair_expected_stats on commit drop as
+	    select f.user_id,f.category_id,s->>'kind' as signal_kind,s->>'key' as signal_key,
+	      count(*)::integer as observation_count,
+	      sum(round(exp((-ln(2)::numeric/180)*greatest(0,source_day-f.expense_date)),8)) as weighted_count,
+	      max(f.expense_date) as last_expense_date
+	    from repair_expected_feedback f cross join lateral jsonb_array_elements(f.signals) s
+	    group by f.user_id,f.category_id,s->>'kind',s->>'key';
+	  create temp table repair_candidates(user_id uuid primary key) on commit drop;
+	  insert into repair_candidates
+	    select distinct m.user_id from public.category_suggestion_model_state m
+	    where m.status='ready' and m.model_version=3 and (
+	      exists(select 1 from repair_expected_feedback e full join public.category_suggestion_feedback f using(expense_id)
+	        where (e.user_id=m.user_id or f.user_id=m.user_id)
+	          and (e.expense_id is null or f.expense_id is null
+	            or (e.user_id,e.category_id,e.expense_date,e.signals) is distinct from (f.user_id,f.category_id,f.expense_date,f.signals)))
+	      or exists(select 1 from repair_expected_stats e full join public.category_suggestion_signal_stats s
+	          using(user_id,category_id,signal_kind,signal_key)
+	        where coalesce(e.user_id,s.user_id)=m.user_id
+	          and (e.user_id is null or s.user_id is null or e.observation_count<>s.observation_count))
+	    );
+	  select count(*) into repaired from repair_candidates;
+	  perform m.user_id from public.category_suggestion_model_state m join repair_candidates c using(user_id)
+	    order by m.user_id for update of m;
+	
+	  -- Aggregate fingerprints stay in this transaction; no notes, emails or UUIDs are logged.
+	  create temp table repair_source_before on commit drop as
+	    select name, md5(coalesce(string_agg(row_value::text,E'\n' order by row_value::text),'')) as fingerprint,
+	      count(row_value) as row_count from (
+	      select 'profiles' as name,to_jsonb(t) as row_value from public.profiles t union all
+	      select 'categories',to_jsonb(t) from public.categories t union all
+	      select 'expenses',to_jsonb(t) from public.expenses t union all
+	      select 'aliases',to_jsonb(t) from public.category_suggestion_aliases t union all
+	      select 'discards',to_jsonb(t) from public.offline_expense_discards t union all
+	      select 'proposals',to_jsonb(t) from public.category_suggestion_proposals t union all
+	      select 'outcomes',to_jsonb(t) from public.category_suggestion_outcomes t
+	    ) original group by name;
+	  select jsonb_agg(to_jsonb(t) order by name) into source_before from repair_source_before t;
+	  create temp table repair_model_before on commit drop as select m.* from public.category_suggestion_model_state m;
+	  create temp table repair_feedback_before on commit drop as select * from public.category_suggestion_feedback;
+	  create temp table repair_stats_before on commit drop as select * from public.category_suggestion_signal_stats;
+	
+	  delete from public.category_suggestion_feedback f where f.user_id in(select user_id from repair_candidates)
+	    or f.expense_id in(select expense_id from repair_expected_feedback where user_id in(select user_id from repair_candidates));
+	  delete from public.category_suggestion_signal_stats where user_id in(select user_id from repair_candidates);
+	  insert into public.category_suggestion_feedback(expense_id,user_id,category_id,expense_date,signals,updated_at)
+	    select e.*,fixed_at from repair_expected_feedback e join repair_candidates c using(user_id);
+	  insert into public.category_suggestion_signal_stats(user_id,category_id,signal_kind,signal_key,observation_count,weighted_count,as_of,last_expense_date,updated_at)
+	    select e.user_id,e.category_id,e.signal_kind,e.signal_key,e.observation_count,e.weighted_count,fixed_at,e.last_expense_date,fixed_at
+	    from repair_expected_stats e join repair_candidates c using(user_id);
+	  update public.category_suggestion_model_state m
+	    set updated_at=greatest(fixed_at,m.updated_at+interval '1 microsecond')
+	    where m.user_id in(select user_id from repair_candidates);
+	
+	  if exists(select 1 from repair_expected_feedback e full join public.category_suggestion_feedback f using(expense_id)
+	    where (e.user_id in(select user_id from repair_candidates) or f.user_id in(select user_id from repair_candidates))
+	      and (e.expense_id is null or f.expense_id is null
+	        or (e.user_id,e.category_id,e.expense_date,e.signals) is distinct from (f.user_id,f.category_id,f.expense_date,f.signals)
+	        or f.updated_at<>fixed_at)) then
+	    raise exception 'REPAIR_FEEDBACK_RECONCILIATION_FAILED';
+	  end if;
+	  if exists(select 1 from repair_expected_stats e full join public.category_suggestion_signal_stats s
+	      using(user_id,category_id,signal_kind,signal_key)
+	    where coalesce(e.user_id,s.user_id) in(select user_id from repair_candidates)
+	      and (e.user_id is null or s.user_id is null or e.observation_count<>s.observation_count
+	        or s.weighted_count<0 or abs(e.weighted_count-s.weighted_count)>0.00000001
+	        or s.as_of<>fixed_at or s.updated_at<>fixed_at or s.last_expense_date<>e.last_expense_date)) then
+	    raise exception 'REPAIR_STATS_RECONCILIATION_FAILED';
+	  end if;
+	  if exists(select 1 from repair_model_before b join public.category_suggestion_model_state m using(user_id)
+	    where (m.status,m.model_version,m.initialized_at) is distinct from (b.status,b.model_version,b.initialized_at)
+	      or (m.user_id in(select user_id from repair_candidates) and m.updated_at<=b.updated_at)
+	      or (m.user_id not in(select user_id from repair_candidates) and m.updated_at<>b.updated_at)) then
+	    raise exception 'REPAIR_MODEL_RECONCILIATION_FAILED';
+	  end if;
+	  if exists((select * from repair_stats_before where user_id not in(select user_id from repair_candidates)
+	      except select * from public.category_suggestion_signal_stats where user_id not in(select user_id from repair_candidates))
+	    union all (select * from public.category_suggestion_signal_stats where user_id not in(select user_id from repair_candidates)
+	      except select * from repair_stats_before where user_id not in(select user_id from repair_candidates))) then
+	    raise exception 'REPAIR_UNRELATED_STATS_CHANGED';
+	  end if;
+	  if exists((select * from repair_feedback_before f
+	      where f.user_id not in(select user_id from repair_candidates)
+	        and f.expense_id not in(select expense_id from repair_expected_feedback where user_id in(select user_id from repair_candidates))
+	      except select * from public.category_suggestion_feedback f
+	        where f.user_id not in(select user_id from repair_candidates)
+	          and f.expense_id not in(select expense_id from repair_expected_feedback where user_id in(select user_id from repair_candidates)))
+	    union all (select * from public.category_suggestion_feedback f
+	      where f.user_id not in(select user_id from repair_candidates)
+	        and f.expense_id not in(select expense_id from repair_expected_feedback where user_id in(select user_id from repair_candidates))
+	      except select * from repair_feedback_before f
+	        where f.user_id not in(select user_id from repair_candidates)
+	          and f.expense_id not in(select expense_id from repair_expected_feedback where user_id in(select user_id from repair_candidates)))) then
+	    raise exception 'REPAIR_UNRELATED_FEEDBACK_CHANGED';
+	  end if;
+	  select jsonb_agg(to_jsonb(t) order by name) into source_after from (
+	    select name,md5(coalesce(string_agg(row_value::text,E'\n' order by row_value::text),'')) as fingerprint,
+	      count(row_value) as row_count from (
+	      select 'profiles' as name,to_jsonb(t) as row_value from public.profiles t union all
+	      select 'categories',to_jsonb(t) from public.categories t union all
+	      select 'expenses',to_jsonb(t) from public.expenses t union all
+	      select 'aliases',to_jsonb(t) from public.category_suggestion_aliases t union all
+	      select 'discards',to_jsonb(t) from public.offline_expense_discards t union all
+	      select 'proposals',to_jsonb(t) from public.category_suggestion_proposals t union all
+	      select 'outcomes',to_jsonb(t) from public.category_suggestion_outcomes t
+	    ) original group by name
+	  ) t;
+	  if source_before is distinct from source_after then raise exception 'REPAIR_SOURCE_CHANGED'; end if;
+	  if clock_timestamp()-started>interval '60 seconds' then raise exception 'REPAIR_TOTAL_TIMEOUT'; end if;
+	  raise notice 'Suggestion repair: % candidate account(s); source fingerprints unchanged.',repaired;
+	end;
+	$repair$;
+	commit;
+	
+
+2026-12-21 07:52:21.206 UTC [225] ERROR:  deadlock detected
+2026-12-21 07:52:21.206 UTC [225] DETAIL:  Process 225 waits for ShareLock on transaction 904; blocked by process 227.
+	Process 227 waits for ExclusiveLock on advisory lock [16384,4113283873,1519639594,1]; blocked by process 225.
+	Process 225: select to_jsonb(public.sync_offline_expense_draft($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text)) as data
+	Process 227: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+2026-12-21 07:52:21.206 UTC [225] HINT:  See server log for query details.
+2026-12-21 07:52:21.206 UTC [225] CONTEXT:  while inserting index tuple (0,8) in relation "category_suggestion_signal_stats_pkey"
+	SQL statement "insert into public.category_suggestion_signal_stats (
+	      user_id, category_id, signal_kind, signal_key, observation_count, weighted_count, as_of, last_expense_date, updated_at
+	    ) values (p_user_id, p_category_id, p_kind, p_key, 1, v_delta, v_now, p_expense_date, v_now)"
+	PL/pgSQL function category_suggestion_v2_apply_signal(uuid,uuid,date,text,text,integer) line 17 at SQL statement
+	SQL statement "SELECT public.category_suggestion_v2_apply_signal(p_expense.user_id, p_expense.category_id, p_expense.date,
+	      v_signal->>'kind', v_signal->>'key', 1)"
+	PL/pgSQL function category_suggestion_v3_record_expense_raw(expenses) line 12 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v3_record_expense_raw(p_expense)"
+	PL/pgSQL function category_suggestion_v2_record_expense(expenses) line 4 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v2_record_expense(new)"
+	PL/pgSQL function category_suggestion_v2_expenses_after() line 10 at PERFORM
+	SQL statement "insert into public.expenses (
+	    id, user_id, amount, category_id, date, timestamp, note, created_at, updated_at, deleted_at
+	  ) values (
+	    p_expense_id, v_user_id, p_amount, p_category_id, p_date, p_timestamp, coalesce(p_note, ''), now(), now(), null
+	  )"
+	PL/pgSQL function sync_offline_expense_draft(uuid,numeric,uuid,date,bigint,text) line 49 at SQL statement
+2026-12-21 07:52:21.206 UTC [225] STATEMENT:  select to_jsonb(public.sync_offline_expense_draft($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text)) as data
+
+2026-12-21 07:52:21.809 UTC [231] ERROR:  deadlock detected
+2026-12-21 07:52:21.809 UTC [231] DETAIL:  Process 231 waits for ExclusiveLock on advisory lock [16384,954994106,2433546507,1]; blocked by process 229.
+	Process 229 waits for ShareLock on transaction 906; blocked by process 231.
+	Process 231: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+	Process 229: select to_jsonb(public.sync_offline_expense_draft($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text)) as data
+2026-12-21 07:52:21.809 UTC [231] HINT:  See server log for query details.
+2026-12-21 07:52:21.809 UTC [231] CONTEXT:  SQL statement "SELECT pg_advisory_xact_lock(hashtextextended(v_user_id::text || ':' || p_expense_id::text, 0))"
+	PL/pgSQL function save_expense_v3(uuid,numeric,uuid,date,bigint,text,uuid) line 6 at PERFORM
+	PL/pgSQL function save_expenses_v3(jsonb) line 7 at assignment
+2026-12-21 07:52:21.809 UTC [231] STATEMENT:  select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+
+2026-12-21 07:52:22.427 UTC [233] ERROR:  deadlock detected
+2026-12-21 07:52:22.427 UTC [233] DETAIL:  Process 233 waits for ShareLock on transaction 909; blocked by process 235.
+	Process 235 waits for ExclusiveLock on advisory lock [16384,4168759570,478354116,1]; blocked by process 233.
+	Process 233: select to_jsonb(public.sync_offline_expense_draft_v2($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::jsonb)) as data
+	Process 235: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+2026-12-21 07:52:22.427 UTC [233] HINT:  See server log for query details.
+2026-12-21 07:52:22.427 UTC [233] CONTEXT:  while locking tuple (0,31) in relation "category_suggestion_signal_stats"
+	SQL statement "select *                 from public.category_suggestion_signal_stats
+	  where user_id = p_user_id and category_id = p_category_id and signal_kind = p_kind and signal_key = p_key
+	  for update"
+	PL/pgSQL function category_suggestion_v2_apply_signal(uuid,uuid,date,text,text,integer) line 11 at SQL statement
+	SQL statement "SELECT public.category_suggestion_v2_apply_signal(p_expense.user_id, p_expense.category_id, p_expense.date,
+	      v_signal->>'kind', v_signal->>'key', 1)"
+	PL/pgSQL function category_suggestion_v3_record_expense_raw(expenses) line 12 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v3_record_expense_raw(p_expense)"
+	PL/pgSQL function category_suggestion_v2_record_expense(expenses) line 4 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v2_record_expense(new)"
+	PL/pgSQL function category_suggestion_v2_expenses_after() line 10 at PERFORM
+	SQL statement "insert into public.expenses(id, user_id, amount, category_id, date, timestamp, note, created_at, updated_at, deleted_at)
+	  values (p_expense_id, v_user_id, p_amount, p_category_id, p_date, p_timestamp, coalesce(p_note, ''), now(), now(), null)
+	  returning *"
+	PL/pgSQL function save_expense_v2(uuid,numeric,uuid,date,bigint,text,jsonb) line 32 at SQL statement
+	PL/pgSQL function sync_offline_expense_draft_v2(uuid,numeric,uuid,date,bigint,text,jsonb) line 15 at assignment
+2026-12-21 07:52:22.427 UTC [233] STATEMENT:  select to_jsonb(public.sync_offline_expense_draft_v2($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::jsonb)) as data
+
+2026-12-21 07:52:23.026 UTC [239] ERROR:  deadlock detected
+2026-12-21 07:52:23.026 UTC [239] DETAIL:  Process 239 waits for ExclusiveLock on advisory lock [16384,1873611580,2248145084,1]; blocked by process 237.
+	Process 237 waits for ShareLock on transaction 911; blocked by process 239.
+	Process 239: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+	Process 237: select to_jsonb(public.sync_offline_expense_draft_v2($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::jsonb)) as data
+2026-12-21 07:52:23.026 UTC [239] HINT:  See server log for query details.
+2026-12-21 07:52:23.026 UTC [239] CONTEXT:  SQL statement "SELECT pg_advisory_xact_lock(hashtextextended(v_user_id::text || ':' || p_expense_id::text, 0))"
+	PL/pgSQL function save_expense_v3(uuid,numeric,uuid,date,bigint,text,uuid) line 6 at PERFORM
+	PL/pgSQL function save_expenses_v3(jsonb) line 7 at assignment
+2026-12-21 07:52:23.026 UTC [239] STATEMENT:  select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+
+2026-12-21 07:52:23.643 UTC [241] ERROR:  deadlock detected
+2026-12-21 07:52:23.643 UTC [241] DETAIL:  Process 241 waits for ShareLock on transaction 914; blocked by process 243.
+	Process 243 waits for ExclusiveLock on advisory lock [16384,3288497825,2776288130,1]; blocked by process 241.
+	Process 241: select to_jsonb(public.sync_offline_expense_draft_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid)) as data
+	Process 243: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+2026-12-21 07:52:23.643 UTC [241] HINT:  See server log for query details.
+2026-12-21 07:52:23.643 UTC [241] CONTEXT:  while locking tuple (0,71) in relation "category_suggestion_signal_stats"
+	SQL statement "select *                 from public.category_suggestion_signal_stats
+	  where user_id = p_user_id and category_id = p_category_id and signal_kind = p_kind and signal_key = p_key
+	  for update"
+	PL/pgSQL function category_suggestion_v2_apply_signal(uuid,uuid,date,text,text,integer) line 11 at SQL statement
+	SQL statement "SELECT public.category_suggestion_v2_apply_signal(p_expense.user_id, p_expense.category_id, p_expense.date,
+	      v_signal->>'kind', v_signal->>'key', 1)"
+	PL/pgSQL function category_suggestion_v3_record_expense_raw(expenses) line 12 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v3_record_expense_raw(p_expense)"
+	PL/pgSQL function category_suggestion_v2_record_expense(expenses) line 4 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v2_record_expense(new)"
+	PL/pgSQL function category_suggestion_v2_expenses_after() line 10 at PERFORM
+	SQL statement "insert into public.expenses(id,user_id,amount,category_id,date,timestamp,note,created_at,updated_at,deleted_at)
+	  values(p_expense_id,v_user_id,p_amount,p_category_id,p_date,p_timestamp,coalesce(p_note,''),now(),now(),null) returning *"
+	PL/pgSQL function save_expense_v3(uuid,numeric,uuid,date,bigint,text,uuid) line 24 at SQL statement
+	PL/pgSQL function sync_offline_expense_draft_v3(uuid,numeric,uuid,date,bigint,text,uuid) line 15 at assignment
+2026-12-21 07:52:23.643 UTC [241] STATEMENT:  select to_jsonb(public.sync_offline_expense_draft_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid)) as data
+
+2026-12-21 07:52:24.244 UTC [247] ERROR:  deadlock detected
+2026-12-21 07:52:24.244 UTC [247] DETAIL:  Process 247 waits for ExclusiveLock on advisory lock [16384,1037021431,3805992143,1]; blocked by process 245.
+	Process 245 waits for ShareLock on transaction 916; blocked by process 247.
+	Process 247: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+	Process 245: select to_jsonb(public.sync_offline_expense_draft_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid)) as data
+2026-12-21 07:52:24.244 UTC [247] HINT:  See server log for query details.
+2026-12-21 07:52:24.244 UTC [247] CONTEXT:  SQL statement "SELECT pg_advisory_xact_lock(hashtextextended(v_user_id::text || ':' || p_expense_id::text, 0))"
+	PL/pgSQL function save_expense_v3(uuid,numeric,uuid,date,bigint,text,uuid) line 6 at PERFORM
+	PL/pgSQL function save_expenses_v3(jsonb) line 7 at assignment
+2026-12-21 07:52:24.244 UTC [247] STATEMENT:  select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+
+2026-12-21 07:53:00.019 UTC [396] ERROR:  deadlock detected
+2026-12-21 07:53:00.019 UTC [396] DETAIL:  Process 396 waits for ShareLock on transaction 954; blocked by process 395.
+	Process 395 waits for ExclusiveLock on advisory lock [16384,2902511832,3699740854,1]; blocked by process 396.
+	Process 396: select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item
+	Process 395: select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item
+2026-12-21 07:53:00.019 UTC [396] HINT:  See server log for query details.
+2026-12-21 07:53:00.019 UTC [396] CONTEXT:  while inserting index tuple (0,9) in relation "category_suggestion_signal_stats_pkey"
+	SQL statement "insert into public.category_suggestion_signal_stats (
+	      user_id, category_id, signal_kind, signal_key, observation_count, weighted_count, as_of, last_expense_date, updated_at
+	    ) values (p_user_id, p_category_id, p_kind, p_key, 1, v_delta, v_now, p_expense_date, v_now)"
+	PL/pgSQL function category_suggestion_v2_apply_signal(uuid,uuid,date,text,text,integer) line 17 at SQL statement
+	SQL statement "SELECT public.category_suggestion_v2_apply_signal(p_expense.user_id, p_expense.category_id, p_expense.date,
+	      v_signal->>'kind', v_signal->>'key', 1)"
+	PL/pgSQL function category_suggestion_v3_record_expense_raw(expenses) line 12 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v3_record_expense_raw(p_expense)"
+	PL/pgSQL function category_suggestion_v2_record_expense(expenses) line 4 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v2_record_expense(new)"
+	PL/pgSQL function category_suggestion_v2_expenses_after() line 10 at PERFORM
+	SQL statement "insert into public.expenses(id, user_id, amount, category_id, date, timestamp, note, created_at, updated_at, deleted_at)
+	  values (p_expense_id, v_user_id, p_amount, p_category_id, p_date, p_timestamp, coalesce(p_note, ''), now(), now(), null)
+	  returning *"
+	PL/pgSQL function save_expense_v2(uuid,numeric,uuid,date,bigint,text,jsonb) line 32 at SQL statement
+	PL/pgSQL function save_expenses_v2(jsonb) line 8 at assignment
+2026-12-21 07:53:00.019 UTC [396] STATEMENT:  select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item
+
+2026-12-21 07:53:01.843 UTC [400] ERROR:  deadlock detected
+2026-12-21 07:53:01.843 UTC [400] DETAIL:  Process 400 waits for ShareLock on transaction 957; blocked by process 401.
+	Process 401 waits for ExclusiveLock on advisory lock [16384,3241117598,245967742,1]; blocked by process 400.
+	Process 400: select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item
+	Process 401: select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item
+2026-12-21 07:53:01.843 UTC [400] HINT:  See server log for query details.
+2026-12-21 07:53:01.843 UTC [400] CONTEXT:  while locking tuple (0,10) in relation "category_suggestion_signal_stats"
+	SQL statement "select *                 from public.category_suggestion_signal_stats
+	  where user_id = p_user_id and category_id = p_category_id and signal_kind = p_kind and signal_key = p_key
+	  for update"
+	PL/pgSQL function category_suggestion_v2_apply_signal(uuid,uuid,date,text,text,integer) line 11 at SQL statement
+	SQL statement "SELECT public.category_suggestion_v2_apply_signal(p_expense.user_id, p_expense.category_id, p_expense.date,
+	      v_signal->>'kind', v_signal->>'key', 1)"
+	PL/pgSQL function category_suggestion_v3_record_expense_raw(expenses) line 12 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v3_record_expense_raw(p_expense)"
+	PL/pgSQL function category_suggestion_v2_record_expense(expenses) line 4 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v2_record_expense(new)"
+	PL/pgSQL function category_suggestion_v2_expenses_after() line 10 at PERFORM
+	SQL statement "insert into public.expenses(id, user_id, amount, category_id, date, timestamp, note, created_at, updated_at, deleted_at)
+	  values (p_expense_id, v_user_id, p_amount, p_category_id, p_date, p_timestamp, coalesce(p_note, ''), now(), now(), null)
+	  returning *"
+	PL/pgSQL function save_expense_v2(uuid,numeric,uuid,date,bigint,text,jsonb) line 32 at SQL statement
+	PL/pgSQL function save_expenses_v2(jsonb) line 8 at assignment
+2026-12-21 07:53:01.843 UTC [400] STATEMENT:  select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item
+
+2026-12-21 07:53:03.665 UTC [405] ERROR:  deadlock detected
+2026-12-21 07:53:03.665 UTC [405] DETAIL:  Process 405 waits for ShareLock on transaction 960; blocked by process 404.
+	Process 404 waits for ExclusiveLock on advisory lock [16384,3820625882,350226459,1]; blocked by process 405.
+	Process 405: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+	Process 404: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+2026-12-21 07:53:03.665 UTC [405] HINT:  See server log for query details.
+2026-12-21 07:53:03.665 UTC [405] CONTEXT:  while locking tuple (0,17) in relation "category_suggestion_signal_stats"
+	SQL statement "select *                 from public.category_suggestion_signal_stats
+	  where user_id = p_user_id and category_id = p_category_id and signal_kind = p_kind and signal_key = p_key
+	  for update"
+	PL/pgSQL function category_suggestion_v2_apply_signal(uuid,uuid,date,text,text,integer) line 11 at SQL statement
+	SQL statement "SELECT public.category_suggestion_v2_apply_signal(p_expense.user_id, p_expense.category_id, p_expense.date,
+	      v_signal->>'kind', v_signal->>'key', 1)"
+	PL/pgSQL function category_suggestion_v3_record_expense_raw(expenses) line 12 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v3_record_expense_raw(p_expense)"
+	PL/pgSQL function category_suggestion_v2_record_expense(expenses) line 4 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v2_record_expense(new)"
+	PL/pgSQL function category_suggestion_v2_expenses_after() line 10 at PERFORM
+	SQL statement "insert into public.expenses(id,user_id,amount,category_id,date,timestamp,note,created_at,updated_at,deleted_at)
+	  values(p_expense_id,v_user_id,p_amount,p_category_id,p_date,p_timestamp,coalesce(p_note,''),now(),now(),null) returning *"
+	PL/pgSQL function save_expense_v3(uuid,numeric,uuid,date,bigint,text,uuid) line 24 at SQL statement
+	PL/pgSQL function save_expenses_v3(jsonb) line 7 at assignment
+2026-12-21 07:53:03.665 UTC [405] STATEMENT:  select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+
+2026-12-21 07:53:05.477 UTC [409] ERROR:  deadlock detected
+2026-12-21 07:53:05.477 UTC [409] DETAIL:  Process 409 waits for ShareLock on transaction 964; blocked by process 408.
+	Process 408 waits for ExclusiveLock on advisory lock [16384,2013111199,3349022081,1]; blocked by process 409.
+	Process 409: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+	Process 408: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+2026-12-21 07:53:05.477 UTC [409] HINT:  See server log for query details.
+2026-12-21 07:53:05.477 UTC [409] CONTEXT:  while locking tuple (0,19) in relation "category_suggestion_signal_stats"
+	SQL statement "select *                 from public.category_suggestion_signal_stats
+	  where user_id = p_user_id and category_id = p_category_id and signal_kind = p_kind and signal_key = p_key
+	  for update"
+	PL/pgSQL function category_suggestion_v2_apply_signal(uuid,uuid,date,text,text,integer) line 11 at SQL statement
+	SQL statement "SELECT public.category_suggestion_v2_apply_signal(p_expense.user_id, p_expense.category_id, p_expense.date,
+	      v_signal->>'kind', v_signal->>'key', 1)"
+	PL/pgSQL function category_suggestion_v3_record_expense_raw(expenses) line 12 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v3_record_expense_raw(p_expense)"
+	PL/pgSQL function category_suggestion_v2_record_expense(expenses) line 4 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v2_record_expense(new)"
+	PL/pgSQL function category_suggestion_v2_expenses_after() line 10 at PERFORM
+	SQL statement "insert into public.expenses(id,user_id,amount,category_id,date,timestamp,note,created_at,updated_at,deleted_at)
+	  values(p_expense_id,v_user_id,p_amount,p_category_id,p_date,p_timestamp,coalesce(p_note,''),now(),now(),null) returning *"
+	PL/pgSQL function save_expense_v3(uuid,numeric,uuid,date,bigint,text,uuid) line 24 at SQL statement
+	PL/pgSQL function save_expenses_v3(jsonb) line 7 at assignment
+2026-12-21 07:53:05.477 UTC [409] STATEMENT:  select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+
+2026-12-21 07:53:11.519 UTC [425] ERROR:  QA deferred commit failure
+2026-12-21 07:53:11.519 UTC [425] CONTEXT:  PL/pgSQL function qa_f2_commit() line 1 at RAISE
+2026-12-21 07:53:11.519 UTC [425] STATEMENT:  commit
+
+2026-12-21 07:53:11.553 UTC [427] ERROR:  QA deferred commit failure
+2026-12-21 07:53:11.553 UTC [427] CONTEXT:  PL/pgSQL function qa_f2_commit() line 1 at RAISE
+2026-12-21 07:53:11.553 UTC [427] STATEMENT:  commit
+
+2026-12-21 07:53:21.579 UTC [429] ERROR:  canceling statement due to statement timeout
+2026-12-21 07:53:21.579 UTC [429] CONTEXT:  SQL statement "SELECT pg_sleep(9.5)"
+	PL/pgSQL function qa_f2_budget() line 1 at PERFORM
+	SQL statement "insert into public.expenses(id,user_id,amount,category_id,date,timestamp,note,created_at,updated_at,deleted_at)
+	  values(p_expense_id,v_user_id,p_amount,p_category_id,p_date,p_timestamp,coalesce(p_note,''),now(),now(),null) returning *"
+	PL/pgSQL function save_expense_v3(uuid,numeric,uuid,date,bigint,text,uuid) line 24 at SQL statement
+2026-12-21 07:53:21.579 UTC [429] STATEMENT:  select to_jsonb(item) as data from public.save_expense_v3($1::uuid, $2::numeric, $3::uuid, $4::date, $5::bigint, $6::text, $7::uuid) as item
+
+2026-12-21 07:53:51.279 UTC [439] ERROR:  deadlock detected
+2026-12-21 07:53:51.279 UTC [439] DETAIL:  Process 439 waits for ShareLock on transaction 979; blocked by process 438.
+	Process 438 waits for ExclusiveLock on advisory lock [16384,993794653,2234995364,1]; blocked by process 439.
+	Process 439: select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item
+	Process 438: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+2026-12-21 07:53:51.279 UTC [439] HINT:  See server log for query details.
+2026-12-21 07:53:51.279 UTC [439] CONTEXT:  while locking tuple (1,3) in relation "category_suggestion_signal_stats"
+	SQL statement "select *                 from public.category_suggestion_signal_stats
+	  where user_id = p_user_id and category_id = p_category_id and signal_kind = p_kind and signal_key = p_key
+	  for update"
+	PL/pgSQL function category_suggestion_v2_apply_signal(uuid,uuid,date,text,text,integer) line 11 at SQL statement
+	SQL statement "SELECT public.category_suggestion_v2_apply_signal(p_expense.user_id, p_expense.category_id, p_expense.date,
+	      v_signal->>'kind', v_signal->>'key', 1)"
+	PL/pgSQL function category_suggestion_v3_record_expense_raw(expenses) line 12 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v3_record_expense_raw(p_expense)"
+	PL/pgSQL function category_suggestion_v2_record_expense(expenses) line 4 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v2_record_expense(new)"
+	PL/pgSQL function category_suggestion_v2_expenses_after() line 10 at PERFORM
+	SQL statement "insert into public.expenses(id, user_id, amount, category_id, date, timestamp, note, created_at, updated_at, deleted_at)
+	  values (p_expense_id, v_user_id, p_amount, p_category_id, p_date, p_timestamp, coalesce(p_note, ''), now(), now(), null)
+	  returning *"
+	PL/pgSQL function save_expense_v2(uuid,numeric,uuid,date,bigint,text,jsonb) line 32 at SQL statement
+	PL/pgSQL function save_expenses_v2(jsonb) line 8 at assignment
+2026-12-21 07:53:51.279 UTC [439] STATEMENT:  select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item
+
+2026-12-21 07:53:53.105 UTC [443] ERROR:  deadlock detected
+2026-12-21 07:53:53.105 UTC [443] DETAIL:  Process 443 waits for ShareLock on transaction 982; blocked by process 442.
+	Process 442 waits for ExclusiveLock on advisory lock [16384,3801519760,4018459250,1]; blocked by process 443.
+	Process 443: select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item
+	Process 442: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+2026-12-21 07:53:53.105 UTC [443] HINT:  See server log for query details.
+2026-12-21 07:53:53.105 UTC [443] CONTEXT:  while locking tuple (1,35) in relation "category_suggestion_signal_stats"
+	SQL statement "select *                 from public.category_suggestion_signal_stats
+	  where user_id = p_user_id and category_id = p_category_id and signal_kind = p_kind and signal_key = p_key
+	  for update"
+	PL/pgSQL function category_suggestion_v2_apply_signal(uuid,uuid,date,text,text,integer) line 11 at SQL statement
+	SQL statement "SELECT public.category_suggestion_v2_apply_signal(p_expense.user_id, p_expense.category_id, p_expense.date,
+	      v_signal->>'kind', v_signal->>'key', 1)"
+	PL/pgSQL function category_suggestion_v3_record_expense_raw(expenses) line 12 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v3_record_expense_raw(p_expense)"
+	PL/pgSQL function category_suggestion_v2_record_expense(expenses) line 4 at PERFORM
+	SQL statement "SELECT public.category_suggestion_v2_record_expense(new)"
+	PL/pgSQL function category_suggestion_v2_expenses_after() line 10 at PERFORM
+	SQL statement "insert into public.expenses(id, user_id, amount, category_id, date, timestamp, note, created_at, updated_at, deleted_at)
+	  values (p_expense_id, v_user_id, p_amount, p_category_id, p_date, p_timestamp, coalesce(p_note, ''), now(), now(), null)
+	  returning *"
+	PL/pgSQL function save_expense_v2(uuid,numeric,uuid,date,bigint,text,jsonb) line 32 at SQL statement
+	PL/pgSQL function save_expenses_v2(jsonb) line 8 at assignment
+2026-12-21 07:53:53.105 UTC [443] STATEMENT:  select to_jsonb(item) as data from public.save_expenses_v2($1::jsonb) as item
+
+2026-12-21 07:54:25.859 UTC [509] ERROR:  deadlock detected
+2026-12-21 07:54:25.859 UTC [509] DETAIL:  Process 509 waits for ExclusiveLock on advisory lock [16384,1342322089,1607444684,1]; blocked by process 508.
+	Process 508 waits for ShareLock on transaction 1016; blocked by process 509.
+	Process 509: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+	Process 508: select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item
+2026-12-21 07:54:25.859 UTC [509] HINT:  See server log for query details.
+2026-12-21 07:54:25.859 UTC [509] CONTEXT:  SQL statement "SELECT pg_advisory_xact_lock(hashtextextended(v_user_id::text || ':' || p_expense_id::text, 0))"
+	PL/pgSQL function save_expense_v3(uuid,numeric,uuid,date,bigint,text,uuid) line 6 at PERFORM
+	PL/pgSQL function save_expenses_v3(jsonb) line 7 at assignment
+2026-12-21 07:54:25.859 UTC [509] STATEMENT:  select to_jsonb(item) as data from public.save_expenses_v3($1::jsonb) as item

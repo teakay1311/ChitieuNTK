@@ -1,8 +1,7 @@
 type DesktopRequest = (request: { path: string; method: string; headers: [string, string][]; body?: string }) =>
   Promise<{ status: number; headers: [string, string][]; body: string | null }>;
 const desktop = () => (globalThis as typeof globalThis & { chitieuDesktopRequest?: DesktopRequest }).chitieuDesktopRequest;
-export const usesCloudBackend = import.meta.env.VITE_BACKEND === 'cloudflare';
-const appUrl = import.meta.env.VITE_APP_URL || globalThis.location?.origin;
+const appUrl = (!import.meta.env.DEV && import.meta.env.VITE_APP_URL) || globalThis.location?.origin;
 
 export async function cloudRequest(path: string, init: RequestInit = {}): Promise<Response> {
   const bridge = desktop();
@@ -14,6 +13,47 @@ export async function cloudRequest(path: string, init: RequestInit = {}): Promis
     return new Response(reply.body, { status: reply.status, headers: reply.headers });
   }
   return fetch(path, { ...init, credentials: 'same-origin' });
+}
+
+function publishDataMutation(response: Response, path: string) {
+  if (response.ok && response.headers.get('x-chitieu-mutation') === '1'
+    && !path.endsWith('/rpc/get_category_suggestion_v3')) {
+    window.dispatchEvent(new Event('chitieu-cloud-refresh'));
+  }
+}
+
+export async function cloudSaveRpc(
+  name: 'save_expense_v2' | 'save_expense_v3' | 'save_expenses_v2' | 'save_expenses_v3',
+  payload: object, ids: string[], single = false,
+): Promise<{ data: any; createdIds: string[] | null }> {
+  const path = '/api/v1/rpc/' + name;
+  const response = await cloudRequest(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json',
+      Accept: single ? 'application/vnd.pgrst.object+json' : 'application/json', Prefer: 'ntk-save-receipt=v1' },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw Object.assign(new Error(data?.message || 'HTTP ' + response.status), {
+    code: data?.code, details: data?.details ?? null, hint: data?.hint ?? null, status: response.status,
+  });
+  publishDataMutation(response, path);
+  let createdIds: string[] | null = null;
+  const header = response.headers.get('x-chitieu-save-receipt');
+  if (header && header.length <= 4096) {
+    try {
+      const receipt = JSON.parse(header);
+      const rows = single ? [data] : data;
+      if (receipt?.v === 1 && Array.isArray(receipt.createdIds) && receipt.createdIds.length <= 100
+        && new Set(receipt.createdIds).size === receipt.createdIds.length && Array.isArray(rows)
+        && receipt.createdIds.every((id: unknown) => typeof id === 'string'
+          && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) && ids.includes(id)
+          && rows.some(row => row?.id === id && row.deleted_at === null))) {
+        createdIds = receipt.createdIds;
+      }
+    } catch { /* A confirmed row without valid metadata must not gain a new Undo. */ }
+  }
+  return { data, createdIds };
 }
 
 // The existing client already encodes the filters and RPC arguments used by the UI.
@@ -28,13 +68,11 @@ export const cloudDataFetch: typeof fetch = async (input, init) => {
     method: request.method, headers, signal: request.signal,
     body: request.body ? await request.text() : undefined,
   });
-  if (response.headers.get('x-chitieu-mutation') === '1' && url.pathname !== '/rest/v1/rpc/get_category_suggestion_v3') {
-    window.dispatchEvent(new Event('chitieu-cloud-refresh'));
-  }
+  publishDataMutation(response, url.pathname);
   return response;
 };
 
-type CloudUser = { id: string; email: string; is_anonymous: false };
+export type CloudUser = { id: string; email: string; is_anonymous: false };
 type CloudSession = { user: CloudUser } | null;
 const callbacks = new Set<(event: string, session: CloudSession) => void>();
 let sessionVersion = 0;
@@ -96,9 +134,6 @@ export const cloudAuth = {
     const reply = await authRequest('sign-in/email', payload);
     if (!reply.error) publish('SIGNED_IN', loggedIn(reply.data));
     return reply;
-  },
-  async signInAnonymously() {
-    return { error: Object.assign(new Error('Anonymous login is disabled'), { code: 'anonymous_provider_disabled' }) };
   },
   async signUp(payload: { email: string; password: string }) {
     const name = payload.email.split('@')[0] || 'Chi Tiêu NTK';

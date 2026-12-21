@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { signUpWithEmail } from '../lib/supabase';
+import { signUpWithEmail } from '../lib/backend';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { useLanguage } from '../contexts/LanguageContext';
 
@@ -21,7 +21,7 @@ export function Register() {
       return t('auth.signupDisabled');
     }
 
-    if (message.includes('vite_supabase') || message.includes('environment variables') || message.includes('api key') || message.includes('invalid jwt') || message.includes('jwt')) {
+    if (message.includes('environment variables') || message.includes('api key') || message.includes('invalid jwt') || message.includes('jwt')) {
       return t('auth.invalidApiKey');
     }
 

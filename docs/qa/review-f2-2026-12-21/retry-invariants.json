@@ -1,0 +1,110 @@
+[
+  {
+    "pid": 225,
+    "beginCount": 2,
+    "rollbackBeforeRetry": true,
+    "commitCount": 1,
+    "sameSqlAndBindings": true,
+    "sameClaims": true,
+    "ledgerResetEachAttempt": true
+  },
+  {
+    "pid": 231,
+    "beginCount": 2,
+    "rollbackBeforeRetry": true,
+    "commitCount": 1,
+    "sameSqlAndBindings": true,
+    "sameClaims": true,
+    "ledgerResetEachAttempt": true
+  },
+  {
+    "pid": 233,
+    "beginCount": 2,
+    "rollbackBeforeRetry": true,
+    "commitCount": 1,
+    "sameSqlAndBindings": true,
+    "sameClaims": true,
+    "ledgerResetEachAttempt": true
+  },
+  {
+    "pid": 239,
+    "beginCount": 2,
+    "rollbackBeforeRetry": true,
+    "commitCount": 1,
+    "sameSqlAndBindings": true,
+    "sameClaims": true,
+    "ledgerResetEachAttempt": true
+  },
+  {
+    "pid": 241,
+    "beginCount": 2,
+    "rollbackBeforeRetry": true,
+    "commitCount": 1,
+    "sameSqlAndBindings": true,
+    "sameClaims": true,
+    "ledgerResetEachAttempt": true
+  },
+  {
+    "pid": 247,
+    "beginCount": 2,
+    "rollbackBeforeRetry": true,
+    "commitCount": 1,
+    "sameSqlAndBindings": true,
+    "sameClaims": true,
+    "ledgerResetEachAttempt": true
+  },
+  {
+    "pid": 396,
+    "beginCount": 2,
+    "rollbackBeforeRetry": true,
+    "commitCount": 1,
+    "sameSqlAndBindings": true,
+    "sameClaims": true,
+    "ledgerResetEachAttempt": true
+  },
+  {
+    "pid": 400,
+    "beginCount": 2,
+    "rollbackBeforeRetry": true,
+    "commitCount": 1,
+    "sameSqlAndBindings": true,
+    "sameClaims": true,
+    "ledgerResetEachAttempt": true
+  },
+  {
+    "pid": 405,
+    "beginCount": 2,
+    "rollbackBeforeRetry": true,
+    "commitCount": 1,
+    "sameSqlAndBindings": true,
+    "sameClaims": true,
+    "ledgerResetEachAttempt": true
+  },
+  {
+    "pid": 409,
+    "beginCount": 2,
+    "rollbackBeforeRetry": true,
+    "commitCount": 1,
+    "sameSqlAndBindings": true,
+    "sameClaims": true,
+    "ledgerResetEachAttempt": true
+  },
+  {
+    "pid": 439,
+    "beginCount": 2,
+    "rollbackBeforeRetry": true,
+    "commitCount": 1,
+    "sameSqlAndBindings": true,
+    "sameClaims": true,
+    "ledgerResetEachAttempt": true
+  },
+  {
+    "pid": 443,
+    "beginCount": 2,
+    "rollbackBeforeRetry": true,
+    "commitCount": 1,
+    "sameSqlAndBindings": true,
+    "sameClaims": true,
+    "ledgerResetEachAttempt": true
+  }
+]

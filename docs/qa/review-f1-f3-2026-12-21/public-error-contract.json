@@ -1,0 +1,131 @@
+[
+  {
+    "case": "406 rollback V2",
+    "status": 406,
+    "body": {
+      "code": "PGRST116",
+      "message": "Cannot coerce the result to a single JSON object",
+      "details": "The result contains 2 rows",
+      "hint": null
+    },
+    "receipt": null,
+    "mutation": null,
+    "committedRows": 0
+  },
+  {
+    "case": "success and confirmation V2",
+    "control": {
+      "status": 200,
+      "body": [
+        {
+          "id": "608ba9f3-6d71-4494-9eca-9961b09274a9",
+          "date": "2026-12-21",
+          "note": "review coercion 2",
+          "amount": 31000,
+          "user_id": "641aa7f5-d45a-4747-a1c7-186b23c7cf44",
+          "import_id": null,
+          "timestamp": 1,
+          "created_at": "2026-12-21T05:51:20.090659+00:00",
+          "deleted_at": null,
+          "updated_at": "2026-12-21T05:51:20.090659+00:00",
+          "category_id": "82258c02-a406-4594-9dc5-15928efc0b71",
+          "import_row_index": null
+        }
+      ],
+      "receipt": "{\"v\":1,\"createdIds\":[\"608ba9f3-6d71-4494-9eca-9961b09274a9\"]}",
+      "mutation": "1"
+    },
+    "existing": {
+      "status": 200,
+      "body": [
+        {
+          "id": "608ba9f3-6d71-4494-9eca-9961b09274a9",
+          "date": "2026-12-21",
+          "note": "review coercion 2",
+          "amount": 31000,
+          "user_id": "641aa7f5-d45a-4747-a1c7-186b23c7cf44",
+          "import_id": null,
+          "timestamp": 1,
+          "created_at": "2026-12-21T05:51:20.090659+00:00",
+          "deleted_at": null,
+          "updated_at": "2026-12-21T05:51:20.090659+00:00",
+          "category_id": "82258c02-a406-4594-9dc5-15928efc0b71",
+          "import_row_index": null
+        }
+      ],
+      "receipt": "{\"v\":1,\"createdIds\":[]}",
+      "mutation": "1"
+    }
+  },
+  {
+    "case": "406 rollback V3",
+    "status": 406,
+    "body": {
+      "code": "PGRST116",
+      "message": "Cannot coerce the result to a single JSON object",
+      "details": "The result contains 2 rows",
+      "hint": null
+    },
+    "receipt": null,
+    "mutation": null,
+    "committedRows": 0
+  },
+  {
+    "case": "success and confirmation V3",
+    "control": {
+      "status": 200,
+      "body": [
+        {
+          "id": "22e2bb5a-0029-4e33-82cb-329414279a50",
+          "date": "2026-12-21",
+          "note": "review coercion 3",
+          "amount": 31000,
+          "user_id": "641aa7f5-d45a-4747-a1c7-186b23c7cf44",
+          "import_id": null,
+          "timestamp": 1,
+          "created_at": "2026-12-21T05:51:20.174795+00:00",
+          "deleted_at": null,
+          "updated_at": "2026-12-21T05:51:20.174795+00:00",
+          "category_id": "82258c02-a406-4594-9dc5-15928efc0b71",
+          "import_row_index": null
+        }
+      ],
+      "receipt": "{\"v\":1,\"createdIds\":[\"22e2bb5a-0029-4e33-82cb-329414279a50\"]}",
+      "mutation": "1"
+    },
+    "existing": {
+      "status": 200,
+      "body": [
+        {
+          "id": "22e2bb5a-0029-4e33-82cb-329414279a50",
+          "date": "2026-12-21",
+          "note": "review coercion 3",
+          "amount": 31000,
+          "user_id": "641aa7f5-d45a-4747-a1c7-186b23c7cf44",
+          "import_id": null,
+          "timestamp": 1,
+          "created_at": "2026-12-21T05:51:20.174795+00:00",
+          "deleted_at": null,
+          "updated_at": "2026-12-21T05:51:20.174795+00:00",
+          "category_id": "82258c02-a406-4594-9dc5-15928efc0b71",
+          "import_row_index": null
+        }
+      ],
+      "receipt": "{\"v\":1,\"createdIds\":[]}",
+      "mutation": "1"
+    }
+  },
+  {
+    "case": "deferred failure at real COMMIT",
+    "status": 500,
+    "body": {
+      "code": "INTERNAL_ERROR",
+      "message": "INTERNAL_ERROR",
+      "details": null,
+      "hint": null
+    },
+    "receipt": null,
+    "mutation": null,
+    "committedRows": 0
+  }
+]

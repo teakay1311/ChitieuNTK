@@ -1,0 +1,28 @@
+{
+  "sameAccount": true,
+  "oldId": "78f78077-2a94-4104-bffc-283505f56e2a",
+  "newId": "1465f91e-5d5e-44df-988a-20a1dc088979",
+  "receipt": {
+    "v": 1,
+    "createdIds": [
+      "1465f91e-5d5e-44df-988a-20a1dc088979"
+    ]
+  },
+  "beforeUndo": {
+    "reports": 88000,
+    "count": 2
+  },
+  "afterUndo": {
+    "dashboard": 31000,
+    "reports": 31000,
+    "comparison": 31000,
+    "sql": {
+      "total": "31000",
+      "count": 1
+    },
+    "count": 1
+  },
+  "oldRecordPreserved": true,
+  "newRecordSoftDeleted": true,
+  "pageErrors": []
+}

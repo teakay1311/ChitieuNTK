@@ -1,6 +1,6 @@
-import { Client, Pool } from 'pg';
+import { Client, DatabaseError, Pool } from 'pg';
 import { createAuth, desktopOrigin, type AuthEnv } from './auth';
-import { ApiError, handleData, isReadRequest } from './data';
+import { ApiError, executeRpc, handleData, isReadRequest, prepareExpenseRpc, wantsSaveReceipt } from './data';
 
 type Binding = { connectionString: string };
 interface Env extends AuthEnv {
@@ -96,26 +96,76 @@ async function api(request: Request, env: Env, url: URL) {
     }
     const session = await auth.api.getSession({ headers: request.headers });
     if (!session) return failure(401, 'AUTH_REQUIRED');
+    const prepared = await prepareExpenseRpc(request, resource);
     const client = new Client({ connectionString: connection(env.APP_DB, env.LOCAL_APP_DB_URL) });
+    let connectionUsable = true;
+    client.on('error', () => { connectionUsable = false; });
     await client.connect();
     try {
-      await client.query('begin');
-      await client.query('set local statement_timeout = 10000');
-      await client.query('set local role authenticated');
-      await client.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: session.user.id, email: session.user.email }),
-      ]);
-      const response = await handleData(client, request, resource, session.user.id);
-      if (response.ok) await client.query('commit');
-      else await client.query('rollback');
-      const headers = new Headers(response.headers);
-      if (response.ok && !isReadRequest(request, resource)) headers.set('x-chitieu-mutation', '1');
-      return new Response(response.body, { status: response.status, headers });
-    } catch (error) {
-      await client.query('rollback');
-      throw error;
+      const deadline = performance.now() + 10_000;
+      const limit = async () => {
+        const remaining = Math.ceil(deadline - performance.now());
+        if (remaining <= 0 || request.signal.aborted) throw new ApiError(500, 'INTERNAL_ERROR');
+        await client.query("select set_config('statement_timeout', $1, true)", [remaining + 'ms']);
+      };
+      let retried = false;
+      for (;;) {
+        let stage = 'setup';
+        let commitStarted = false;
+        let rollbackAttempted = false;
+        const rollback = async () => {
+          stage = 'rollback';
+          rollbackAttempted = true;
+          try {
+            const result = await client.query('rollback');
+            if (result.command !== 'ROLLBACK') throw new Error('Rollback not acknowledged');
+          } catch (error) {
+            console.error('API rollback failed', (error as { code?: string }).code || 'UNKNOWN');
+            throw new ApiError(500, 'INTERNAL_ERROR');
+          }
+        };
+        try {
+          await client.query(wantsSaveReceipt(request, resource) ? 'begin isolation level read committed' : 'begin');
+          if (prepared) await limit();
+          else await client.query('set local statement_timeout = 10000');
+          await client.query('set local role authenticated');
+          const claims = JSON.stringify({ sub: session.user.id, email: session.user.email });
+          if (prepared) {
+            await client.query(`select set_config('request.jwt.claims', $1, true),
+              set_config('ntk.save_receipt_requested', $2, true), set_config('ntk.save_receipt_version', '', true),
+              set_config('ntk.save_receipt_created_ids', '[]', true)`,
+            [claims, wantsSaveReceipt(request, resource) ? '1' : '0']);
+          } else await client.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+          const response = prepared ? await executeRpc(client, request, prepared, session.user.id, {
+            beforeExecute: async () => { stage = 'setup'; await limit(); stage = 'execute'; },
+            beforeMetadata: async () => { stage = 'metadata-finalization'; await limit(); },
+          }) : await handleData(client, request, resource, session.user.id);
+          stage = 'finalize';
+          if (response.ok) {
+            if (prepared) await limit();
+            stage = 'commit';
+            commitStarted = true;
+            await client.query('commit');
+          } else await rollback();
+          const headers = new Headers(response.headers);
+          if (!response.ok) headers.delete('x-chitieu-save-receipt');
+          if (response.ok && !isReadRequest(request, resource)) headers.set('x-chitieu-mutation', '1');
+          return new Response(response.body, { status: response.status, headers });
+        } catch (error) {
+          const failedStage = stage;
+          if (!rollbackAttempted) await rollback();
+          // ponytail: one retry only for a database-aborted RPC; never replay an uncertain COMMIT.
+          if (prepared && !retried && !commitStarted && failedStage === 'execute'
+            && error instanceof DatabaseError && error.code === '40P01' && connectionUsable
+            && !request.signal.aborted && performance.now() < deadline) {
+            retried = true;
+            continue;
+          }
+          throw error;
+        }
+      }
     } finally {
-      await client.end();
+      await client.end().catch(() => {});
     }
   } finally {
     await pool.end();
@@ -142,7 +192,7 @@ export default {
           response = failure(403, 'FORBIDDEN', pgError.code);
         } else if (pgError.code === 'P0001' && /^[A-Z][A-Z_]+$/.test(pgError.message ?? '')) {
           response = failure(400, pgError.message!, pgError.code);
-        } else if (pgError.code?.startsWith('22') || pgError.code === '23514') {
+        } else if (pgError.code?.startsWith('22') || ['23514', '23502'].includes(pgError.code ?? '')) {
           response = failure(400, 'INVALID_REQUEST', pgError.code);
         } else {
           console.error('API request failed', pgError.code || 'UNKNOWN');

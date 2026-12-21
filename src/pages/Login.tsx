@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { signInDemo, signInWithEmail } from '../lib/supabase';
+import { signInWithEmail } from '../lib/backend';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { useLanguage } from '../contexts/LanguageContext';
-import { usesCloudBackend } from '../lib/cloudBackend';
 
 export function Login() {
   const [email, setEmail] = useState('');
@@ -30,30 +29,11 @@ export function Login() {
     if (code === 'email_not_verified') return t('auth.emailNotVerified');
     if (code === 'auth_response_invalid') return t('auth.error');
 
-    if (code === 'anonymous_provider_disabled') {
-      return t('auth.demoUnavailable');
-    }
-
-    if (message.includes('vite_supabase') || message.includes('environment variables') || message.includes('api key') || message.includes('invalid jwt') || message.includes('jwt')) {
+    if (message.includes('environment variables') || message.includes('api key') || message.includes('invalid jwt') || message.includes('jwt')) {
       return t('auth.invalidApiKey');
     }
 
     return err?.message || t('auth.error') || 'An error occurred.';
-  };
-
-  const handleTestLogin = async () => {
-    setLoading(true);
-    setError('');
-    setSearchParams({});
-
-    try {
-      await signInDemo();
-      navigate(returnPath, { replace: true });
-    } catch (err: any) {
-      setError(getLoginErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -169,16 +149,6 @@ export function Login() {
           </button>
         </div>
         
-        {!usesCloudBackend && <div className="pt-1">
-          <button
-            type="button"
-            onClick={handleTestLogin}
-            disabled={loading}
-            className="w-full flex justify-center py-3.5 px-4 rounded-2xl text-sm font-black text-primary bg-primary/5 dark:bg-primary/10 hover:bg-primary/10 dark:hover:bg-primary/20 transition-all border border-primary/10 dark:border-primary/20"
-          >
-            {t('common.tryDemo')}
-          </button>
-        </div>}
       </form>
 
       <div className="mt-10 text-center">

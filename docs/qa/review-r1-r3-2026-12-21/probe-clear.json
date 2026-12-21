@@ -1,0 +1,18 @@
+{
+  "scenario": "Existing uncertain attempt; original GET returns []; user explicitly clears and enters a second identical transaction while GET is held",
+  "originalHttpResponseForwardedUnmodified": true,
+  "afterClearAttempt": null,
+  "afterNewInputAttempt": null,
+  "afterOldResponseAttempt": {
+    "id": "738adcad-a11a-46ed-91fa-a02cb8fad7dc",
+    "key": "[\"3cd5097e-70de-4bcd-84fc-fdc963a5ce90\",42000,\"clear while retry lookup pending\",\"8d9f613d-7054-4f37-9836-842c5129220c\",\"2026-12-21\"]",
+    "submitted": true
+  },
+  "originalId": "738adcad-a11a-46ed-91fa-a02cb8fad7dc",
+  "secondSaveClearedForm": true,
+  "totalPostCount": 1,
+  "activeTransactionCount": 1,
+  "activeTotal": 42000,
+  "expectedTransactions": 2,
+  "pageErrors": []
+}

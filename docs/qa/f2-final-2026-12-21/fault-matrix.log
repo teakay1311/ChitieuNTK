@@ -1,0 +1,8 @@
+{"note":"F2FAULT:once","status":200,"actual":1,"begins":2,"commits":1,"elapsed":39}
+{"note":"F2FAULT:twice","status":500,"actual":0,"begins":2,"commits":0,"elapsed":30}
+{"note":"F2FAULT:metadata-error","status":500,"actual":0,"begins":1,"commits":0,"elapsed":36}
+{"note":"F2FAULT:rollback-failure","status":500,"actual":0,"begins":1,"commits":0,"elapsed":27}
+{"note":"F2FAULT:lost-commit-ack","status":500,"actual":1,"begins":1,"commits":1,"elapsed":35}
+{"note":"F2COMMIT:XX000","status":500,"actual":0,"begins":1,"commits":1,"elapsed":29}
+{"note":"F2COMMIT:40P01","status":500,"actual":0,"begins":1,"commits":1,"elapsed":31}
+{"note":"F2BUDGET","status":500,"actual":0,"begins":2,"commits":0,"elapsed":10031}

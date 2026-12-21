@@ -1,0 +1,4 @@
+Worker QA stopped through SIGTERM; its database and role cleanup completed.
+{"remainingQaDatabases":0,"remainingQaRoles":0}
+PostgreSQL container ntk-f1f3-qa-20261221 stopped and removed.
+No production database accessed. Fixture credentials were not copied into evidence.

@@ -1,0 +1,56 @@
+{
+  "invalidBeforeLock": {
+    "samePayload": true,
+    "advisoryLockHeld": true,
+    "legacy": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "elapsedMs": 27,
+      "receipt": null
+    },
+    "optIn": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "elapsedMs": 26,
+      "receipt": null
+    },
+    "afterRelease": {
+      "status": 400,
+      "body": {
+        "code": "P0001",
+        "message": "EXPENSE_INVALID",
+        "details": null,
+        "hint": null
+      },
+      "elapsedMs": 24,
+      "receipt": null
+    }
+  },
+  "rolledBackReceipt": {
+    "status": 406,
+    "body": {
+      "code": "PGRST116",
+      "message": "Cannot coerce the result to a single JSON object",
+      "details": "The result contains 2 rows",
+      "hint": null
+    },
+    "receipt": {
+      "v": 1,
+      "createdIds": [
+        "3eb296ed-0064-4fae-b364-3d353bd53072",
+        "98445ec1-e8b3-4bdc-b50c-a0df8c1510fc"
+      ]
+    },
+    "committedRows": 0
+  }
+}

@@ -1,0 +1,13 @@
+
+> chitieu-ntk@0.2.0 test
+> vitest run src/pages/Dashboard.test.tsx worker/index.test.ts src/lib/saveReceipt.test.ts
+
+
+ RUN  v4.1.12 /Users/teakay/Downloads/ỨNG DỤNG + EXTENSIONS/ChitieuNTK
+
+
+ Test Files  3 passed (3)
+      Tests  56 passed (56)
+   Start at  12:38:20
+   Duration  6.45s (transform 317ms, setup 169ms, import 1.94s, tests 3.84s, environment 1.38s)
+

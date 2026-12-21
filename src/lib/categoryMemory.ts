@@ -59,7 +59,7 @@ export function recordCategoryMemory(userId: string, note: string, categoryId: s
     if (!current || current.categoryId !== categoryId) {
       userStore[token] = {
         categoryId,
-        count: (current?.count || 0) + 1,
+        count: 1,
         lastUsedAt: now,
       };
     } else {

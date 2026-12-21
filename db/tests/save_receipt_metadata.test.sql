@@ -1,0 +1,43 @@
+begin;
+select no_plan();
+insert into public.app_users(id,email,name,"emailVerified","createdAt","updatedAt") values
+('c1111111-1111-4111-8111-111111111111','receipt@example.test','QA',true,now(),now());
+insert into public.profiles(id) values('c1111111-1111-4111-8111-111111111111');
+update public.category_suggestion_model_state set status='ready' where user_id='c1111111-1111-4111-8111-111111111111';
+insert into public.categories(id,user_id,name,icon,color) values
+('c1111111-1111-4111-8111-111111111101','c1111111-1111-4111-8111-111111111111','Coffee','Utensils','#ff0000');
+select set_config('request.jwt.claims','{"sub":"c1111111-1111-4111-8111-111111111111"}',true),
+ set_config('ntk.save_receipt_requested','0',true),set_config('ntk.save_receipt_version','',true),set_config('ntk.save_receipt_created_ids','[]',true);
+set local role authenticated;
+select public.save_expense_v2('c1111111-1111-4111-8111-111111111151',1,'c1111111-1111-4111-8111-111111111101',current_date,1,'coffee',null);
+select is(current_setting('ntk.save_receipt_version'),'','opt-out save does not claim receipt proof');
+select is(current_setting('ntk.save_receipt_created_ids')::jsonb,'[]'::jsonb,'opt-out does not append ledger');
+select set_config('ntk.save_receipt_requested','1',true);
+select public.save_expense_v3('c1111111-1111-4111-8111-111111111151',1,'c1111111-1111-4111-8111-111111111101',current_date,999,'coffee',null);
+select is(current_setting('ntk.save_receipt_version'),'1','existing matching expense proves compatible SQL');
+select is(current_setting('ntk.save_receipt_created_ids')::jsonb,'[]'::jsonb,'existing expense is not newly created');
+savepoint attempt;
+select public.save_expense_v3('c1111111-1111-4111-8111-111111111152',2,'c1111111-1111-4111-8111-111111111101',current_date,1,'coffee',null);
+select is(current_setting('ntk.save_receipt_created_ids')::jsonb,'["c1111111-1111-4111-8111-111111111152"]'::jsonb,'fresh V3 appends only after successful save');
+select public.save_expense_v2('c1111111-1111-4111-8111-111111111152',2,'c1111111-1111-4111-8111-111111111101',current_date,1,'coffee',null);
+select is(jsonb_array_length(current_setting('ntk.save_receipt_created_ids')::jsonb),1,'same UUID across V2/V3 does not duplicate ledger');
+rollback to savepoint attempt;
+select is(current_setting('ntk.save_receipt_created_ids')::jsonb,'[]'::jsonb,'rollback removes failed attempt ledger');
+select is((select count(*)::int from public.expenses where id='c1111111-1111-4111-8111-111111111152'),0,'rollback removes expense');
+reset role;
+select is((select count(*)::int from public.category_suggestion_feedback where expense_id='c1111111-1111-4111-8111-111111111152'),0,'rollback removes learning feedback');
+select is((select max(observation_count)::int from public.category_suggestion_signal_stats where user_id='c1111111-1111-4111-8111-111111111111'),1,'rollback restores learning count');
+set local role authenticated;
+select public.save_expense_v2('c1111111-1111-4111-8111-111111111153',3,'c1111111-1111-4111-8111-111111111101',current_date,1,'coffee',null);
+select is(current_setting('ntk.save_receipt_created_ids')::jsonb,'["c1111111-1111-4111-8111-111111111153"]'::jsonb,'fresh V2 appends created UUID');
+select throws_ok($$select public.save_expense_v3('c1111111-1111-4111-8111-111111111154',null,'c1111111-1111-4111-8111-111111111101',current_date,1,'coffee',null)$$,'P0001','EXPENSE_INVALID','invalid save keeps original validation');
+select is(jsonb_array_length(current_setting('ntk.save_receipt_created_ids')::jsonb),1,'invalid save leaves successful ledger unchanged');
+update public.expenses set deleted_at=now() where id='c1111111-1111-4111-8111-111111111153';
+select set_config('ntk.save_receipt_created_ids','[]',true),set_config('ntk.save_receipt_version','',true);
+select public.save_expense_v3('c1111111-1111-4111-8111-111111111153',3,'c1111111-1111-4111-8111-111111111101',current_date,1,'coffee',null);
+select is(current_setting('ntk.save_receipt_created_ids')::jsonb,'[]'::jsonb,'deleted existing expense never appears as newly created');
+select is(current_setting('ntk.save_receipt_version'),'1','deleted existing return still proves SQL version');
+update public.expenses set deleted_at=null where id='c1111111-1111-4111-8111-111111111153';
+select is(current_setting('ntk.save_receipt_created_ids')::jsonb,'[]'::jsonb,'restore does not append save receipt ledger');
+select * from finish();
+rollback;

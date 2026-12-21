@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { sendPasswordReset } from '../lib/supabase';
+import { sendPasswordReset } from '../lib/backend';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { useLanguage } from '../contexts/LanguageContext';
 import { motion } from 'motion/react';

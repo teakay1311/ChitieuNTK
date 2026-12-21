@@ -1,0 +1,6 @@
+[
+  "src/pages/Dashboard.tsx",
+  "src/pages/Dashboard.test.tsx",
+  "worker/index.ts",
+  "worker/index.test.ts"
+]
